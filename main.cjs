@@ -60,6 +60,18 @@ async function fadeClose(win) {
   // beforeunload in the renderer can still cancel the close; bring the window back if it survives.
   setTimeout(() => { if (!win.isDestroyed()) { win.allowClose = false; win.fading = false; fade(win, 1, 160); } }, 400);
 }
+function bindWindowToNote(w, target) {
+  w.noteId = target.id;
+  windows.set(target.id, w);
+  w.setAlwaysOnTop(!!target.pinned);
+  w.setBackgroundColor(toneHex(target.tone));
+  return target;
+}
+async function trashNoteFile(file) {
+  if (!fs.existsSync(file)) return false;
+  try { await shell.trashItem(file); return true; }
+  catch { return false; }
+}
 function openNote(id) {
   if (windows.has(id)) { const w = windows.get(id); if (w.isMinimized()) w.restore(); w.show(); w.focus(); return; }
   const note = store.read(id);
@@ -155,7 +167,52 @@ else {
       const w = sender(e); const result = await dialog.showOpenDialog(w, { title: 'Import Markdown', defaultPath: root, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }], properties: ['openFile'] });
       if (!result.canceled) { const file = result.filePaths[0]; if (fs.statSync(file).size > 5000000) throw new Error('Choose a file smaller than 5 MB'); openNote(store.create('rich', fs.readFileSync(file, 'utf8')).id); notifyNotesChanged(); }
     });
-    ipcMain.handle('archive', e => { const w = sender(e); store.update(w.noteId, { archived: true }); w.close(); notifyNotesChanged(); });
+    ipcMain.handle('archive', (e, targetId, archived = true) => {
+      const w = sender(e);
+      if (targetId === undefined) {
+        store.update(w.noteId, { archived: true });
+        w.close();
+        notifyNotesChanged();
+        return { id: w.noteId, archived: true, next: null };
+      }
+      refreshNotes();
+      const nextArchived = !!archived;
+      store.update(targetId, { archived: nextArchived });
+      let next = null;
+      if (nextArchived) {
+        const other = windows.get(targetId);
+        if (other && other !== w && !other.isDestroyed()) other.close();
+        if (targetId === w.noteId) {
+          try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
+          windows.delete(targetId);
+          const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+          next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+        }
+      }
+      notifyNotesChanged();
+      return { id: targetId, archived: nextArchived, next };
+    });
+    ipcMain.handle('delete', async (e, targetId) => {
+      const w = sender(e);
+      const id = targetId === undefined ? w.noteId : targetId;
+      refreshNotes();
+      const file = store.file(id);
+      const trashed = await trashNoteFile(file);
+      store.delete(id);
+      const other = windows.get(id);
+      if (other && other !== w) {
+        windows.delete(id);
+        if (!other.isDestroyed()) other.destroy();
+      }
+      let next = null;
+      if (id === w.noteId) {
+        windows.delete(id);
+        const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+        next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+      }
+      notifyNotesChanged();
+      return { id, trashed, next };
+    });
     ipcMain.handle('external', (e, url) => { sender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
     ipcMain.handle('update-status', e => { sender(e); return updater.getState(); });
     ipcMain.handle('update-check', e => { sender(e); return updater.check({ manual: true }); });

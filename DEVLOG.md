@@ -1,5 +1,18 @@
 # 开发日志
 
+## 2026-12-07 · v1.9.0 · 便签删除与总列表卡片右键菜单
+
+**需求**：之前应用只有归档没有删除键；用户希望补充删除能力，并在 All notes 总列表界面支持右键每张卡片直接删除。
+
+**实现**：
+- 存储层（`store.cjs`）：新增 `NoteStore.delete(id)`，先同步并经 `file(id)` 校验 UUID 与索引存在性，移除 `.md`（若尚在磁盘）与 `.md.bak`，清理 `meta` / `revisions` / `present` 并原子写入 `index.json`。
+- 主进程与预加载（`main.cjs` / `preload.cjs`）：暴露 `delete` IPC；删除时优先调用 `shell.trashItem` 将 `.md` 移入 Windows 回收站（不支持回收站的介质回退到直接删除），再执行 `store.delete(id)`。若目标便签已在其他窗口打开，使用 `destroy()` 直接关闭该窗口以防 `beforeunload` 把旧文字重新写回；若删除的是当前窗口便签，则将当前窗口重绑到下一张未归档且未打开的便签（无候选时创建空白便签）。同步扩展 `archive` IPC 支持按 ID 在总列表内归档/恢复。
+- 界面层（`index.html` / `style.css` / `src/renderer.js`）：保持全灰度视觉风格，在 `⋯` 菜单新增 `Delete this note`；为 All notes 每张 `.noteCard` 绑定 `contextmenu` 弹出浮层菜单（`Open` / `Archive` 或 `Restore` / 分割线 / 带垃圾桶图标的 `Delete`，视口边界自动钳制并高亮目标卡片）；`Esc` 优先关闭右键菜单而不关闭列表抽屉。删除当前便签期间通过 `deletingId` 同步拦截 `flush` 与 `synchronize`（同时将 `bind()` 改为同步进入回调体），避免 `blur` 竞态把刚删便签的未保存草稿重新写回。
+
+**验证**：新增 `test/store.test.mjs` 与 `test/renderer.test.mjs` 共 2 项测试，全部 65 项通过。真实桌面窗口中的右键菜单定位与回收站行为待用户更新到 v1.9.0 后实机确认。
+
+---
+
 ## 2026-12-07 · v1.8.0 · GitHub 自动更新
 
 **需求**：为 Windows 便携版 Markdown Sticky 添加自动更新功能，能够从 GitHub Releases 自动检查、下载并安全升级，同时保护 `data/` 下的便签与未保存内容。

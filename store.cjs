@@ -135,5 +135,15 @@ class NoteStore {
     if (patch.bounds && ['x','y','width','height'].every(k => Number.isFinite(patch.bounds[k]))) this.meta[id].bounds = patch.bounds;
     this.commit(); return this.meta[id];
   }
+  delete(id) {
+    this.sync();
+    const file = this.file(id);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmSync(file + '.bak', { force: true });
+    delete this.meta[id];
+    this.revisions.delete(id);
+    this.present.delete(id);
+    this.commit();
+  }
 }
 module.exports = { NoteStore };

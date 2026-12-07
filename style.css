@@ -180,6 +180,13 @@ button:focus-visible:not(.noteCard),input:not([type=checkbox]):focus-visible{ani
 
 .popover{transform-origin:top right;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(18px) saturate(1.4);animation:pop-in var(--t-base) var(--ease-out)}
 .popover.leaving{animation:pop-out var(--t-fast) var(--ease-in) forwards;pointer-events:none}
+.popover button.danger{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 10px;font-size:13px}
+.popover button.danger svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.popover button.danger:hover{background:var(--ink);color:var(--paper)}
+.popover button.danger:active{background:var(--ink);color:var(--paper);opacity:.85}
+.contextMenu{position:fixed;right:auto;top:auto;width:168px;z-index:30;padding:6px;transform-origin:top left}
+.contextMenu button,.contextMenu button.danger{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;font-size:13px}
+.noteCard.menu-target{border-color:var(--ink);background:var(--paper);box-shadow:0 0 0 1px var(--ink)}
 @keyframes pop-in{from{opacity:0;transform:translateY(-4px) scale(.95)}}
 @keyframes pop-out{to{opacity:0;transform:scale(.97)}}
 .presets button{transition:transform var(--t-base) var(--ease-spring),box-shadow var(--t-base) var(--ease-out)}

@@ -83,3 +83,108 @@ test('dark tones switch the whole window to light ink', async () => {
   assert.equal(JSON.stringify(metas),'[{"tone":100}]');
   w.close();
 });
+test('All notes card right-click menu deletes and archives notes, and ⋯ menu deletes the current note', async () => {
+  const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost', virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  const items = [
+    { id: '11111111-1111-1111-1111-111111111111', tone: 100, mode: 'rich', pinned: false, updated: 3, title: 'Current', preview: 'First', content: '# Current\n\nFirst', revision: 'r1' },
+    { id: '22222222-2222-2222-2222-222222222222', tone: 0, mode: 'rich', pinned: false, updated: 2, title: 'Second', preview: 'Other', content: '# Second\n\nOther', revision: 'r2' },
+    { id: '33333333-3333-3333-3333-333333333333', tone: 18, mode: 'rich', pinned: false, updated: 1, title: 'Third', preview: 'Keep', content: '# Third\n\nKeep', revision: 'r3' },
+  ];
+  let activeId = items[0].id, saves = 0;
+  const deleted = [], archived = [];
+  w.notes = {
+    load: async () => items.find(n => n.id === activeId),
+    list: async () => items.map(({ content, revision, ...meta }) => meta),
+    save: () => { saves++; return { ok: true }; },
+    archive: async (id, flag = true) => {
+      archived.push([id, flag]);
+      const target = items.find(n => n.id === id);
+      if (target) target.archived = flag;
+      return { id, archived: flag, next: null };
+    },
+    delete: async id => {
+      deleted.push(id);
+      const idx = items.findIndex(n => n.id === id);
+      if (idx >= 0) items.splice(idx, 1);
+      let next = null;
+      if (id === activeId) {
+        const candidate = items.find(n => !n.archived) || { id: '44444444-4444-4444-4444-444444444444', tone: 100, mode: 'rich', pinned: false, updated: 4, title: 'Untitled', preview: '', content: '', revision: 'r4' };
+        if (!items.includes(candidate)) items.unshift(candidate);
+        activeId = candidate.id;
+        next = candidate;
+      }
+      return { id, trashed: true, next };
+    },
+  };
+  w.eval(fs.readFileSync('dist/renderer.js', 'utf8'));
+  const tick = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+  await tick(70);
+
+  d.getElementById('library').click(); await tick(40);
+  assert.equal(d.getElementById('drawer').hidden, false);
+  assert.equal(d.querySelectorAll('.noteCard').length, 3);
+
+  // Right-click second card -> Escape closes only the context menu, keeping the drawer open.
+  let cards = [...d.querySelectorAll('.noteCard')];
+  cards[1].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }));
+  await tick(10);
+  const cardMenu = d.getElementById('cardMenu');
+  assert.equal(cardMenu.hidden, false);
+  assert.ok(cards[1].classList.contains('menu-target'));
+  assert.equal(d.getElementById('cardOpen').hidden, false);
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await tick(260);
+  assert.equal(cardMenu.hidden, true);
+  assert.equal(d.getElementById('drawer').hidden, false, 'first Escape closes only the card context menu');
+
+  // Right-click second card -> Delete removes it and keeps drawer open on the current note.
+  cards[1].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 180 }));
+  await tick(10);
+  d.getElementById('cardDelete').click();
+  await tick(60);
+  assert.deepEqual(deleted, ['22222222-2222-2222-2222-222222222222']);
+  assert.equal(d.getElementById('drawer').hidden, false);
+  assert.equal(d.querySelectorAll('.noteCard').length, 2);
+  assert.equal(d.getElementById('status').textContent, 'Moved to Recycle Bin');
+
+  // Right-click current card -> Open is hidden; Delete switches to the next note without saving dirty text.
+  const heading = d.querySelector('.tiptap h1');
+  heading.textContent = 'Unsaved before delete';
+  heading.dispatchEvent(new w.InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'Unsaved before delete' }));
+  await tick(20);
+  cards = [...d.querySelectorAll('.noteCard')];
+  cards[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+  await tick(10);
+  assert.equal(d.getElementById('cardOpen').hidden, true);
+  const savesBefore = saves;
+  d.getElementById('cardDelete').click();
+  w.dispatchEvent(new w.Event('blur'));
+  await tick(60);
+  assert.equal(saves, savesBefore, 'deleting the current note does not resurrect dirty edits on blur');
+  assert.equal(d.getElementById('docTitle').value, 'Third');
+  assert.equal(d.querySelectorAll('.noteCard').length, 1);
+
+  // Close drawer, open ⋯ menu, click Delete this note -> switches to fresh note.
+  d.getElementById('drawerClose').click(); await tick(260);
+  d.getElementById('more').click(); await tick(20);
+  d.getElementById('deleteNote').click(); await tick(60);
+  assert.equal(deleted.at(-1), '33333333-3333-3333-3333-333333333333');
+  assert.equal(d.getElementById('docTitle').value, '');
+  assert.equal(d.getElementById('status').textContent, 'Moved to Recycle Bin');
+
+  // Right-click card -> Archive archives it via card menu.
+  d.getElementById('library').click(); await tick(40);
+  cards = [...d.querySelectorAll('.noteCard')];
+  cards[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 100 }));
+  await tick(10);
+  d.getElementById('cardArchive').click(); await tick(40);
+  assert.equal(archived.length, 1);
+  assert.equal(archived[0][1], true);
+
+  assert.deepEqual(errors, []);
+  w.close();
+});

@@ -7,7 +7,7 @@ import { MindmapView } from './mindmap-view.js';
 const $ = id => document.getElementById(id);
 let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
 let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, updateState = null;
-let view = 'outline', mapFrame = 0;
+let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
 const api = window.notes;
 const EASE_OUT = 'cubic-bezier(.2,.9,.25,1)';
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -62,6 +62,7 @@ function changed(md) { content = md; dirty = true; editVersion++; status('Saving
 // block the save, so the text as currently shown is saved instead of waiting for the composition to end.
 function flush(force = false) {
   clearTimeout(saveTimer);
+  if (deletingId && note && deletingId === note.id) return true;
   if (rich?.view.composing) {
     if (!force) { saveTimer = setTimeout(flush, 350); return false; }
     const md = rich.getMarkdown();
@@ -145,7 +146,7 @@ async function synchronize() {
       syncAgain = false;
       if (isOpen($('drawer'))) await refreshList();
       // An open map label edit counts as unsaved typing.
-      if (dirty || rich?.view.composing || mindmap?.editing) continue;
+      if (dirty || rich?.view.composing || mindmap?.editing || (deletingId && deletingId === note.id)) continue;
       const version = editVersion, id = note.id;
       const latest = await api.load();
       // Input can arrive while IPC is pending. A late reload must not discard it.
@@ -196,7 +197,65 @@ function showNote(data, first = false) {
   $('editorArea').classList.remove('swap-in'); void $('editorArea').offsetWidth; $('editorArea').classList.add('swap-in');
   status('Saved locally');
 }
+function closeCardMenu() {
+  cardMenuTarget = null;
+  document.querySelectorAll('.noteCard.menu-target').forEach(el => el.classList.remove('menu-target'));
+  dismiss($('cardMenu'));
+}
+function openCardMenu(target, card, clientX, clientY) {
+  dismiss($('menu'));
+  document.querySelectorAll('.noteCard.menu-target').forEach(el => el.classList.remove('menu-target'));
+  card.classList.add('menu-target');
+  cardMenuTarget = target;
+  const openBtn = $('cardOpen'), archiveBtn = $('cardArchive'), menu = $('cardMenu');
+  openBtn.textContent = target.archived ? 'Restore & open' : 'Open';
+  openBtn.hidden = !!(note && target.id === note.id && !target.archived);
+  archiveBtn.textContent = target.archived ? 'Restore' : 'Archive';
+  reveal(menu);
+  const pad = 8, w = menu.offsetWidth || 168, h = menu.offsetHeight || 120;
+  const vw = window.innerWidth || 450, vh = window.innerHeight || 590;
+  const flipX = clientX + w + pad > vw, flipY = clientY + h + pad > vh;
+  const x = Math.max(pad, Math.min(clientX, vw - w - pad));
+  const y = Math.max(pad, Math.min(clientY, vh - h - pad));
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+  menu.style.transformOrigin = `${flipY ? 'bottom' : 'top'} ${flipX ? 'right' : 'left'}`;
+}
+async function deleteNote(id) {
+  if (!id || deletingId) return;
+  closeCardMenu();
+  dismiss($('menu'));
+  const isCurrent = !!(note && id === note.id);
+  const wasDirty = dirty;
+  if (isCurrent) {
+    deletingId = id;
+    clearTimeout(saveTimer);
+    if (mindmap?.editing) mindmap.editing = null;
+  }
+  try {
+    const result = await api.delete(id);
+    if (result?.next) showNote(result.next);
+    if (isOpen($('drawer'))) await refreshList();
+    status(result?.trashed ? 'Moved to Recycle Bin' : 'Note deleted');
+  } catch (error) {
+    if (isCurrent && wasDirty) { dirty = true; saveTimer = setTimeout(flush, 350); }
+    throw error;
+  } finally {
+    if (deletingId === id) deletingId = null;
+  }
+}
+async function archiveFromCard(target) {
+  if (!target) return;
+  closeCardMenu();
+  const nextArchived = !target.archived;
+  if (nextArchived && note && target.id === note.id && !prepareClose()) { shake($('status')); return; }
+  const result = await api.archive(target.id, nextArchived);
+  if (result?.next) showNote(result.next);
+  if (isOpen($('drawer'))) await refreshList();
+  status(nextArchived ? 'Note archived' : 'Note restored');
+}
 async function openFromList(id) {
+  closeCardMenu();
   if (note && id === note.id) { dismiss($('drawer')); return; }
   if (!prepareClose()) return;
   const data = await api.switch(id);
@@ -206,15 +265,22 @@ async function openFromList(id) {
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
   const items = list.filter(n => !!n.archived === $('showArchived').checked && (n.title + ' ' + (n.preview || '')).toLowerCase().includes(term));
+  if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
   for (const [i, n] of items.entries()) {
-    const button = document.createElement('button'); button.className = 'noteCard' + (note && n.id === note.id ? ' current' : ''); applyTone(button, n.tone); button.style.setProperty('--i', i);
+    const button = document.createElement('button');
+    button.className = 'noteCard' + (note && n.id === note.id ? ' current' : '') + (cardMenuTarget && cardMenuTarget.id === n.id ? ' menu-target' : '');
+    button.dataset.id = n.id;
+    applyTone(button, n.tone); button.style.setProperty('--i', i);
     const title = document.createElement('strong'); title.textContent = n.title;
     const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview || 'Empty note';
     if (!n.preview) preview.classList.add('empty');
     const detail = document.createElement('span'); detail.textContent = `${new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${note && n.id === note.id ? ' · Open here' : ''}${n.archived ? ' · Click to restore' : ''}`;
-    button.append(title, preview, detail); button.onclick = () => openFromList(n.id).catch(report); $('noteList').append(button);
+    button.append(title, preview, detail);
+    button.onclick = () => openFromList(n.id).catch(report);
+    button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
+    $('noteList').append(button);
   }
   if (!items.length) $('noteList').textContent = 'No notes here yet.';
 }
@@ -289,7 +355,7 @@ async function handleUpdatePrimaryAction() {
   }
   return api.updateCheck?.().then(s => applyUpdateState(s));
 }
-function bind(id, fn) { $(id).onclick = () => Promise.resolve().then(fn).catch(report); }
+function bind(id, fn) { $(id).onclick = () => { try { Promise.resolve(fn()).catch(report); } catch (error) { report(error); } }; }
 bind('new', () => { if (flush()) return api.new(); });
 bind('pin', async () => {
   note.pinned = !note.pinned; await api.meta({ pinned: note.pinned });
@@ -302,13 +368,17 @@ bind('theme', toggleTheme);
 // Closing finishes any open map label edit and saves whatever is on screen; only a real save error keeps the window open.
 function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
 bind('close', () => { if (prepareClose()) return api.close(); shake($('status')); });
-bind('more', () => isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')));
-bind('library', async () => { if (!flush()) return; dismiss($('menu')); await refreshList(true); reveal($('drawer')); $('search').focus(); });
-bind('drawerClose', () => dismiss($('drawer')));
+bind('more', () => { closeCardMenu(); isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')); });
+bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
+bind('drawerClose', () => { closeCardMenu(); dismiss($('drawer')); });
 bind('folder', () => api.folder());
 bind('import', () => api.import());
 bind('export', async () => { if (flush() && await api.export()) status('Exported .md file'); });
 bind('archive', () => { if (prepareClose()) return api.archive(); });
+bind('deleteNote', () => note && deleteNote(note.id));
+bind('cardOpen', () => { const target = cardMenuTarget; closeCardMenu(); if (target) return openFromList(target.id); });
+bind('cardArchive', () => archiveFromCard(cardMenuTarget));
+bind('cardDelete', () => cardMenuTarget && deleteNote(cardMenuTarget.id));
 bind('help', () => { dismiss($('menu')); $('helpDialog').showModal(); });
 bind('helpClose', closeHelp);
 bind('checkUpdate', () => { dismiss($('menu')); return handleUpdatePrimaryAction(); });
@@ -348,12 +418,23 @@ $('docTitle').addEventListener('blur', syncTitle);
 document.querySelectorAll('[data-tone]').forEach(b => { b.style.background = palette(b.dataset.tone).vars.paper; b.onclick = () => { setTone(b.dataset.tone); saveTone(0); }; });
 $('tone').oninput = () => { document.body.classList.add('scrubbing'); setTone($('tone').value); saveTone(250); };
 $('tone').onchange = () => { document.body.classList.remove('scrubbing'); saveTone(0); };
+$('drawer').addEventListener('scroll', closeCardMenu);
 document.addEventListener('click', e => {
   if (!$('menu').contains(e.target) && !$('more').contains(e.target)) dismiss($('menu'));
+  if (!$('cardMenu').contains(e.target)) closeCardMenu();
   const link = e.target.closest('a'); if (link) { e.preventDefault(); if (readOnly || e.ctrlKey) api.external(link.getAttribute('href')).catch(report); }
 });
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest?.('.noteCard')) closeCardMenu();
+});
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { escapeTab = true; dismiss($('menu')); dismiss($('drawer')); return; }
+  if (e.key === 'Escape') {
+    escapeTab = true;
+    if (isOpen($('cardMenu'))) { closeCardMenu(); return; }
+    dismiss($('menu'));
+    dismiss($('drawer'));
+    return;
+  }
   if (e.key === 'Tab' && escapeTab) { escapeTab = false; e.preventDefault(); e.stopImmediatePropagation(); document.querySelector('[data-format]').focus(); return; }
   escapeTab = false;
   if (e.isComposing || !(e.ctrlKey || e.metaKey)) return;

@@ -25,4 +25,27 @@ test('corrupt index can recover Markdown files without removing content', () => 
   fs.writeFileSync(path.join(root,'index.json'),'{bad');
   const restart = new NoteStore(root); assert.equal(restart.list().length,1); assert.match(restart.read(restart.list()[0].id).content,/# 更新/);
 });
+test('delete removes note, backup and index entry, and rejects invalid ids', () => {
+  const store = new NoteStore(root);
+  const doomed = store.create('rich', '# 待删\n\n内容');
+  store.save(doomed.id, '# 待删更新');
+  const mdPath = store.file(doomed.id);
+  assert.equal(fs.existsSync(mdPath), true);
+  assert.equal(fs.existsSync(mdPath + '.bak'), true);
+  store.delete(doomed.id);
+  assert.equal(fs.existsSync(mdPath), false);
+  assert.equal(fs.existsSync(mdPath + '.bak'), false);
+  assert.throws(() => store.read(doomed.id));
+  const restart = new NoteStore(root);
+  assert.equal(restart.list().some(n => n.id === doomed.id), false);
+  const trashed = restart.create('rich', '# 回收站');
+  restart.save(trashed.id, '# 回收站2');
+  const trashedPath = restart.file(trashed.id);
+  fs.unlinkSync(trashedPath);
+  restart.delete(trashed.id);
+  assert.equal(fs.existsSync(trashedPath + '.bak'), false);
+  assert.equal(new NoteStore(root).list().some(n => n.id === trashed.id), false);
+  assert.throws(() => restart.delete('../../bad'));
+  assert.throws(() => restart.delete(doomed.id));
+});
 test.after(() => { if (path.dirname(root) !== process.cwd() || !path.basename(root).startsWith('test-data-')) throw new Error('Unsafe cleanup path'); fs.rmSync(root,{recursive:true,force:true}); });

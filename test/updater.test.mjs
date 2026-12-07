@@ -17,6 +17,7 @@ const {
   parseSha256Sums,
   selectReleaseAsset,
   validateZipEntryPath,
+  renameDirectoryWithRetry,
   buildApplyScript,
 } = updaterPkg;
 
@@ -508,4 +509,37 @@ test('renderer shows update banner, saves before restart, and handles dismiss an
   assert.deepEqual(autoCalls, [false]);
   assert.deepEqual(errors, []);
   w.close();
+});
+
+test('renameDirectoryWithRetry recovers from transient EPERM/EBUSY locks and propagates permanent errors', async () => {
+  let tries = 0;
+  await renameDirectoryWithRetry('a', 'b', {
+    attempts: 4,
+    delayMs: 5,
+    rename: () => {
+      tries++;
+      if (tries < 3) {
+        const err = new Error('transient lock');
+        err.code = tries === 1 ? 'EPERM' : 'EBUSY';
+        throw err;
+      }
+    },
+  });
+  assert.equal(tries, 3);
+
+  let nonTransientTries = 0;
+  await assert.rejects(
+    () => renameDirectoryWithRetry('a', 'b', {
+      attempts: 4,
+      delayMs: 5,
+      rename: () => {
+        nonTransientTries++;
+        const err = new Error('missing');
+        err.code = 'ENOENT';
+        throw err;
+      },
+    }),
+    /missing/,
+  );
+  assert.equal(nonTransientTries, 1);
 });

@@ -1,5 +1,20 @@
 # 开发日志
 
+## 2026-12-07 · v1.10.1 · 修复自动更新 `app.asar` 句柄占用
+
+**反馈**：v1.8.0 在实机点击在线更新到 v1.10.0 时报错 `EPERM: operation not permitted, rename '.../staged.tmp' -> '.../staged'`，重试时 PowerShell 清理 `staged.tmp\win-unpacked\resources\app.asar` 报文件被另一进程占用。
+
+**原因**：`updater.cjs` 直接使用 `require('node:fs')`。在 Electron 打包进程中，`node:fs` 被 Electron 劫持以支持 `.asar` 虚拟文件系统；`resolveStagedAppRoot(stagedTmp)` 调用 `fs.existsSync('.../resources/app.asar')` 时触发 Electron 打开并长期缓存该 `.asar` 句柄，导致紧随其后的 `fs.renameSync(stagedTmp, stagedDir)` 立刻报 `EPERM`。纯 Node 测试环境没有 Electron 的 asar 补丁，因此未暴露。
+
+**实现**：
+- `updater.cjs` 优先加载 Electron 内置的 `original-fs`（纯 Node 环境回退 `node:fs`），避免对解压目录中的 `app.asar` 建立虚拟归档句柄。
+- 每次下载使用带时间戳的独立临时解压目录 `staged.tmp-<ts>`，避免历史残留影响重试。
+- 新增 `renameDirectoryWithRetry()`，在 `EPERM` / `EBUSY` / `EACCES` 时短暂退避重试，同时防御 Windows Defender 刚解压后的瞬时扫描锁。
+
+**验证**：新增 `test/updater.test.mjs` 1 项重试回归测试，全部 69 项通过。实机升级后下次自动更新将走新逻辑。
+
+---
+
 ## 2026-12-07 · v1.10.0 · 本地图片支持
 
 **需求**：用户希望在便签中直接放入图片（之前因编辑器未接图片扩展、`requiresSource()` 拦截 `![` 且无本地图片加载协议而无法放图）。

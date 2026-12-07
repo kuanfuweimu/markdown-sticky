@@ -1,4 +1,10 @@
-const fs = require('node:fs');
+// In Electron, Node's patched fs opens and caches .asar archives on stat/exists, locking staged
+// app.asar files and causing EPERM when renaming or removing staged update directories.
+function loadRawFs() {
+  try { return require('original-fs'); }
+  catch { return require('node:fs'); }
+}
+const fs = loadRawFs();
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFile, spawn } = require('node:child_process');
@@ -135,6 +141,23 @@ function validateZipEntryPath(entryPath) {
     throw new Error(`Release archive must not contain a data/ directory: ${entryPath}`);
   }
   return true;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function renameDirectoryWithRetry(src, dest, { attempts = 6, delayMs = 200, rename = fs.renameSync } = {}) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      rename(src, dest);
+      return;
+    } catch (error) {
+      const transient = error && (error.code === 'EPERM' || error.code === 'EBUSY' || error.code === 'EACCES');
+      if (!transient || i === attempts - 1) throw error;
+      await sleep(delayMs * (i + 1));
+    }
+  }
 }
 
 function resolveStagedAppRoot(stagedDir, exeName = DEFAULT_EXE_NAME) {
@@ -710,7 +733,7 @@ class AutoUpdater {
     const vDir = this._versionDir(release.version);
     const partPath = path.join(vDir, 'package.zip.part');
     const zipPath = path.join(vDir, 'package.zip');
-    const stagedTmp = path.join(vDir, 'staged.tmp');
+    const stagedTmp = path.join(vDir, `staged.tmp-${Date.now()}`);
     const stagedDir = path.join(vDir, 'staged');
     fs.mkdirSync(vDir, { recursive: true });
     this._setState({ status: 'downloading', progress: 0, error: null, manual });
@@ -757,7 +780,7 @@ class AutoUpdater {
       resolveStagedAppRoot(stagedTmp, this.exeName);
 
       if (fs.existsSync(stagedDir)) fs.rmSync(stagedDir, { recursive: true, force: true });
-      fs.renameSync(stagedTmp, stagedDir);
+      await renameDirectoryWithRetry(stagedTmp, stagedDir);
       const appRoot = resolveStagedAppRoot(stagedDir, this.exeName);
 
       const marker = {
@@ -866,6 +889,7 @@ module.exports = {
   selectReleaseAsset,
   validateZipEntryPath,
   resolveStagedAppRoot,
+  renameDirectoryWithRetry,
   buildExtractScript,
   buildApplyScript,
 };

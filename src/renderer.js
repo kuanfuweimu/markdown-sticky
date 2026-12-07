@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core';
-import { richExtensions, requiresSource } from './editors.js';
+import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
 import { clampTone, palette, flipTone } from './tone.js';
 import { autoHeadingLevel, getFolds, setFolds, outlineKey } from './outline.js';
 import { MindmapView } from './mindmap-view.js';
@@ -159,7 +159,7 @@ function renderEditor(focus = true) {
         if (view === 'mindmap' && (transaction.docChanged || transaction.getMeta(outlineKey))) scheduleMap();
       },
     });
-    if (focus && !readOnly && view === 'outline') rich.commands.focus('end');
+    if (focus && !readOnly && view === 'outline' && api.platform !== 'web') rich.commands.focus('end');
   } finally { applyingFile = false; }
   updateChrome();
   if (view === 'mindmap') drawMindmap();
@@ -251,6 +251,7 @@ const closeHelp = () => closeDialog($('helpDialog'));
 const closeImagePreview = () => closeDialog($('imageDialog'));
 function format(kind) {
   if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  if (kind === 'indent' || kind === 'outdent') { rich.commands.focus(); (kind === 'indent' ? indentRich : outdentRich)(rich); return; }
   const chain = rich.chain().focus();
   ({ heading: () => rich.isActive('heading') ? chain.setParagraph().run() : chain.setHeading({ level: autoHeadingLevel(rich.state) }).run(), bold: () => chain.toggleBold().run(), bullet: () => chain.toggleBulletList().run(), ordered: () => chain.toggleOrderedList().run(), task: () => chain.toggleTaskList().run() })[kind]();
 }
@@ -424,7 +425,8 @@ async function handleUpdatePrimaryAction() {
   return api.updateCheck?.().then(s => applyUpdateState(s));
 }
 function bind(id, fn) { $(id).onclick = () => { try { Promise.resolve(fn()).catch(report); } catch (error) { report(error); } }; }
-bind('new', () => { if (flush()) return api.new(); });
+async function newNote() { if (flush()) { const data = await api.new(); if (data?.id) showNote(data); } }
+bind('new', newNote);
 bind('pin', async () => {
   note.pinned = !note.pinned; await api.meta({ pinned: note.pinned });
   $('pin').classList.toggle('active', note.pinned); $('pin').setAttribute('aria-pressed', String(note.pinned));
@@ -432,6 +434,8 @@ bind('pin', async () => {
 });
 bind('minimize', () => api.minimize());
 bind('viewToggle', () => setView(view === 'mindmap' ? 'outline' : 'mindmap'));
+if ($('mapZoomIn')) bind('mapZoomIn', () => mindmap?.zoomBy(1.2));
+if ($('mapZoomOut')) bind('mapZoomOut', () => mindmap?.zoomBy(1 / 1.2));
 bind('theme', toggleTheme);
 // Closing finishes any open map label edit and saves whatever is on screen; only a real save error keeps the window open.
 function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
@@ -440,9 +444,9 @@ bind('more', () => { closeCardMenu(); isOpen($('menu')) ? dismiss($('menu')) : r
 bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
 bind('drawerClose', () => { closeCardMenu(); dismiss($('drawer')); });
 bind('folder', () => api.folder());
-bind('import', () => api.import());
+bind('import', async () => { if (!prepareClose()) return; const data = await api.import(); if (data?.id) showNote(data); });
 bind('export', async () => { if (flush() && await api.export()) status('Exported .md file'); });
-bind('archive', () => { if (prepareClose()) return api.archive(); });
+bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
 bind('deleteNote', () => note && deleteNote(note.id));
 bind('cardArchive', () => archiveFromCard(cardMenuTarget));
 bind('cardDelete', () => cardMenuTarget && deleteNote(cardMenuTarget.id));
@@ -540,7 +544,9 @@ $('drawer').addEventListener('scroll', closeCardMenu);
 document.addEventListener('click', e => {
   if (!$('menu').contains(e.target) && !$('more').contains(e.target)) dismiss($('menu'));
   if (!$('cardMenu').contains(e.target)) closeCardMenu();
-  const link = e.target.closest('a'); if (link) { e.preventDefault(); if (readOnly || e.ctrlKey) api.external(link.getAttribute('href')).catch(report); }
+  const link = e.target.closest('a');
+  if (api.platform === 'web' && link?.dataset.auth === 'true') { if (!prepareClose()) e.preventDefault(); return; }
+  if (link) { e.preventDefault(); if (readOnly || e.ctrlKey) api.external(link.getAttribute('href')).catch(report); }
 });
 document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
@@ -557,7 +563,7 @@ document.addEventListener('keydown', e => {
   escapeTab = false;
   if (e.isComposing || !(e.ctrlKey || e.metaKey)) return;
   const key = e.key.toLowerCase();
-  if (key === 'n') { e.preventDefault(); if (flush()) api.new().catch(report); }
+  if (key === 'n') { e.preventDefault(); newNote().catch(report); }
   else if (key === 's') { e.preventDefault(); flush(); }
   else if (key === 'b') { e.preventDefault(); e.stopPropagation(); format('bold'); }
   else if (key === 'm' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); setView(view === 'mindmap' ? 'outline' : 'mindmap'); }
@@ -566,6 +572,8 @@ document.addEventListener('keydown', e => {
 }, true);
 window.addEventListener('beforeunload', e => { if (!prepareClose()) { e.preventDefault(); e.returnValue = false; } });
 window.addEventListener('blur', flush);
+window.addEventListener('pagehide', prepareClose);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') prepareClose(); });
 window.addEventListener('focus', synchronize);
 document.addEventListener('compositionend', () => { if (!dirty) synchronize(); });
 window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); clearTimeout(saveTimer); });
@@ -581,3 +589,28 @@ api.load().then(data => {
   api.updateStatus?.().then(state => applyUpdateState(state, false)).catch(() => {});
   synchronize();
 }).catch(report);
+
+// Both platforms use the same cloud controls; credentials stay in the desktop main process.
+const cloudButton = $('cloudSettings');
+if (cloudButton && api.cloudStatus) {
+  let cloudStatus;
+  const displayCloud = state => {
+    cloudStatus = { ...cloudStatus, ...state };
+    $('cloudLabel').textContent = cloudStatus.message || 'Local only';
+    $('cloudDetail').textContent = cloudStatus.message || 'Local only';
+    $('cloudToggle').textContent = cloudStatus.enabled ? 'Pause sync' : 'Enable cloud sync';
+    $('cloudToggle').disabled = !cloudStatus.configured;
+    $('cloudNow').disabled = !cloudStatus.enabled || cloudStatus.state === 'syncing';
+    $('cloudOpen').hidden = api.platform === 'web' || !cloudStatus.url;
+    $('cloudDescription').textContent = cloudStatus.configured
+      ? 'Your notes stay on this device. Enabling sync sends notes and images to your private cloud. Conflicting edits are kept as separate notes.'
+      : 'Cloud has not been connected to this installation. Local notes continue to work.';
+  };
+  bind('cloudSettings', async () => { dismiss($('menu')); displayCloud(await api.cloudStatus()); $('cloudDialog').showModal(); });
+  bind('cloudClose', () => closeDialog($('cloudDialog')));
+  bind('cloudToggle', async () => { if (!prepareClose()) return; await api.cloudEnable(!cloudStatus.enabled); displayCloud(await api.cloudStatus()); });
+  bind('cloudNow', async () => { if (prepareClose()) await api.cloudSync(); });
+  bind('cloudOpen', () => api.cloudOpen());
+  api.onCloud?.(displayCloud);
+  api.cloudStatus().then(displayCloud).catch(report);
+} else if (cloudButton) cloudButton.hidden = true;

@@ -94,10 +94,28 @@ export class MindmapView {
     // Move/up listen on the document instead of capturing the pointer: Chromium retargets click and dblclick
     // to a capturing element, which made double-click-to-edit land on the canvas instead of the node.
     const doc = host.ownerDocument;
-    host.addEventListener('pointerdown', e => this.down(e));
-    doc.addEventListener('pointermove', e => this.move(e));
-    doc.addEventListener('pointerup', e => this.up(e));
-    doc.addEventListener('pointercancel', () => this.cancelPress());
+    this.touches = new Map();
+    host.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' && !e.target.closest?.('input')) {
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        host.setPointerCapture?.(e.pointerId);
+        if (this.touches.size > 1) { this.cancelPress(); this.pinchDistance = this.touchDistance(); return; }
+      }
+      this.down(e);
+    });
+    doc.addEventListener('pointermove', e => {
+      if (this.touches.has(e.pointerId)) {
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.touches.size > 1) {
+          const distance = this.touchDistance(), points = [...this.touches.values()];
+          if (this.pinchDistance > 0) this.zoomTo(this.targetZoom * distance / this.pinchDistance, (points[0].x + points[1].x) / 2, (points[0].y + points[1].y) / 2);
+          this.pinchDistance = distance; e.preventDefault(); return;
+        }
+      }
+      this.move(e);
+    }, { passive: false });
+    doc.addEventListener('pointerup', e => { this.touches.delete(e.pointerId); this.up(e); });
+    doc.addEventListener('pointercancel', e => { this.touches.delete(e.pointerId); this.cancelPress(); });
     host.addEventListener('dblclick', e => {
       const el = e.target.closest?.('.mm-node');
       if (el && !e.target.closest('.mm-fold,.mm-check,input')) this.startEdit(this.posOf(el));
@@ -323,6 +341,7 @@ export class MindmapView {
     if (next) this.select(next.n.pos);
   }
 
+  touchDistance() { const [a, b] = [...this.touches.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; }
   down(e) {
     // Middle-button drag pans from anywhere, even over a node.
     if (e.button === 1 && !this.editing) {

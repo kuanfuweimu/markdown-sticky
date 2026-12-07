@@ -11,3 +11,6 @@ test-updater-data/
 *.bak
 .env
 .env.*
+work/
+mobile-dist/
+.openai/site-workflow*

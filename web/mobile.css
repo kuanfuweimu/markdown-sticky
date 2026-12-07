@@ -1,0 +1,34 @@
+/* Same note, adapted to a hand-held viewport. No extra navigation chrome. */
+.mobile-app{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px}
+.mobile-app body{height:var(--app-height,100dvh);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.mobile-app #pin,.mobile-app #close,.mobile-app #minimize,.mobile-app #folder,.mobile-app .menuToggle,.mobile-app #checkUpdate{display:none}
+.mobile-app .titlebar{min-height:56px;height:56px;-webkit-app-region:none;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
+.mobile-app .titlebar .icon{width:44px;height:44px}
+.mobile-app #docTitle{flex:1;max-width:none;font-size:16px;width:0;padding:8px}
+.mobile-app .titleDrag{display:none}
+.mobile-app .toolbar{min-height:50px;overflow-x:auto;flex-shrink:0;padding:3px 8px;scrollbar-width:none}
+.mobile-app .toolbar button{min-width:44px;min-height:44px;font-size:15px}
+.mobile-app .formatTools,.mobile-app .mapTools{gap:0}
+.mobile-app .toolbar .spacer{min-width:4px}
+.mobile-app .prose{padding:20px 24px 96px;font-size:16px}
+.mobile-app .prose .tiptap{min-height:45dvh}
+.mobile-app #editorArea{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mobile-app footer{min-height:38px;padding:6px 14px;font-size:12px;gap:8px}
+.mobile-app #hint{display:none}
+.mobile-app #menu{max-height:calc(100dvh - 125px);overflow-y:auto;right:8px;width:min(300px,calc(100vw - 16px))}
+.mobile-app .popover>button{min-height:44px;font-size:16px}
+.mobile-app #drawer{width:100%;top:calc(56px + env(safe-area-inset-top));bottom:calc(38px + env(safe-area-inset-bottom));padding:16px 20px}
+.mobile-app #search{font-size:16px;min-height:44px}
+.mobile-app .noteCard{padding:16px;margin-bottom:12px}
+.mobile-app .noteCard strong{font-size:17px}
+.mobile-app .noteCard .preview{font-size:15px}
+.mobile-app dialog{max-width:calc(100vw - 24px);max-height:80dvh;padding:24px;font-size:16px}
+.mobile-app dialog button{min-height:44px}
+.mobile-app .mm-editor{font-size:16px}
+.mobile-app #mindmap{touch-action:none}
+.mobile-app .outline-toggle{min-width:28px;min-height:28px}
+.mobile-app #imagePreview{max-height:70dvh}
+.mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomOut,.mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomIn{display:none}
+.mobile-app .toolbar:has(.mapTools:not([hidden]))>[data-format]{display:none}
+.mobile-app #cloudDialog a{display:inline-block;color:inherit;padding:10px 0;text-underline-offset:3px}
+@media(min-width:800px){.mobile-app #rich{max-width:840px;width:100%;margin:0 auto}.mobile-app #drawer{width:380px}.mobile-app .prose{padding:32px 48px 96px}}

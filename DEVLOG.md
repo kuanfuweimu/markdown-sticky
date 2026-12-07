@@ -1,5 +1,19 @@
 # 开发日志
 
+## 2026-12-08 · v1.11.0 · 移动端与同步 / Mobile and sync
+
+复用现有 Electron/Tiptap 编辑器，通过浏览器存储适配器增加 PWA；桌面仍保存原生 Markdown。未改动已有未跟踪 planner 工作。未取得 Supabase 配置，因此实际使用已连接的私有 Sites、D1 和 R2，避免交付不可用的空配置。
+
+Reused the Electron/Tiptap editor through a browser storage adapter, retaining native desktop Markdown. Existing untracked planner work was left intact. With no configured Supabase service, the implementation uses connected private Sites, D1 and R2 instead of shipping an unconfigured backend.
+
+同步使用服务器版本号和条件写入；下载期间再次检查本地状态，上传后不覆盖继续输入的内容。删除标记保留；冲突副本同时保留输入。修复元数据调整会导致浏览器假冲突的问题。Windows 凭据通过隐藏输入和一次性本机命名管道交给 Electron safeStorage 加密。
+
+Sync uses server versions and conditional writes, rechecks local state after downloads and never overwrites input typed during an upload. Tombstones and conflict copies preserve intent and content. Fixed false browser conflicts after metadata changes. Windows credentials pass through hidden input and a one-shot local named pipe to Electron safeStorage encryption.
+
+验证：87 项测试 × 3 次；真实 HTTPS 双客户端图片/冲突/删除测试；匿名访问与无设备密钥拒绝；生产依赖审计为 0。更新前备份安装版及便签，13 个便签/附件文件哈希未改变。未启动用户桌面界面或做真实手机触控验收。详细操作、限制和可重复验收入口见 docs/mobile-sync.md。
+
+Validation: 87 tests × 3 passes; live HTTPS two-client image/conflict/deletion checks; rejection of anonymous requests and requests without a device key; zero production dependency audit findings. Installation and notes were backed up; hashes of all 13 note/attachment files remained unchanged. The user's desktop UI was not launched and physical-phone touch was not tested. See docs/mobile-sync.md for operation, limits and repeatable acceptance.
+
 ## 2026-12-07 · v1.10.3 · 思维导图分支分组间距与编号测宽修复
 
 **反馈截图**：思维导图中相邻不同父分支的子树（如 `1.1.7` 与 `1.2.1`、`1.2.7` 与 `1.3.1`、`1.3.5` 与 `1.4.1`）之间间距与组内同级节点相同，缺少清晰的分组呼吸感；同时 `1.1.1 SeeDAO`、`1.1.2 SA`、`1.1.7 Tripo` 等短英文节点被折成两行并轻微裁切。

@@ -1,0 +1,28 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+const version = JSON.parse(fs.readFileSync('package.json')).version;
+fs.mkdirSync('mobile-dist/dist', { recursive: true });
+fs.mkdirSync('dist/server', { recursive: true });
+fs.mkdirSync('dist/.openai', { recursive: true });
+await build({ entryPoints: ['src/browser-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/mobile.js', target: 'es2022', minify: true });
+let html = fs.readFileSync('index.html', 'utf8')
+  .replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, viewport-fit=cover')
+  .replace("img-src 'self' data: note-asset:; connect-src 'none'", "img-src 'self' data: blob:; connect-src 'self'")
+  .replace('<title>Markdown Sticky</title>', '<title>Markdown Sticky</title><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/mobile.css">')
+  .replace('src="dist/renderer.js"', 'src="dist/mobile.js"')
+  .replace('<p id="cloudDetail"', '<p><a data-auth="true" target="_top" href="/signin-with-chatgpt?return_to=%2F">Reconnect sign-in</a></p><p id="cloudDetail"')
+  .replace('<span class="spacer"></span><button id="viewToggle"', '<button data-format="outdent" title="Outdent" aria-label="Outdent">⇤</button><button data-format="indent" title="Indent" aria-label="Indent">⇥</button><button id="mapZoomOut" title="Zoom out" aria-label="Zoom out">−</button><button id="mapZoomIn" title="Zoom in" aria-label="Zoom in">+</button><span class="spacer"></span><button id="viewToggle"')
+  .replace('<p>Closing a window keeps its content;', '<p><strong>Mobile.</strong> Use the toolbar to indent lists. Drag the mind map to pan, pinch or use + / − to zoom. Open Cloud sync under ⋯ to enable your private cloud. Deleted notes have a local recovery copy; cloud deletion is versioned.</p><p>Closing a window keeps its content;');
+fs.writeFileSync('mobile-dist/index.html', html);
+fs.copyFileSync('style.css', 'mobile-dist/style.css'); fs.copyFileSync('web/mobile.css', 'mobile-dist/mobile.css');
+for (const name of ['icon-192.png', 'icon-512.png']) fs.copyFileSync('assets/' + name, 'mobile-dist/' + name);
+fs.writeFileSync('mobile-dist/manifest.webmanifest', JSON.stringify({ id: '/', name: 'Markdown Sticky', short_name: 'Sticky', start_url: '/', scope: '/', display: 'standalone', background_color: '#000000', theme_color: '#000000', icons: [192, 512].map(size => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })) }));
+fs.writeFileSync('mobile-dist/sw.js', fs.readFileSync('web/sw.js', 'utf8').replace('__VERSION__', version));
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const assets = {};
+function walk(dir) { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, f.name); if (f.isDirectory()) walk(full); else assets['/' + path.relative('mobile-dist', full).replaceAll('\\', '/')] = { type: types[path.extname(f.name)], body: fs.readFileSync(full).toString('base64') }; } }
+walk('mobile-dist');
+await build({ stdin: { contents: `import {createWorker} from './cloud/worker.js'; export default createWorker(${JSON.stringify(assets)});`, resolveDir: process.cwd(), sourcefile: 'cloud-entry.js' }, bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, outfile: 'dist/server/index.js' });
+fs.copyFileSync('.openai/hosting.json', 'dist/.openai/hosting.json');
+console.log(`Mobile ${version}: ${Object.keys(assets).length} shell assets, shared Tiptap editor, private sync Worker`);

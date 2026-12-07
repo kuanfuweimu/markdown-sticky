@@ -161,7 +161,7 @@ class NoteStore {
   }
   list() {
     this.sync();
-    return Object.values(this.meta).filter(m => this.present.has(m.id)).flatMap(m => {
+    return Object.values(this.meta).filter(m => this.present.has(m.id) && !m.cloudDeleted).flatMap(m => {
       let content;
       try { content = fs.readFileSync(this.file(m.id), 'utf8'); }
       catch (error) { if (error.code === 'ENOENT') return []; throw error; }
@@ -185,7 +185,7 @@ class NoteStore {
     let previous;
     try { previous = fs.readFileSync(file, 'utf8'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (previous === undefined || (expectedRevision && revisionOf(previous) !== expectedRevision && previous !== content)) {
+    if (this.meta[id].cloudDeleted || previous === undefined || (expectedRevision && revisionOf(previous) !== expectedRevision && previous !== content)) {
       const copy = this.create(this.meta[id].mode, content);
       const { tone, pinned, bounds } = this.meta[id];
       Object.assign(this.meta[copy.id], { tone, pinned, bounds, conflictOf: id });

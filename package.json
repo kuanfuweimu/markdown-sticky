@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.10.3",
+  "version": "1.11.0",
   "description": "Local Markdown sticky notes for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -10,6 +10,8 @@
     "build": "esbuild src/renderer.js --bundle --format=iife --outfile=dist/renderer.js",
     "start": "npm run build && electron .",
     "test": "node --test test/*.test.mjs",
+    "build:mobile": "node scripts/build-mobile.mjs",
+    "verify": "node scripts/acceptance-loop.mjs",
     "package": "npm run build && electron-builder --win dir --x64"
   },
   "build": {
@@ -22,10 +24,12 @@
       "main.cjs",
       "preload.cjs",
       "store.cjs",
+      "cloud-desktop.cjs",
+      "src/cloud-sync.js",
       "updater.cjs",
       "index.html",
       "style.css",
-      "dist/**/*",
+      "dist/renderer.js",
       "assets/**/*"
     ],
     "extraResources": [
@@ -52,6 +56,7 @@
     "electron": "^45.0.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "^30.1.3"
   },
   "type": "module"

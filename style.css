@@ -1,4 +1,5 @@
 :root{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;font-synthesis:none}
+.cloudActions{display:flex;flex-wrap:wrap;gap:8px}.cloudActions button{padding:10px 14px;border:1px solid var(--line)}#cloudSettings{display:flex;justify-content:space-between;gap:12px}#cloudLabel{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 *{box-sizing:border-box}[hidden]{display:none!important}
 /* Tone variables are overwritten per note from JS; these defaults are the black tone so new windows open dark without a flash. */
 body{--paper:#000;--bar:#0d0d0d;--surface:#141414;--ink:#f2f2f2;--tint:255 255 255;color-scheme:dark;--line:rgb(var(--tint)/.1);--hover:rgb(var(--tint)/.06);--press:rgb(var(--tint)/.12);--muted:color-mix(in srgb,var(--ink) 55%,transparent);margin:0;height:100vh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);overflow:hidden}

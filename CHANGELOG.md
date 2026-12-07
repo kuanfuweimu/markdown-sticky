@@ -1,5 +1,18 @@
 # 更新日志
 
+## 1.11.0 — 2026-12-08
+
+### 移动端与私有云 / Mobile and private cloud
+
+- 新增复用 Tiptap、大纲、思维导图及层级编号的移动 PWA，包含本机保存、离线应用缓存、触控缩放和图片存储。
+- Added a mobile PWA sharing Tiptap, outline, mind map and hierarchical numbering, with local saves, offline app caching, touch zoom and image storage.
+- 新增私有 Sites D1 / R2 同步、版本条件写入、冲突副本、删除标记、图片传输和故障重试；桌面凭据使用 Windows 加密，上传由 Cloud sync 开关控制。
+- Added private Sites D1 / R2 sync, versioned conditional writes, conflict copies, tombstones, image transfer and failure retries. Desktop credentials use Windows encryption; Cloud sync controls uploading.
+- 新增自动验收循环，87 项测试连续通过三次，真实 HTTPS 双客户端及访问控制验证通过。物理手机触控和 PWA 安装未实机验证。
+- Added an automated acceptance loop: 87 tests passed three times, plus live HTTPS dual-client and access-control checks. Physical-phone touch and PWA installation remain unverified.
+- 使用方法、容量、隐私与部署限制见 [移动端与同步](docs/mobile-sync.md)。
+- See [Mobile and sync](docs/mobile-sync.md) for use, capacity, privacy and deployment limits.
+
 ## 1.10.3 — 2026-12-07
 
 ### 改进

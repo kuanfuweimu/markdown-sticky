@@ -151,3 +151,9 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 ### 开发
 
 Node.js 24+：`npm ci` → `npm run build` → `npm test`。`npm run icon` 重建图标。运行 `npm start` 前用 `node node_modules/electron/install.js` 下载运行时。`npm run package` 构建 Windows x64 文件夹。
+
+## 移动端与私有云 / Mobile and private cloud
+
+1.11.0 新增共享编辑器的移动 PWA、离线保存及私有云同步。桌面端通过 **⋯ → Cloud sync** 开启；手机端登录私有站点。完整用法、配置、容量与验证限制见 [移动端与同步](docs/mobile-sync.md)。
+
+Version 1.11.0 adds a mobile PWA with the shared editor, offline saves and private cloud sync. Enable **⋯ → Cloud sync** on desktop and sign in to the private Site on mobile. See [Mobile and sync](docs/mobile-sync.md) for setup, capacity and verification limits.

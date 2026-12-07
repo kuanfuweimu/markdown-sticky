@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferences, protocol } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferences, protocol, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { NoteStore } = require('./store.cjs');
 const { AutoUpdater } = require('./updater.cjs');
+const { DesktopCloud } = require('./cloud-desktop.cjs');
 protocol.registerSchemesAsPrivileged([
   { scheme: 'note-asset', privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } },
 ]);
@@ -13,7 +14,7 @@ app.setPath('sessionData', path.join(root, 'runtime'));
 app.setPath('crashDumps', path.join(root, 'runtime', 'crashes'));
 const APP_ID = 'studio.weimu.markdownsticky';
 app.setAppUserModelId(APP_ID);
-let store, stopWatching, updater;
+let store, stopWatching, updater, cloud;
 const windows = new Map();
 function notifyNotesChanged() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
@@ -138,7 +139,22 @@ else {
       onStateChange: notifyUpdateState,
     });
     const sender = e => { const w = BrowserWindow.fromWebContents(e.sender); if (!w || !w.noteId) throw new Error('Invalid window'); return w; };
-    ipcMain.handle('load', e => { const w = sender(e); refreshNotes(); return store.read(w.noteId); });
+    cloud = new DesktopCloud({ store, safeStorage, onChange: notifyNotesChanged, onStatus: state => {
+      for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
+    } });
+    ipcMain.handle('cloud-status', e => { sender(e); return cloud.status(); });
+    ipcMain.handle('cloud-sync', e => { sender(e); return cloud.sync(); });
+    ipcMain.handle('cloud-enable', (e, enabled) => { sender(e); return cloud.enable(enabled); });
+    ipcMain.handle('cloud-open', e => { sender(e); const url = cloud.status().url; if (url && /^https:\/\//.test(url)) return shell.openExternal(url); });
+    ipcMain.handle('load', e => {
+      const w = sender(e); refreshNotes();
+      if (store.meta[w.noteId]?.cloudDeleted) {
+        windows.delete(w.noteId);
+        const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+        return bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+      }
+      return store.read(w.noteId);
+    });
     ipcMain.on('save', (e, content, revision) => {
       try {
         const w = sender(e), previousId = w.noteId;
@@ -275,10 +291,11 @@ else {
       return true;
     });
     launch();
+    cloud.start().catch(error => console.error('Cloud sync unavailable:', error.message));
     stopWatching = store.watch(notifyNotesChanged, { onError: error => console.error('Note refresh failed:', error.message) });
     updater.start();
     ensureStartMenuShortcut();
   }).catch(error => { dialog.showErrorBox('Markdown Sticky could not start', error.message); app.quit(); });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { stopWatching?.(); updater?.stop(); updater?.launchApplierIfScheduled(); });
+app.on('will-quit', () => { stopWatching?.(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });

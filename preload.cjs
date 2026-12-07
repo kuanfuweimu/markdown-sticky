@@ -8,6 +8,15 @@ api.onChanged = callback => {
   return () => ipcRenderer.removeListener('notes-changed', listener);
 };
 api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
+api.cloudStatus = () => ipcRenderer.invoke('cloud-status');
+api.cloudEnable = enabled => ipcRenderer.invoke('cloud-enable', enabled);
+api.cloudSync = () => ipcRenderer.invoke('cloud-sync');
+api.cloudOpen = () => ipcRenderer.invoke('cloud-open');
+api.onCloud = callback => {
+  const listener = (_event, state) => callback(state);
+  ipcRenderer.on('cloud-state', listener);
+  return () => ipcRenderer.removeListener('cloud-state', listener);
+};
 api.pickImage = () => ipcRenderer.invoke('pick-image');
 api.updateStatus = () => ipcRenderer.invoke('update-status');
 api.updateCheck = () => ipcRenderer.invoke('update-check');

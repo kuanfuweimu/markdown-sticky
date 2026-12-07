@@ -18,6 +18,7 @@ export function resolveImageSrc(raw) {
   if (!cleaned) return '';
   const parts = cleaned.split('/');
   if (parts.some(p => !p || p === '.' || p === '..')) return '';
+  if (typeof window !== 'undefined' && window.notes?.resolveImage) return window.notes.resolveImage(parts.join('/'));
   return 'note-asset://notes/' + parts.map(encodeURIComponent).join('/');
 }
 

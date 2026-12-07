@@ -1,5 +1,18 @@
 # 开发日志
 
+## 2026-12-07 · v1.10.0 · 本地图片支持
+
+**需求**：用户希望在便签中直接放入图片（之前因编辑器未接图片扩展、`requiresSource()` 拦截 `![` 且无本地图片加载协议而无法放图）。
+
+**实现**：
+- 存储与安全协议（`store.cjs` / `main.cjs` / `preload.cjs`）：新增 `NoteStore.saveImage()`，按魔数/MIME/后缀校验常见光栅格式（PNG / JPG / GIF / WebP / BMP / AVIF，拒绝 SVG 等潜在脚本格式，上限 20 MB），原子写入 `data/notes/assets/<UUID>.<ext>` 并返回相对路径 `assets/<UUID>.<ext>`；新增 `resolveAsset()` 严格校验路径及 `realpath` 归属 `data/notes/`。主进程注册特权协议 `note-asset://notes/...` 仅向窗口提供本地图片响应；新增 `save-image` 与 `pick-image` IPC，并在 `index.html` 将 CSP `img-src` 放宽为 `'self' data: note-asset:`（继续保持零外部图片网络请求）。
+- 编辑器与 Markdown 往返（`src/editors.js` / `src/mindmap.js`）：编写块级原子节点 `NoteImage` 接入 `@tiptap/markdown` 的 `image` token 解析与序列化，渲染时通过 `resolveImageSrc()` 转为 `note-asset://notes/...` 并保留 `data-md-src`；细化 `requiresSource()` 仅拦截引用式图片及行内混排图片，标准独立行图片正常可编辑；思维导图 `leaf()` 将图片展示为不可误改的标签节点，`store.list()` 预览以 `[Image]` / `[Image: alt]` 展示。
+- 交互与预览（`src/renderer.js` / `index.html` / `style.css`）：工具栏新增 `#insertImage` 按钮（不改变现有 `[data-format]` 集合）；捕获阶段监听 `#rich` 粘贴事件（纯图片剪贴板直接存盘插入）与 `#editorArea` / ProseMirror 拖拽落点插入（带拖拽虚线蒙层且防冒泡重复插入）；插图后自动将光标移至图片下方段落，避免连插多图时因 `NodeSelection` 覆盖前一张图；双击图片打开内置 `<dialog id="imageDialog">` 居中大图预览。
+
+**验证**：新增 3 项测试（`test/store.test.mjs`、`test/editors.test.mjs`、`test/renderer.test.mjs`），全部 68 项测试通过。真实桌面窗口中的 `note-asset://` 渲染、截图粘贴与系统文件选择器需用户升级至 v1.10.0 后实机确认。
+
+---
+
 ## 2026-12-07 · v1.9.0 · 便签删除与总列表卡片右键菜单
 
 **需求**：之前应用只有归档没有删除键；用户希望补充删除能力，并在 All notes 总列表界面支持右键每张卡片直接删除。

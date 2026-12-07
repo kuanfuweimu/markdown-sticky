@@ -64,7 +64,7 @@ When an update is ready, a compact banner offers **Restart to update**. Clicking
 
 ## Scope
 
-Supports headings, bold, italic, strikethrough, bulleted and numbered lists, nested to-dos, quotes, links and code. Notes with tables, images, HTML or footnotes (usually imported files) open read-only so they are never rewritten and nothing is lost.
+Supports headings, bold, italic, strikethrough, bulleted and numbered lists, nested to-dos, local images (paste with Ctrl+V, drop image files, or use the toolbar image button; saved under `data/notes/assets/` as standard Markdown links; double-click an image to preview full size), quotes, links and code. Notes with tables, raw HTML, footnotes or inline-mixed images (usually imported files) open read-only so they are never rewritten and nothing is lost.
 
 Motion follows macOS conventions: enter animations ease out, exits are shorter and ease in, and the system "reduce motion" setting is respected.
 
@@ -142,7 +142,7 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 ### 范围
 
-支持标题、粗体、斜体、删除线、无序/有序列表、嵌套待办、引用、链接及代码。含表格、图片、HTML 或脚注的便签（通常来自导入）以只读方式打开，避免重写或丢失内容。
+支持标题、粗体、斜体、删除线、无序/有序列表、嵌套待办、本地图片（支持 `Ctrl+V` 粘贴截图、拖入图片文件或点击工具栏图片按钮，自动保存到 `data/notes/assets/` 并写入标准 Markdown 路径，双击图片可查看大图）、引用、链接及代码。含表格、原始 HTML、脚注或行内混排图片的便签（通常来自导入）以只读方式打开，避免重写或丢失内容。
 
 动效遵循 macOS 习惯：进入缓出，退出更短且缓入，并尊重系统“减少动态效果”设置。
 

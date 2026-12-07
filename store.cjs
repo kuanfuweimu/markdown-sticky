@@ -2,6 +2,34 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const DEFAULT_TONE = 100; // new notes start dark
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const IMAGE_MIME_TO_EXT = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/bmp': '.bmp',
+  'image/avif': '.avif',
+};
+const IMAGE_EXT_TO_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+};
+function detectImageExt(buf) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return '.png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
+  if (buf.length >= 6 && buf.subarray(0, 4).toString('ascii') === 'GIF8') return '.gif';
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return '.webp';
+  if (buf.length >= 2 && buf[0] === 0x42 && buf[1] === 0x4d) return '.bmp';
+  if (buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp' && /^(avif|avis)/.test(buf.subarray(8, 12).toString('ascii'))) return '.avif';
+  return null;
+}
 const revisionOf = content => createHash('sha256').update(content).digest('hex');
 // Plain-text preview for All notes: Markdown markers removed, task state kept as ☐/☑, up to 160 characters.
 function previewOf(lines) {
@@ -9,7 +37,8 @@ function previewOf(lines) {
   for (const raw of lines) {
     const s = raw.replace(/^\s*>+\s?/, '').replace(/^\s*#{1,6}\s+/, '')
       .replace(/^\s*[-*+]\s+\[( |x|X)\]\s+/, (_, c) => c === ' ' ? '☐ ' : '☑ ').replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*\|?[\s:|-]+\|?\s*$/, '').trim();
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => alt.trim() ? `[Image: ${alt.trim()}]` : '[Image]')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*\|?[\s:|-]+\|?\s*$/, '').trim();
     if (s && !/^```/.test(raw.trim())) out.push(s);
     if (out.join(' · ').length > 160) break;
   }
@@ -73,6 +102,52 @@ class NoteStore {
     const fd = fs.openSync(tmp, 'w');
     try { fs.writeFileSync(fd, value, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, file);
+  }
+  atomicBinary(file, buf) {
+    const tmp = file + '.tmp';
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeFileSync(fd, buf); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+  }
+  saveImage(bytes, { mime = '', name = '' } = {}) {
+    const buf = Buffer.isBuffer(bytes) ? bytes
+      : bytes instanceof Uint8Array ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : bytes instanceof ArrayBuffer ? Buffer.from(bytes)
+      : null;
+    if (!buf || !buf.length) throw new Error('Image is empty');
+    if (buf.length > MAX_IMAGE_BYTES) throw new Error('Choose an image smaller than 20 MB');
+    const mimeKey = String(mime || '').toLowerCase().split(';')[0].trim();
+    const nameExt = path.extname(String(name || '')).toLowerCase();
+    const ext = detectImageExt(buf)
+      || IMAGE_MIME_TO_EXT[mimeKey]
+      || (IMAGE_EXT_TO_MIME[nameExt] ? (nameExt === '.jpeg' ? '.jpg' : nameExt) : null);
+    if (!ext) throw new Error('Unsupported image format');
+    const assetsDir = path.join(this.root, 'notes', 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const fileName = randomUUID() + ext;
+    const filePath = path.join(assetsDir, fileName);
+    this.atomicBinary(filePath, buf);
+    return { src: 'assets/' + fileName, filePath };
+  }
+  resolveAsset(relPath) {
+    if (typeof relPath !== 'string') return null;
+    const cleaned = relPath.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+    if (!cleaned || cleaned.includes('\0') || /^[a-zA-Z]:/.test(cleaned)) return null;
+    const notesDir = path.resolve(this.root, 'notes');
+    const target = path.resolve(notesDir, cleaned);
+    if (!target.startsWith(notesDir + path.sep)) return null;
+    const ext = path.extname(target).toLowerCase();
+    const mime = IMAGE_EXT_TO_MIME[ext];
+    if (!mime || !fs.existsSync(target)) return null;
+    try {
+      const realRoot = fs.realpathSync(notesDir);
+      const realTarget = fs.realpathSync(target);
+      if (!realTarget.startsWith(realRoot + path.sep)) return null;
+      if (!fs.statSync(realTarget).isFile()) return null;
+      return { filePath: realTarget, mime };
+    } catch {
+      return null;
+    }
   }
   commit() { this.atomic(this.index, JSON.stringify(this.meta, null, 2)); }
   file(id) {
@@ -146,4 +221,4 @@ class NoteStore {
     this.commit();
   }
 }
-module.exports = { NoteStore };
+module.exports = { NoteStore, IMAGE_EXT_TO_MIME };

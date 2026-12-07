@@ -48,4 +48,20 @@ test('delete removes note, backup and index entry, and rejects invalid ids', () 
   assert.throws(() => restart.delete('../../bad'));
   assert.throws(() => restart.delete(doomed.id));
 });
+test('saveImage stores assets under notes/assets, resolves safely, and list previews images', () => {
+  const store = new NoteStore(root);
+  const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+  const saved = store.saveImage(pngHeader, { mime: 'image/png', name: 'clip.png' });
+  assert.match(saved.src, /^assets\/[a-f0-9-]{36}\.png$/);
+  assert.equal(fs.existsSync(saved.filePath), true);
+  const resolved = store.resolveAsset(saved.src);
+  assert.equal(resolved.mime, 'image/png');
+  assert.equal(resolved.filePath, fs.realpathSync(saved.filePath));
+  assert.equal(store.resolveAsset('../index.json'), null);
+  assert.equal(store.resolveAsset('assets/../../secret.png'), null);
+  assert.throws(() => store.saveImage(Buffer.from('<svg/>'), { mime: 'image/svg+xml', name: 'x.svg' }));
+  const note = store.create('rich', `# 带图便签\n\n![设计稿](${saved.src})`);
+  const item = store.list().find(n => n.id === note.id);
+  assert.equal(item.preview, '[Image: 设计稿]');
+});
 test.after(() => { if (path.dirname(root) !== process.cwd() || !path.basename(root).startsWith('test-data-')) throw new Error('Unsafe cleanup path'); fs.rmSync(root,{recursive:true,force:true}); });

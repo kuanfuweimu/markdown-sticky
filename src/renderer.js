@@ -78,13 +78,81 @@ function flush(force = false) {
   }
   status('Save failed: ' + result.error, true); return false;
 }
+const IMAGE_FILE_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
+function extractImageFiles(dataTransfer) {
+  if (!dataTransfer) return [];
+  const out = [];
+  const seen = new Set();
+  const add = file => {
+    if (!file || seen.has(file)) return;
+    if ((file.type && file.type.startsWith('image/')) || IMAGE_FILE_RE.test(file.name || '')) {
+      seen.add(file);
+      out.push(file);
+    }
+  };
+  for (const file of dataTransfer.files || []) add(file);
+  for (const item of dataTransfer.items || []) if (item.kind === 'file') add(item.getAsFile?.());
+  return out;
+}
+async function readFileBytes(file) {
+  if (typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result));
+    reader.onerror = () => reject(reader.error || new Error('Could not read image'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+function insertImageNodes(items, dropPos = null) {
+  if (!rich || readOnly || view === 'mindmap' || !items?.length) return;
+  const nodes = items.map(it => ({ type: 'image', attrs: { src: it.src, alt: it.alt || '' } }));
+  const { selection } = rich.state;
+  const chain = rich.chain().focus();
+  if (Number.isInteger(dropPos)) chain.insertContentAt(dropPos, nodes);
+  else if (selection.node) chain.insertContentAt(selection.$to.pos, nodes);
+  else chain.insertContent(nodes);
+  chain.run();
+  // Move the caret right after the inserted image(s) so typing or inserting another image never overwrites the previous one.
+  const { $to } = rich.state.selection;
+  const after = $to.nodeAfter;
+  if (after?.isTextblock) {
+    rich.commands.setTextSelection($to.pos + 1);
+  } else {
+    const pos = $to.pos;
+    rich.chain().insertContentAt(pos, { type: 'paragraph' }).setTextSelection(pos + 1).run();
+  }
+}
+async function importImageFiles(files, dropPos = null) {
+  if (!files?.length) return;
+  if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  if (!api.saveImage) throw new Error('Image storage is unavailable');
+  const saved = [];
+  for (const file of files) {
+    const bytes = await readFileBytes(file);
+    const res = await api.saveImage({ bytes, mime: file.type || '', name: file.name || '' });
+    if (res?.src) saved.push({ src: res.src, alt: '' });
+  }
+  if (saved.length) insertImageNodes(saved, dropPos);
+}
 function renderEditor(focus = true) {
-  // The editor cannot round-trip tables, images or HTML, so such notes are shown read-only to keep the file intact.
+  // The editor cannot round-trip tables, raw HTML or footnotes, so such notes are shown read-only to keep the file intact.
   readOnly = requiresSource(content);
   applyingFile = true;
   try {
     rich = new Editor({ element: $('rich'), extensions: richExtensions(), content, contentType: 'markdown', editable: !readOnly,
-      editorProps: { attributes: { 'aria-label': 'Note', spellcheck: 'false' } },
+      editorProps: {
+        attributes: { 'aria-label': 'Note', spellcheck: 'false' },
+        handleDrop: (view, event, _slice, moved) => {
+          if (moved) return false;
+          const files = extractImageFiles(event.dataTransfer);
+          if (!files.length) return false;
+          event.preventDefault();
+          $('editorArea').classList.remove('drop-active');
+          const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null;
+          importImageFiles(files, pos).catch(report);
+          return true;
+        },
+      },
       onUpdate: ({ editor, transaction }) => { if (!applyingFile && transaction.docChanged) changed(editor.getMarkdown()); },
       onTransaction: ({ transaction }) => {
         if (transaction.docChanged) syncTitle();
@@ -103,10 +171,11 @@ function updateChrome() {
   $('docTitle').readOnly = readOnly;
   syncTitle();
   document.querySelectorAll('[data-format]').forEach(b => b.disabled = readOnly || map);
+  const imgBtn = $('insertImage'); if (imgBtn) imgBtn.disabled = readOnly || map;
   $('viewToggle').setAttribute('aria-pressed', String(map)); $('viewToggle').classList.toggle('active', map);
   $('viewToggle').title = map ? 'Back to outline · Ctrl+Shift+M' : 'Mind map · Ctrl+Shift+M';
   $('hint').textContent = map ? (readOnly ? 'Read-only note · Wheel to zoom · Drag the background to move' : 'Wheel zoom · Tab child · Enter sibling · Double-click edit')
-    : readOnly ? 'Has tables, images or HTML: read-only to keep it intact' : 'Tab to indent · Ctrl+↑/↓ to fold';
+    : readOnly ? 'Has tables, raw HTML or footnotes: read-only to keep it intact' : 'Tab to indent · Ctrl+↑/↓ to fold · Paste images';
 }
 function scheduleMap() { if (!mapFrame) mapFrame = requestAnimationFrame(() => { mapFrame = 0; if (view === 'mindmap') drawMindmap(); }); }
 let mindmap;
@@ -172,13 +241,14 @@ async function synchronize() {
     if (!dirty) status('File unavailable; your open text is kept. ' + (error.message || error), true);
   } finally { syncing = false; }
 }
-async function closeHelp() {
-  const dialog = $('helpDialog');
-  if (!dialog.open || dialog.classList.contains('leaving')) return;
+async function closeDialog(dialog) {
+  if (!dialog?.open || dialog.classList.contains('leaving')) return;
   dialog.classList.add('leaving');
   await afterAnimation(dialog, 240);
   dialog.classList.remove('leaving'); dialog.close();
 }
+const closeHelp = () => closeDialog($('helpDialog'));
+const closeImagePreview = () => closeDialog($('imageDialog'));
 function format(kind) {
   if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
   const chain = rich.chain().focus();
@@ -381,6 +451,57 @@ bind('cardArchive', () => archiveFromCard(cardMenuTarget));
 bind('cardDelete', () => cardMenuTarget && deleteNote(cardMenuTarget.id));
 bind('help', () => { dismiss($('menu')); $('helpDialog').showModal(); });
 bind('helpClose', closeHelp);
+bind('imageDialogClose', closeImagePreview);
+$('imageDialog').addEventListener('cancel', e => { e.preventDefault(); closeImagePreview(); });
+$('imageDialog').addEventListener('click', e => { if (e.target === $('imageDialog')) closeImagePreview(); });
+$('rich').addEventListener('paste', e => {
+  const files = extractImageFiles(e.clipboardData);
+  if (!files.length) return;
+  const plain = e.clipboardData?.getData?.('text/plain') || '';
+  if (plain.trim()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  importImageFiles(files).catch(report);
+}, true);
+$('rich').addEventListener('dblclick', e => {
+  const img = e.target.closest?.('img.note-image');
+  if (!img || !img.src) return;
+  $('imagePreview').src = img.src;
+  $('imagePreview').alt = img.alt || '';
+  $('imageDialog').showModal();
+});
+const editorArea = $('editorArea');
+let dragDepth = 0;
+editorArea.addEventListener('dragenter', e => {
+  if (readOnly || view === 'mindmap' || !e.dataTransfer?.types?.includes('Files')) return;
+  dragDepth++;
+  editorArea.classList.add('drop-active');
+});
+editorArea.addEventListener('dragover', e => {
+  if (!e.dataTransfer?.types?.includes('Files')) return;
+  e.preventDefault();
+  if (!readOnly && view !== 'mindmap') editorArea.classList.add('drop-active');
+});
+editorArea.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) editorArea.classList.remove('drop-active');
+});
+editorArea.addEventListener('drop', e => {
+  dragDepth = 0;
+  editorArea.classList.remove('drop-active');
+  const alreadyHandled = e.defaultPrevented;
+  const files = extractImageFiles(e.dataTransfer);
+  if (!files.length && !e.dataTransfer?.types?.includes('Files')) return;
+  e.preventDefault();
+  if (alreadyHandled) return;
+  if (files.length) importImageFiles(files).catch(report);
+});
+$('insertImage').onmousedown = e => e.preventDefault();
+bind('insertImage', async () => {
+  if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  const items = await api.pickImage?.();
+  if (items?.length) insertImageNodes(items);
+});
 bind('checkUpdate', () => { dismiss($('menu')); return handleUpdatePrimaryAction(); });
 bind('updateAction', handleUpdatePrimaryAction);
 bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s, false)));

@@ -22,6 +22,8 @@ button:disabled{opacity:.35;cursor:default}
 .active{background:var(--press)}
 .toolbar{min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;border-bottom:1px solid var(--line);user-select:none}
 .toolbar button{padding:5px 7px;font-size:13px;white-space:nowrap}
+.toolbar .toolIcon{display:inline-flex;align-items:center;justify-content:center;width:29px;height:28px;padding:0}
+.toolbar .toolIcon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .spacer{flex:1}
 .updateBanner{min-height:36px;display:flex;align-items:center;gap:8px;padding:5px 12px;background:var(--bar);border-bottom:1px solid var(--line);font-size:12px;user-select:none;animation:fade-in var(--t-base) var(--ease-out)}
 #updateText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
@@ -118,6 +120,14 @@ button:disabled{opacity:.35;cursor:default}
 .prose a{color:inherit;text-decoration-color:rgb(var(--tint)/.4);text-underline-offset:3px}
 .prose hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid var(--line);padding:6px}
+.prose img.note-image{display:block;max-width:100%;max-height:420px;width:auto;height:auto;object-fit:contain;margin:10px 0;border-radius:6px;border:1px solid var(--line);background:var(--surface);cursor:zoom-in;transition:border-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
+.prose img.note-image:hover{border-color:rgb(var(--tint)/.28)}
+.prose img.note-image.ProseMirror-selectednode{outline:2px solid var(--ink);outline-offset:2px}
+#editorArea.drop-active::after{content:"Drop image to insert";position:absolute;inset:10px;border:1.5px dashed var(--ink);border-radius:10px;background:color-mix(in srgb,var(--paper) 82%,transparent);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:500;color:var(--ink);pointer-events:none;z-index:15}
+#imageDialog{margin:auto;padding:10px;max-width:calc(100vw - 28px);max-height:calc(100vh - 28px);overflow:visible}
+#imageDialog img{display:block;max-width:calc(100vw - 52px);max-height:calc(100vh - 52px);width:auto;height:auto;object-fit:contain;border-radius:6px}
+#imageDialogClose{position:absolute;top:16px;right:16px;width:28px;height:28px;padding:0;border-radius:50%;font-size:18px;background:color-mix(in srgb,var(--paper) 84%,transparent);color:var(--ink);border:1px solid var(--line)}
+#imageDialogClose:hover{background:var(--ink);color:var(--paper);opacity:1}
 .tiptap p.is-editor-empty:first-child:before{content:attr(data-placeholder);float:left;color:var(--muted);opacity:.7;pointer-events:none;height:0}
 footer{height:29px;min-height:29px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:var(--muted);border-top:1px solid var(--line);user-select:none}
 #status.error{color:var(--ink);font-weight:600;font-size:11px}

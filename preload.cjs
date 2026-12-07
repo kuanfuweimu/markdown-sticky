@@ -7,6 +7,8 @@ api.onChanged = callback => {
   ipcRenderer.on('notes-changed', listener);
   return () => ipcRenderer.removeListener('notes-changed', listener);
 };
+api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
+api.pickImage = () => ipcRenderer.invoke('pick-image');
 api.updateStatus = () => ipcRenderer.invoke('update-status');
 api.updateCheck = () => ipcRenderer.invoke('update-check');
 api.updateDownload = () => ipcRenderer.invoke('update-download');

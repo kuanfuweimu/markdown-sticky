@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { richExtensions, indentRich, outdentRich, requiresSource } from '../src/editors.js';
+import { richExtensions, indentRich, outdentRich, requiresSource, resolveImageSrc } from '../src/editors.js';
 import { Editor } from '@tiptap/core';
 import { JSDOM } from 'jsdom';
 
@@ -29,8 +29,27 @@ test('rich: Enter continues numbered list and empty item exits', () => {
   assert.match(editor.getMarkdown(),/2\. /); assert.ok(editor.commands.liftEmptyBlock());
   assert.equal(editor.getJSON().content.at(-1).type,'paragraph'); editor.destroy();
 });
-test('complex Markdown is detected for read-only display', () => {
+test('complex Markdown is detected for read-only display while standard images stay editable', () => {
   assert.ok(requiresSource('| a | b |\n|---|---|'));
-  assert.ok(requiresSource('![图](image.png)')); assert.ok(requiresSource('<div>x</div>'));
-  assert.equal(requiresSource('# 标题\n\n- [ ] 待办'),false);
+  assert.ok(requiresSource('<div>x</div>'));
+  assert.ok(requiresSource('Inline ![icon](a.png) text'));
+  assert.ok(requiresSource('![ref][id]'));
+  assert.equal(requiresSource('# 标题\n\n![图](assets/pic.png)\n\n- [ ] 待办'), false);
+});
+test('rich: standalone images round-trip in Markdown and resolve safely to note-asset://', () => {
+  assert.equal(resolveImageSrc('assets/a.png'), 'note-asset://notes/assets/a.png');
+  assert.equal(resolveImageSrc('./assets/图 1.png'), 'note-asset://notes/assets/%E5%9B%BE%201.png');
+  assert.equal(resolveImageSrc('../secret.png'), '');
+  assert.equal(resolveImageSrc('javascript:alert(1)'), '');
+  assert.equal(resolveImageSrc('https://example.com/a.png'), '');
+  const editor = rich('# 便签\n\n![示意图](assets/demo.png)\n\n正文');
+  const img = editor.view.dom.querySelector('img.note-image');
+  assert.ok(img, 'renders an img element');
+  assert.equal(img.getAttribute('src'), 'note-asset://notes/assets/demo.png');
+  assert.equal(img.getAttribute('data-md-src'), 'assets/demo.png');
+  assert.equal(img.getAttribute('alt'), '示意图');
+  const md = editor.getMarkdown();
+  assert.match(md, /!\[示意图\]\(assets\/demo\.png\)/);
+  assert.match(md, /正文/);
+  editor.destroy();
 });

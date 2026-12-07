@@ -1,10 +1,76 @@
-import { Extension } from '@tiptap/core';
+import { Extension, Node } from '@tiptap/core';
+import { NodeSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Markdown } from '@tiptap/markdown';
 import { Outline } from './outline.js';
+
+export function resolveImageSrc(raw) {
+  if (typeof raw !== 'string') return '';
+  const s = raw.trim();
+  if (!s) return '';
+  if (/^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,/i.test(s)) return s;
+  if (/^note-asset:\/\/notes\//i.test(s)) return s;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s) || s.startsWith('//')) return '';
+  const cleaned = s.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
+  if (!cleaned) return '';
+  const parts = cleaned.split('/');
+  if (parts.some(p => !p || p === '.' || p === '..')) return '';
+  return 'note-asset://notes/' + parts.map(encodeURIComponent).join('/');
+}
+
+export const NoteImage = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      src: { default: null, parseHTML: el => el.getAttribute('data-md-src') || el.getAttribute('src') },
+      alt: { default: '' },
+      title: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'img[src]' }, { tag: 'img[data-md-src]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const rawSrc = HTMLAttributes.src || '';
+    const displaySrc = resolveImageSrc(rawSrc);
+    const attrs = { class: 'note-image', 'data-md-src': rawSrc, alt: HTMLAttributes.alt || '', loading: 'lazy' };
+    if (displaySrc) attrs.src = displaySrc;
+    if (HTMLAttributes.title) attrs.title = HTMLAttributes.title;
+    return ['img', attrs];
+  },
+  markdownTokenName: 'image',
+  parseMarkdown: (token, helpers) => helpers.createNode('image', {
+    src: token.href || '',
+    alt: token.text || '',
+    title: token.title || null,
+  }),
+  renderMarkdown: node => {
+    const src = node.attrs?.src || '';
+    const alt = String(node.attrs?.alt || '').replace(/([\[\]\\])/g, '\\$1');
+    const title = node.attrs?.title ? ` "${String(node.attrs.title).replace(/"/g, '\\"')}"` : '';
+    const href = /\s/.test(src) ? `<${src}>` : src;
+    return `![${alt}](${href}${title})`;
+  },
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { selection } = this.editor.state;
+        if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+          const pos = selection.$to.pos;
+          return this.editor.chain().insertContentAt(pos, { type: 'paragraph' }).setTextSelection(pos + 1).run();
+        }
+        return false;
+      },
+    };
+  },
+});
 
 // Tab / Shift+Tab on a heading moves it down / up one outline level, matching how they nest list items.
 export function indentRich(editor) {
@@ -28,8 +94,20 @@ const StickyKeys = Extension.create({
   addKeyboardShortcuts() { return { Tab: () => indentRich(this.editor), 'Shift-Tab': () => outdentRich(this.editor) }; },
 });
 export function richExtensions() {
-  return [StarterKit.configure({ link: { openOnClick: false }, underline: false }), TaskList, TaskItem.configure({ nested: true }), Markdown, Placeholder.configure({ placeholder: 'Write something…' }), StickyKeys, Outline];
+  return [StarterKit.configure({ link: { openOnClick: false }, underline: false }), NoteImage, TaskList, TaskItem.configure({ nested: true }), Markdown, Placeholder.configure({ placeholder: 'Write something…' }), StickyKeys, Outline];
+}
+const STANDALONE_IMAGE_LINE = /^\s*(?:>+\s*)?!\[[^\]\n]*\]\((?:<[^>\n]+>|[^)\n]+)\)\s*$/;
+function hasUnsupportedImage(md) {
+  let inFence = false;
+  for (const line of md.split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+    if (inFence || !line.includes('![')) continue;
+    if (/!\[[^\]]*\]\[[^\]]*\]/.test(line)) return true;
+    const matches = line.match(/!\[/g);
+    if ((matches?.length || 0) !== 1 || !STANDALONE_IMAGE_LINE.test(line)) return true;
+  }
+  return false;
 }
 export function requiresSource(md) {
-  return /!\[|<\/?[a-zA-Z][^>]*>|^\s*\|.*\||^\s*\[\^|^---\s*\n[\s\S]*?\n---|^\s*[^\n]+\|[^\n]*\n\s*[:| -]+\|/m.test(md);
+  return hasUnsupportedImage(md) || /<\/?[a-zA-Z][^>]*>|^\s*\|.*\||^\s*\[\^|^---\s*\n[\s\S]*?\n---|^\s*[^\n]+\|[^\n]*\n\s*[:| -]+\|/m.test(md);
 }

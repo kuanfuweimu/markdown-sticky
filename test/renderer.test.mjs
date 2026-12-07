@@ -188,3 +188,67 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   assert.deepEqual(errors, []);
   w.close();
 });
+test('pasting, dropping and picking images inserts standard Markdown images and renders note-asset://', async () => {
+  const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost', virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  const savedMd = [], savedImages = [];
+  let seq = 0;
+  w.notes = {
+    load: async () => ({ id: 'img-note', mode: 'rich', tone: 100, content: '# 图文\n\n第一行', pinned: false, revision: 'r1' }),
+    save: md => { savedMd.push(md); return { ok: true, id: 'img-note', revision: 'r' + (savedMd.length + 1) }; },
+    saveImage: async payload => {
+      savedImages.push(payload);
+      return { src: `assets/00000000-0000-4000-8000-00000000000${++seq}.png` };
+    },
+    pickImage: async () => [{ src: 'assets/00000000-0000-4000-8000-000000000099.png', alt: '' }],
+  };
+  w.eval(fs.readFileSync('dist/renderer.js', 'utf8'));
+  const tick = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+  await tick(70);
+
+  // 1. Toolbar insertImage button
+  d.getElementById('insertImage').click();
+  await tick(50);
+  let imgs = [...d.querySelectorAll('img.note-image')];
+  assert.equal(imgs.length, 1);
+  assert.equal(imgs[0].getAttribute('src'), 'note-asset://notes/assets/00000000-0000-4000-8000-000000000099.png');
+
+  // 2. Drop an image file onto #editorArea
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const fakeFile = { name: 'shot.png', type: 'image/png', arrayBuffer: async () => pngBytes.buffer };
+  const dropEv = new w.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(dropEv, 'dataTransfer', { value: { files: [fakeFile], items: [], types: ['Files'] } });
+  d.getElementById('editorArea').dispatchEvent(dropEv);
+  await tick(60);
+  assert.equal(savedImages.length, 1);
+  assert.equal(savedImages[0].name, 'shot.png');
+  imgs = [...d.querySelectorAll('img.note-image')];
+  assert.equal(imgs.length, 2);
+  assert.equal(imgs[1].getAttribute('data-md-src'), 'assets/00000000-0000-4000-8000-000000000001.png');
+
+  // 3. Paste a screenshot into .tiptap via clipboardData.items
+  const pasteFile = { name: '', type: 'image/png', arrayBuffer: async () => pngBytes.buffer };
+  const pasteEv = new w.Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(pasteEv, 'clipboardData', {
+    value: { files: [], items: [{ kind: 'file', type: 'image/png', getAsFile: () => pasteFile }] },
+  });
+  d.querySelector('.tiptap').dispatchEvent(pasteEv);
+  await tick(60);
+  assert.equal(savedImages.length, 2);
+  imgs = [...d.querySelectorAll('img.note-image')];
+  assert.equal(imgs.length, 3);
+  assert.equal(imgs[2].getAttribute('data-md-src'), 'assets/00000000-0000-4000-8000-000000000002.png');
+
+  // Flush and verify standard Markdown image syntax is saved
+  w.dispatchEvent(new w.Event('blur'));
+  assert.ok(savedMd.length >= 1);
+  assert.match(savedMd.at(-1), /!\[\]\(assets\/00000000-0000-4000-8000-000000000099\.png\)/);
+  assert.match(savedMd.at(-1), /!\[\]\(assets\/00000000-0000-4000-8000-000000000001\.png\)/);
+  assert.match(savedMd.at(-1), /!\[\]\(assets\/00000000-0000-4000-8000-000000000002\.png\)/);
+
+  assert.deepEqual(errors, []);
+  w.close();
+});

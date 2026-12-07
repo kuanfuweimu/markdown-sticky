@@ -1,8 +1,11 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferences, protocol } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { NoteStore } = require('./store.cjs');
 const { AutoUpdater } = require('./updater.cjs');
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'note-asset', privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } },
+]);
 const root = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, 'data');
 fs.mkdirSync(path.join(root, 'runtime'), { recursive: true });
 app.setPath('userData', path.join(root, 'runtime'));
@@ -112,6 +115,21 @@ else {
     // View > Zoom entries (Ctrl+= / Ctrl+-), which magnified the whole window, and Window > Minimize (Ctrl+M).
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }]));
     store = new NoteStore(root);
+    protocol.handle('note-asset', request => {
+      try {
+        const url = new URL(request.url);
+        if (url.hostname !== 'notes') return new Response('Forbidden', { status: 403 });
+        const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+        const asset = store.resolveAsset(rel);
+        if (!asset) return new Response('Not found', { status: 404 });
+        return new Response(fs.readFileSync(asset.filePath), {
+          status: 200,
+          headers: { 'Content-Type': asset.mime, 'Cache-Control': 'private, max-age=3600' },
+        });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
     updater = new AutoUpdater({
       currentVersion: app.getVersion(),
       runtimeDir: path.join(root, 'runtime'),
@@ -166,6 +184,25 @@ else {
     ipcMain.handle('import', async e => {
       const w = sender(e); const result = await dialog.showOpenDialog(w, { title: 'Import Markdown', defaultPath: root, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }], properties: ['openFile'] });
       if (!result.canceled) { const file = result.filePaths[0]; if (fs.statSync(file).size > 5000000) throw new Error('Choose a file smaller than 5 MB'); openNote(store.create('rich', fs.readFileSync(file, 'utf8')).id); notifyNotesChanged(); }
+    });
+    ipcMain.handle('save-image', (e, payload) => {
+      sender(e);
+      const saved = store.saveImage(payload?.bytes, { mime: payload?.mime, name: payload?.name });
+      return { src: saved.src };
+    });
+    ipcMain.handle('pick-image', async e => {
+      const w = sender(e);
+      const result = await dialog.showOpenDialog(w, {
+        title: 'Insert Image',
+        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'] }],
+        properties: ['openFile', 'multiSelections'],
+      });
+      if (result.canceled || !result.filePaths.length) return [];
+      return result.filePaths.map(file => {
+        if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MB');
+        const saved = store.saveImage(fs.readFileSync(file), { name: path.basename(file) });
+        return { src: saved.src, alt: '' };
+      });
     });
     ipcMain.handle('archive', (e, targetId, archived = true) => {
       const w = sender(e);

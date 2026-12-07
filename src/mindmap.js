@@ -6,6 +6,10 @@ const clip = (s, n = 120) => { s = s.replace(/\s+/g, ' ').trim(); return s.lengt
 function leaf(block, pos) {
   const name = block.type.name;
   if (name === 'horizontalRule') return null;
+  if (name === 'image') {
+    const label = clip(block.attrs.alt || 'Image');
+    return { kind: 'block', label, text: block.attrs.alt || 'Image', pos, editable: false, children: [] };
+  }
   const text = block.textContent;
   const label = name === 'table' ? 'Table' : name === 'codeBlock' ? clip(text.split('\n')[0] + (text.includes('\n') ? ' …' : '')) : clip(text);
   return label ? { kind: 'block', label, text, pos, editable: name === 'paragraph', children: [] } : null;

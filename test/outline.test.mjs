@@ -421,3 +421,21 @@ test('mind map: plain wheel zooms, middle-button drag pans', async () => {
   assert.equal(d.querySelector('.mm-input'), null, 'middle click never edits');
   w.close();
 });
+
+test('mind map adds extra vertical gap between sibling branch groups and keeps short numbered labels single-line', () => {
+  const e = rich('# 主题\n\n1. 分支一\n   1. 组A\n      1. SeeDAO\n      2. Tripo\n   2. 组B\n      1. Action\n      2. Concept\n2. 分支二\n   1. 节点思维');
+  const t = mindmapTree(e.state.doc);
+  const numbers = outlineNumbers(e.state.doc);
+  const walk = n => { const num = numbers.get(n.pos); if (num) n.num = num; n.children.forEach(walk); };
+  walk(t);
+  const { nodes } = layoutMindmap(t, new Set());
+  const byLabel = name => nodes.find(it => it.n.label === name);
+  const intraGap = byLabel('Tripo').y - (byLabel('SeeDAO').y + byLabel('SeeDAO').h);
+  const branchGap = byLabel('Action').y - (byLabel('Tripo').y + byLabel('Tripo').h);
+  const topGap = byLabel('节点思维').y - (byLabel('Concept').y + byLabel('Concept').h);
+  assert.ok(branchGap >= intraGap + 18, `expected clear gap between branch groups (${branchGap} vs intra ${intraGap})`);
+  assert.ok(topGap >= intraGap + 22, `expected clear gap between top branches (${topGap} vs intra ${intraGap})`);
+  assert.equal(byLabel('SeeDAO').lines, 1, 'short numbered English label stays single-line');
+  assert.equal(byLabel('Tripo').lines, 1);
+  e.destroy();
+});

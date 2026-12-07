@@ -4,7 +4,7 @@ import * as ops from './mindmap-edit.js';
 
 // Lays the outline out left to right. Nodes show their whole label: text is measured with the real font, and
 // labels wider than MAX_W wrap onto more lines, so each node's height follows its text.
-const ROW_GAP = 8, GAP_X = 52, PAD = 28, MAX_W = 300, MIN_W = 40, LINE = 19, PAD_Y = 4.5;
+const ROW_GAP = 8, BRANCH_GAP = 22, TOP_BRANCH_GAP = 26, GAP_X = 52, PAD = 28, MAX_W = 300, MIN_W = 40, LINE = 19, PAD_Y = 4.5;
 const FONT = '"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif';
 let ctx;
 function measure(text, size, weight) {
@@ -14,14 +14,36 @@ function measure(text, size, weight) {
   for (const ch of text) w += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/.test(ch) ? size : size * .56;
   return w;
 }
+function countLines(label, avail, size, weight) {
+  if (!label || measure(label, size, weight) <= avail) return 1;
+  let lines = 1, lineW = 0;
+  for (const part of label.match(/[A-Za-z0-9_./+-]+\s*|\s+|./gu) || [label]) {
+    const pw = measure(part, size, weight);
+    if (lineW > 0 && lineW + pw > avail) {
+      lines++;
+      lineW = pw > avail ? pw % avail : pw;
+      if (pw > avail) lines += Math.floor(pw / avail);
+    } else if (pw > avail) {
+      lines += Math.floor((lineW + pw) / avail);
+      lineW = (lineW + pw) % avail;
+    } else {
+      lineW += pw;
+    }
+  }
+  return Math.max(1, lines);
+}
 export function labelWidth(text, size = 13, weight = 400) { return Math.max(MIN_W, Math.min(MAX_W, Math.ceil(measure(text, size, weight)) + 24)); }
 // Node box: width capped at MAX_W, height grows by wrapped lines.
 export function nodeBox(n, depth) {
   const size = depth ? 13 : 15, weight = depth ? (n.kind === 'heading' ? 600 : 400) : 650;
-  const extra = (n.checked != null ? 20 : 0) + (n.num ? measure(n.num, 13, 500) + 6 : 0) + (n.progress ? measure(`${n.progress.done}/${n.progress.total}`, 10.5, 600) + 18 : 0) + (n.children.length ? 24 : 0) + 22;
-  const text = Math.ceil(measure(n.label, size, weight)) + 2;
+  // .mm-num and .mm-progress use tabular-nums, where every digit has the width of '0'.
+  const numW = n.num ? Math.ceil(measure(n.num.replace(/\d/g, '0'), 13, 500)) + 8 : 0;
+  const progW = n.progress ? Math.ceil(measure(`${n.progress.done}/${n.progress.total}`.replace(/\d/g, '0'), 10.5, 600)) + 20 : 0;
+  const extra = (n.checked != null ? 20 : 0) + numW + progW + (n.children.length ? 24 : 0) + 26;
+  const text = Math.ceil(measure(n.label, size, weight)) + 4;
   const w = Math.max(MIN_W, Math.min(MAX_W, text + extra));
-  const lines = Math.max(1, Math.ceil(text / Math.max(40, w - extra)));
+  const avail = Math.max(40, w - extra);
+  const lines = countLines(n.label, avail, size, weight);
   const line = depth ? LINE : 22;
   return { w, h: Math.round(lines * line + PAD_Y * 2 + (depth ? 0 : 2)), lines };
 }
@@ -36,10 +58,15 @@ export function layoutMindmap(root, folded) {
   };
   const top = visit(root, 0, null);
   // Leaves stack top to bottom by their own heights; a parent is centred on its children.
+  // Sibling branches that expand children get extra vertical breathing space so branch groups stay visually distinct.
   let y = 0;
   const place = it => {
     if (!it.kids.length) { it.y = y; y += it.h + ROW_GAP; return; }
-    it.kids.forEach(place);
+    const groupGap = it.depth === 0 ? TOP_BRANCH_GAP : BRANCH_GAP;
+    it.kids.forEach((kid, i) => {
+      if (i > 0 && (it.kids[i - 1].kids.length || kid.kids.length)) y += groupGap;
+      place(kid);
+    });
     const first = it.kids[0], last = it.kids.at(-1);
     it.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - it.h / 2;
     if (it.y + it.h + ROW_GAP > y) y = it.y + it.h + ROW_GAP;

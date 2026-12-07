@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferen
 const fs = require('node:fs');
 const path = require('node:path');
 const { NoteStore } = require('./store.cjs');
+const { AutoUpdater } = require('./updater.cjs');
 const root = path.join(app.isPackaged ? path.dirname(process.execPath) : __dirname, 'data');
 fs.mkdirSync(path.join(root, 'runtime'), { recursive: true });
 app.setPath('userData', path.join(root, 'runtime'));
@@ -9,10 +10,13 @@ app.setPath('sessionData', path.join(root, 'runtime'));
 app.setPath('crashDumps', path.join(root, 'runtime', 'crashes'));
 const APP_ID = 'studio.weimu.markdownsticky';
 app.setAppUserModelId(APP_ID);
-let store, stopWatching;
+let store, stopWatching, updater;
 const windows = new Map();
 function notifyNotesChanged() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
+}
+function notifyUpdateState(state) {
+  for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('update-state', state);
 }
 function refreshNotes() { if (store.sync().length) notifyNotesChanged(); }
 const welcome = () => `# Sticky\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
@@ -96,6 +100,13 @@ else {
     // View > Zoom entries (Ctrl+= / Ctrl+-), which magnified the whole window, and Window > Minimize (Ctrl+M).
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }]));
     store = new NoteStore(root);
+    updater = new AutoUpdater({
+      currentVersion: app.getVersion(),
+      runtimeDir: path.join(root, 'runtime'),
+      installDir: app.isPackaged ? path.dirname(process.execPath) : __dirname,
+      isPackaged: app.isPackaged,
+      onStateChange: notifyUpdateState,
+    });
     const sender = e => { const w = BrowserWindow.fromWebContents(e.sender); if (!w || !w.noteId) throw new Error('Invalid window'); return w; };
     ipcMain.handle('load', e => { const w = sender(e); refreshNotes(); return store.read(w.noteId); });
     ipcMain.on('save', (e, content, revision) => {
@@ -146,10 +157,34 @@ else {
     });
     ipcMain.handle('archive', e => { const w = sender(e); store.update(w.noteId, { archived: true }); w.close(); notifyNotesChanged(); });
     ipcMain.handle('external', (e, url) => { sender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
+    ipcMain.handle('update-status', e => { sender(e); return updater.getState(); });
+    ipcMain.handle('update-check', e => { sender(e); return updater.check({ manual: true }); });
+    ipcMain.handle('update-download', e => { sender(e); return updater.download({ manual: true }); });
+    ipcMain.handle('update-dismiss', e => { sender(e); return updater.dismiss(); });
+    ipcMain.handle('update-set-auto', (e, enabled) => { sender(e); return updater.setAutoUpdate(enabled); });
+    ipcMain.handle('update-install', e => {
+      sender(e);
+      updater.requestRestartToUpdate();
+      for (const win of [...windows.values()]) {
+        if (!win.isDestroyed()) {
+          win.allowClose = true;
+          win.close();
+        }
+      }
+      // If a window prevents closing (for example after a real disk save error), cancel the pending relaunch.
+      setTimeout(() => {
+        if ([...windows.values()].some(w => !w.isDestroyed())) {
+          updater.cancelPendingRelaunch();
+          for (const win of windows.values()) if (!win.isDestroyed()) win.allowClose = false;
+        }
+      }, 600);
+      return true;
+    });
     launch();
     stopWatching = store.watch(notifyNotesChanged, { onError: error => console.error('Note refresh failed:', error.message) });
+    updater.start();
     ensureStartMenuShortcut();
   }).catch(error => { dialog.showErrorBox('Markdown Sticky could not start', error.message); app.quit(); });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => stopWatching?.());
+app.on('will-quit', () => { stopWatching?.(); updater?.stop(); updater?.launchApplierIfScheduled(); });

@@ -1,5 +1,19 @@
 # 开发日志
 
+## 2026-12-07 · v1.8.0 · GitHub 自动更新
+
+**需求**：为 Windows 便携版 Markdown Sticky 添加自动更新功能，能够从 GitHub Releases 自动检查、下载并安全升级，同时保护 `data/` 下的便签与未保存内容。
+
+**实现**：
+- 未引入依赖安装器或代码签名的 `electron-updater`（会与便携目录及无安装器设计冲突），改为基于 Node 内置能力编写 `updater.cjs`，直接对接 `kuanfuweimu/markdown-sticky` 的 GitHub Releases API。
+- 下载与安全校验：流式下载 `MarkdownSticky-*-win-x64.zip` 到 `data/runtime/updates/`，强制比对 `SHA256SUMS.txt`（或资产 `digest`）的 SHA-256 校验和；解压前逐条校验压缩包路径，拒绝 `..`、绝对路径以及任何 `data/` 目录，校验完整后删除原 zip 以节省空间，并在下次启动时可恢复已就绪的更新包。
+- 事务性替换与回滚：`apply-update.ps1` 通过 JSON 计划文件传参并使用文件独占锁防并发；先等待主进程及启动时记录的同目录旧子进程全部退出（若期间检测到用户新开进程则安全中止并保留已就绪包）；替换时完全跳过 `data/`，把旧程序文件同盘移动到临时回滚目录后再移入新文件，任一步骤失败均自动完整回滚；`Restart to update` 经由正常 `close()` 触发 `beforeunload` / `prepareClose()` 保存所有窗口，保存失败时自动取消重启。
+- 界面保持全灰度极简风格：平时零打扰，有就绪/可下载更新时在工具栏下方展示单行横幅；`⋯` 菜单底部增加手动检查入口、当前版本号和 `Auto-update` 持久化开关（存放在 `data/runtime/updater-config.json`，不触碰 `data/index.json`）。
+
+**验证**：新增 `test/updater.test.mjs` 8 项测试，全部 63 项测试通过（覆盖本地模拟 GitHub API、真实 zip 解压与 SHA-256 校验失败拒绝、含 `data/` 压缩包拦截、真实 Windows 独占锁触发自动回滚与解锁后替换，以及渲染层保存保护与开关交互）。真实窗口中的自动更新重启流需用户安装 v1.8.0 后在后续版本发布时实机确认。
+
+---
+
 ## 2026-11-12 · v1.7.1 · 滚轮缩放与中键平移
 
 **需求**：导图加入中键缩放效果。理解为鼠标滚轮直接缩放（多数导图软件的做法），同时让中键拖动用于平移。

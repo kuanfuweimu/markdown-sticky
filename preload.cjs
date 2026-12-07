@@ -7,4 +7,15 @@ api.onChanged = callback => {
   ipcRenderer.on('notes-changed', listener);
   return () => ipcRenderer.removeListener('notes-changed', listener);
 };
+api.updateStatus = () => ipcRenderer.invoke('update-status');
+api.updateCheck = () => ipcRenderer.invoke('update-check');
+api.updateDownload = () => ipcRenderer.invoke('update-download');
+api.updateInstall = () => ipcRenderer.invoke('update-install');
+api.updateDismiss = () => ipcRenderer.invoke('update-dismiss');
+api.updateSetAuto = enabled => ipcRenderer.invoke('update-set-auto', enabled);
+api.onUpdate = callback => {
+  const listener = (_event, state) => callback(state);
+  ipcRenderer.on('update-state', listener);
+  return () => ipcRenderer.removeListener('update-state', listener);
+};
 contextBridge.exposeInMainWorld('notes', api);

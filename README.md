@@ -56,13 +56,19 @@ All notes shows a short preview of each note; search matches titles and previews
 
 To back up or move the app, quit every note window first, then copy the whole folder. Do not move the `.exe` on its own.
 
+## Updates
+
+The packaged app checks GitHub Releases automatically in the background (starting shortly after launch and every 6 hours), downloads new `win-x64` packages into `data/runtime/updates/`, verifies the SHA-256 checksum against `SHA256SUMS.txt` (or the GitHub asset digest), and rejects any archive containing path traversal or a `data/` directory.
+
+When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. You can also check manually or turn **Auto-update** off at the bottom of the ⋯ menu.
+
 ## Scope
 
 Supports headings, bold, italic, strikethrough, bulleted and numbered lists, nested to-dos, quotes, links and code. Notes with tables, images, HTML or footnotes (usually imported files) open read-only so they are never rewritten and nothing is lost.
 
 Motion follows macOS conventions: enter animations ease out, exits are shorter and ease in, and the system "reduce motion" setting is respected.
 
-Data stays on this computer: no account or cloud sync. No tray icon, auto-start or installer; the app is not commercially code-signed.
+Notes stay on this computer: no account or cloud sync. The only network traffic is checking and downloading updates from GitHub Releases, which can be switched off in the ⋯ menu. No tray icon, auto-start or installer; the app is not commercially code-signed.
 
 ## Development
 
@@ -128,13 +134,19 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 备份或移动应用前，先退出全部便签窗口，再复制整个文件夹，不要只移动 `.exe`。
 
+### 自动更新
+
+打包版应用会在启动后及每 6 小时自动检查 GitHub Releases；发现新版本后静默下载 `win-x64` 压缩包到 `data/runtime/updates/`，强制比对 `SHA256SUMS.txt`（或资产摘要）的 SHA-256 校验和，并拒绝包含路径穿越或 `data/` 目录的压缩包。
+
+更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。也可以在 ⋯ 菜单底部手动检查更新或关闭 **Auto-update**。
+
 ### 范围
 
 支持标题、粗体、斜体、删除线、无序/有序列表、嵌套待办、引用、链接及代码。含表格、图片、HTML 或脚注的便签（通常来自导入）以只读方式打开，避免重写或丢失内容。
 
 动效遵循 macOS 习惯：进入缓出，退出更短且缓入，并尊重系统“减少动态效果”设置。
 
-数据仅保存在本机，没有账号或云同步；没有托盘图标、自启动或安装器，也没有商业代码签名。
+便签数据仅保存在本机，没有账号或云同步；唯一的联网行为是从 GitHub Releases 检查和下载更新，可在 ⋯ 菜单关闭。没有托盘图标、自启动或安装器，也没有商业代码签名。
 
 ### 开发
 

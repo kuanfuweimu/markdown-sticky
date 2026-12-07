@@ -23,6 +23,11 @@ button:disabled{opacity:.35;cursor:default}
 .toolbar{min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;border-bottom:1px solid var(--line);user-select:none}
 .toolbar button{padding:5px 7px;font-size:13px;white-space:nowrap}
 .spacer{flex:1}
+.updateBanner{min-height:36px;display:flex;align-items:center;gap:8px;padding:5px 12px;background:var(--bar);border-bottom:1px solid var(--line);font-size:12px;user-select:none;animation:fade-in var(--t-base) var(--ease-out)}
+#updateText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.updateAction{padding:4px 10px;border-radius:5px;background:var(--ink);color:var(--paper);font-size:11.5px;font-weight:500;white-space:nowrap;flex-shrink:0}
+.updateAction:hover{background:var(--ink);opacity:.85}
+.updateClose{width:24px;height:24px;font-size:16px;color:var(--muted)}
 #editorArea{position:relative;flex:1;min-height:0}
 .prose{height:100%;overflow:auto;padding:18px 24px 80px;font-size:15px;line-height:1.8;overflow-wrap:anywhere}
 .tiptap{outline:none;min-height:100%;white-space:pre-wrap}
@@ -117,8 +122,13 @@ button:disabled{opacity:.35;cursor:default}
 footer{height:29px;min-height:29px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:var(--muted);border-top:1px solid var(--line);user-select:none}
 #status.error{color:var(--ink);font-weight:600;font-size:11px}
 #hint{white-space:nowrap}
-.popover{position:absolute;right:10px;top:80px;width:214px;z-index:10;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 10px 35px rgb(0 0 0/.18);padding:8px}
+.popover{position:absolute;right:10px;top:80px;width:224px;z-index:10;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 10px 35px rgb(0 0 0/.18);padding:8px}
 .popover>button{display:block;width:100%;text-align:left;padding:9px 10px;font-size:13px}
+.menuSection{margin-top:5px;padding-top:5px;border-top:1px solid var(--line)}
+.menuUpdate{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:9px 10px;font-size:13px}
+.menuMeta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.menuToggle{display:flex;align-items:center;gap:8px;padding:7px 10px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.menuToggle input{accent-color:var(--ink);margin:0;cursor:pointer}
 .tone{padding:6px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:5px}
 .toneHead{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
 .toneHead output{color:var(--muted);font-variant-numeric:tabular-nums}

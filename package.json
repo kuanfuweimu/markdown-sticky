@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Local Markdown sticky notes for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -22,6 +22,7 @@
       "main.cjs",
       "preload.cjs",
       "store.cjs",
+      "updater.cjs",
       "index.html",
       "style.css",
       "dist/**/*",

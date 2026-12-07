@@ -6,7 +6,7 @@ import { MindmapView } from './mindmap-view.js';
 
 const $ = id => document.getElementById(id);
 let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
-let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe;
+let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, updateState = null;
 let view = 'outline', mapFrame = 0;
 const api = window.notes;
 const EASE_OUT = 'cubic-bezier(.2,.9,.25,1)';
@@ -219,6 +219,76 @@ function drawList(animate = false) {
   if (!items.length) $('noteList').textContent = 'No notes here yet.';
 }
 function report(error) { status(error.message || String(error), true); }
+function applyUpdateState(state, announce = true) {
+  if (!state) return;
+  const prev = updateState;
+  updateState = state;
+  const checkBtn = $('checkUpdate'), label = $('checkUpdateLabel'), meta = $('appVersion'), toggle = $('autoUpdate');
+  const banner = $('updateBanner'), text = $('updateText'), action = $('updateAction');
+  if (toggle) toggle.checked = !!state.autoUpdate;
+  if (meta) meta.textContent = state.status === 'ready' && state.latestVersion ? `v${state.latestVersion}` : (state.currentVersion ? `v${state.currentVersion}` : '');
+  const dismissed = !!state.latestVersion && state.dismissedVersion === state.latestVersion;
+  const pct = Number.isFinite(state.progress) ? ` ${state.progress}%` : '';
+
+  if (state.status === 'checking') {
+    label.textContent = 'Checking for updates…';
+    checkBtn.disabled = true;
+    banner.hidden = true;
+  } else if (state.status === 'downloading') {
+    label.textContent = `Downloading v${state.latestVersion}…${pct}`;
+    checkBtn.disabled = true;
+    if (state.manual && !dismissed) {
+      text.textContent = `Downloading v${state.latestVersion}…${pct}`;
+      action.hidden = true;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  } else if (state.status === 'ready') {
+    label.textContent = 'Restart to update';
+    checkBtn.disabled = false;
+    if (!dismissed) {
+      text.textContent = `v${state.latestVersion} ready`;
+      action.textContent = 'Restart to update';
+      action.hidden = false;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  } else if (state.status === 'available') {
+    label.textContent = state.canInstall ? `Download v${state.latestVersion}` : `View v${state.latestVersion} on GitHub`;
+    checkBtn.disabled = false;
+    if (!dismissed && (state.canInstall || state.manual)) {
+      text.textContent = `v${state.latestVersion} available`;
+      action.textContent = state.canInstall ? 'Download' : 'View release';
+      action.hidden = false;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  } else {
+    label.textContent = 'Check for updates';
+    checkBtn.disabled = false;
+    banner.hidden = true;
+  }
+
+  if (announce && state.manual && prev?.status !== state.status) {
+    if (state.status === 'up-to-date') status(`Up to date (v${state.currentVersion})`);
+    else if (state.status === 'error' && state.error) status(`Update failed: ${state.error}`, true);
+  }
+}
+async function handleUpdatePrimaryAction() {
+  if (!updateState) return api.updateCheck?.().then(s => applyUpdateState(s));
+  if (updateState.status === 'ready') {
+    if (!prepareClose()) { shake($('status')); return; }
+    return api.updateInstall?.();
+  }
+  if (updateState.status === 'available') {
+    if (updateState.canInstall) return api.updateDownload?.().then(s => applyUpdateState(s));
+    if (updateState.releaseUrl) return api.external?.(updateState.releaseUrl);
+  }
+  return api.updateCheck?.().then(s => applyUpdateState(s));
+}
 function bind(id, fn) { $(id).onclick = () => Promise.resolve().then(fn).catch(report); }
 bind('new', () => { if (flush()) return api.new(); });
 bind('pin', async () => {
@@ -241,6 +311,10 @@ bind('export', async () => { if (flush() && await api.export()) status('Exported
 bind('archive', () => { if (prepareClose()) return api.archive(); });
 bind('help', () => { dismiss($('menu')); $('helpDialog').showModal(); });
 bind('helpClose', closeHelp);
+bind('checkUpdate', () => { dismiss($('menu')); return handleUpdatePrimaryAction(); });
+bind('updateAction', handleUpdatePrimaryAction);
+bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s, false)));
+$('autoUpdate').onchange = () => { api.updateSetAuto?.($('autoUpdate').checked)?.then(s => applyUpdateState(s, false))?.catch(report); };
 $('helpDialog').addEventListener('cancel', e => { e.preventDefault(); closeHelp(); });
 $('search').oninput = () => drawList(); $('showArchived').onchange = () => refreshList(true).catch(report);
 document.querySelectorAll('[data-format]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => format(b.dataset.format); });
@@ -295,7 +369,7 @@ window.addEventListener('beforeunload', e => { if (!prepareClose()) { e.preventD
 window.addEventListener('blur', flush);
 window.addEventListener('focus', synchronize);
 document.addEventListener('compositionend', () => { if (!dirty) synchronize(); });
-window.addEventListener('unload', () => { unsubscribe?.(); clearTimeout(saveTimer); });
+window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); clearTimeout(saveTimer); });
 document.addEventListener('change', e => {
   if (e.target.matches?.('input[type=checkbox]')) play(e.target, e.target.checked
     ? [{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: .6 }, { transform: 'scale(1)' }]
@@ -304,5 +378,7 @@ document.addEventListener('change', e => {
 api.load().then(data => {
   showNote(data, true);
   unsubscribe = api.onChanged?.(synchronize);
+  unsubscribeUpdate = api.onUpdate?.(state => applyUpdateState(state));
+  api.updateStatus?.().then(state => applyUpdateState(state, false)).catch(() => {});
   synchronize();
 }).catch(report);

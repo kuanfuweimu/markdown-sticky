@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-07 · v1.10.2 · 精简卡片右键菜单
+
+**反馈**：All notes 卡片右键菜单只需要 `Archive` 和 `Delete`，不需要 `Open`。
+
+**实现**：从 `#cardMenu` 移除 `#cardOpen` 按钮及绑定逻辑，仅保留 `Archive`（已归档列表中显示 `Restore`）与 `Delete`。
+
+**验证**：更新 `test/renderer.test.mjs` 断言确认 `#cardMenu` 仅含 `cardArchive` 与 `cardDelete`，全部 69 项测试通过。
+
+---
+
 ## 2026-12-07 · v1.10.1 · 修复自动更新 `app.asar` 句柄占用
 
 **反馈**：v1.8.0 在实机点击在线更新到 v1.10.0 时报错 `EPERM: operation not permitted, rename '.../staged.tmp' -> '.../staged'`，重试时 PowerShell 清理 `staged.tmp\win-unpacked\resources\app.asar` 报文件被另一进程占用。

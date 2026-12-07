@@ -135,7 +135,7 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   const cardMenu = d.getElementById('cardMenu');
   assert.equal(cardMenu.hidden, false);
   assert.ok(cards[1].classList.contains('menu-target'));
-  assert.equal(d.getElementById('cardOpen').hidden, false);
+  assert.deepEqual([...cardMenu.querySelectorAll('button')].map(b => b.id), ['cardArchive', 'cardDelete']);
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await tick(260);
   assert.equal(cardMenu.hidden, true);
@@ -159,7 +159,6 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   cards = [...d.querySelectorAll('.noteCard')];
   cards[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
   await tick(10);
-  assert.equal(d.getElementById('cardOpen').hidden, true);
   const savesBefore = saves;
   d.getElementById('cardDelete').click();
   w.dispatchEvent(new w.Event('blur'));

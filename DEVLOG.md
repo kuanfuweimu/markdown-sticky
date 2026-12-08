@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-08 · v1.13.1 · 紧凑便签列表 / Compact note list
+
+根据用户截图反馈收紧 All notes 的卡片间距、内边距、标题分隔与预览行距。保留 2:3 竖版比例、字号和便签存储逻辑；不修改用户便签。既有渲染与大纲测试 34 项通过，Windows 构建完成，包内版本/样式及不含便签 data/ 已核对；未通过桌面或浏览器自动化检查实际显示效果，运行中的已安装窗口尚未加载此次更新。
+
+Reduced All notes card gaps, padding, title separation and preview line height based on the user's screenshot. Preserved the 2:3 portrait ratio, font sizes and note storage behavior; no user notes were edited. All 34 existing renderer/outline tests passed, the Windows build completed, and packaged version/styles and absence of note data/ were verified. Actual appearance was not checked through desktop or browser automation; running installed windows have not loaded this update.
+
+
 ## 2026-12-08 · v1.12.1 · 设备配对 / Device pairing
 
 用户否决将个人笔记访问绑定 ChatGPT 账号。新增独立的设备授权：256 位随机一次性配对码、5 分钟过期、原子领取、逐设备撤销；配对链接的凭据放在 URL fragment，并在浏览器读取后清除。桌面显示二维码，手机可扫码或粘贴链接。服务器忽略 ChatGPT 用户身份，只接受桌面管理员密钥或已配对设备令牌。

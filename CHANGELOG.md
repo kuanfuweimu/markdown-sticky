@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.13.1 — 2026-12-08
+
+- 收紧 All notes 列表：卡片间距 14→8px、内边距 14→10px，标题间隔与预览行距同步缩小；保留 2:3 卡片比例和原有字号。
+- Tightened All notes: reduced card gaps from 14 to 8px and padding from 14 to 10px, with closer title spacing and preview line height; retained the 2:3 card ratio and font sizes.
+
+
 ## 1.13.0 — 2026-12-08
 
 - 品牌更名为 **MulaNotes**（原 Markdown Sticky），同步更新桌面窗口标题、开始菜单入口、打包可执行文件（`MulaNotes.exe`）、自动更新器与移动端 PWA 名称及 `manifest.webmanifest`。

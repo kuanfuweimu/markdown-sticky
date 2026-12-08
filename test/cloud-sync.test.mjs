@@ -18,7 +18,7 @@ class Storage {
   removeItem(k) { this.data.delete(k); }
 }
 export function server(t) {
-  const sqlite = new DatabaseSync(':memory:'); sqlite.exec(fs.readFileSync('drizzle/0000_notes.sql', 'utf8')); t.after(() => sqlite.close());
+  const sqlite = new DatabaseSync(':memory:'); for (const migration of ['0000_notes.sql', '0001_devices.sql']) sqlite.exec(fs.readFileSync('drizzle/' + migration, 'utf8')); t.after(() => sqlite.close());
   const env = { STICKY_DEVICE_KEY: 'synthetic-test-key', DB: { prepare(sql) { let values = []; const statement = sqlite.prepare(sql); return {
     bind(...v) { values = v; return this; },
     async all() { return { results: statement.all(...values) }; }, async first() { return statement.get(...values) || null; }, async run() { return { meta: { changes: statement.run(...values).changes } }; },
@@ -149,4 +149,42 @@ test('remote deletion keeps desktop file recoverable and late unsaved input beco
   assert.equal(s.list().length, 0); assert.equal(fs.readFileSync(s.file(n.id), 'utf8'), '# Original');
   const saved = s.save(n.id, '# Unsaved input', n.revision); assert.notEqual(saved.id, n.id);
   await engine.sync(); assert.ok((await phone.client.list()).some(r => r.note.content === '# Unsaved input'));
+});
+
+test('ChatGPT identity alone never authorizes notes or device management', async t => {
+  const { fetchImpl } = server(t);
+  for (const path of ['/api/notes', '/api/devices']) {
+    assert.equal((await fetchImpl('https://sync.test' + path, { headers: { 'oai-authenticated-user-id': 'synthetic-owner' } })).status, 401);
+  }
+});
+test('pairing is single-use under concurrent exchange and stores only credential hashes', async t => {
+  const { fetchImpl, sqlite } = server(t), admin = { 'X-Sticky-Device-Key': 'synthetic-test-key' };
+  const pair = await (await fetchImpl('https://sync.test/api/pair', { method: 'POST', headers: admin })).json();
+  const exchange = () => fetchImpl('https://sync.test/api/pair/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pair.code, name: 'Synthetic phone' }) });
+  const responses = await Promise.all([exchange(), exchange()]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 410]);
+  const device = await responses.find(r => r.status === 200).json();
+  assert.equal((await fetchImpl('https://sync.test/api/notes', { headers: { Authorization: 'Bearer ' + device.token } })).status, 200);
+  const stored = JSON.stringify({ devices: sqlite.prepare('SELECT * FROM devices').all(), pairings: sqlite.prepare('SELECT * FROM pairings').all() });
+  assert.ok(!stored.includes(device.token)); assert.ok(!stored.includes(pair.code));
+  assert.equal((await fetchImpl('https://sync.test/api/pair', { method: 'POST', headers: { Authorization: 'Bearer ' + device.token } })).status, 401);
+});
+test('expired pairing codes and foreign-origin exchanges cannot issue credentials', async t => {
+  const { fetchImpl, sqlite } = server(t), headers = { 'X-Sticky-Device-Key': 'synthetic-test-key' };
+  const pair = await (await fetchImpl('https://sync.test/api/pair', { method: 'POST', headers })).json();
+  const body = JSON.stringify({ code: pair.code, name: 'Phone' });
+  assert.equal((await fetchImpl('https://sync.test/api/pair/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.test' }, body })).status, 403);
+  sqlite.prepare('UPDATE pairings SET expires = 0').run();
+  assert.equal((await fetchImpl('https://sync.test/api/pair/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status, 410);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM devices').get().n, 0);
+});
+test('revocation blocks future sync without deleting notes and phone credentials cannot revoke others', async t => {
+  const { fetchImpl } = server(t), admin = { 'X-Sticky-Device-Key': 'synthetic-test-key' };
+  const pair = await (await fetchImpl('https://sync.test/api/pair', { method: 'POST', headers: admin })).json();
+  const issued = await (await fetchImpl('https://sync.test/api/pair/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pair.code }) })).json();
+  const headers = { Authorization: 'Bearer ' + issued.token };
+  assert.equal((await fetchImpl('https://sync.test/api/devices/' + issued.device.id, { method: 'DELETE', headers })).status, 401);
+  assert.equal((await fetchImpl('https://sync.test/api/devices/' + issued.device.id, { method: 'DELETE', headers: admin })).status, 200);
+  assert.equal((await fetchImpl('https://sync.test/api/notes', { headers })).status, 401);
+  assert.equal((await fetchImpl('https://sync.test/api/notes', { headers: admin })).status, 200);
 });

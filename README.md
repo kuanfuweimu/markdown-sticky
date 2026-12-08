@@ -52,7 +52,7 @@ New and changed note files are discovered while the app runs, within about a sec
 
 For code or AI tools writing directly to this folder, use UTF-8 and the app's `<UUID>.md` filename convention; write to a temporary file and rename it into place. No manual index edit or app restart is needed. Arbitrarily named Markdown files can still be added through Import.
 
-All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to archive/restore or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it. Import creates a copy; export lets you choose a readable file name.
+All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it. Import creates a copy; export lets you choose a readable file name.
 
 To back up or move the app, quit every note window first, then copy the whole folder. Do not move the `.exe` on its own.
 
@@ -68,7 +68,7 @@ Supports headings, bold, italic, strikethrough, bulleted and numbered lists, nes
 
 Motion follows macOS conventions: enter animations ease out, exits are shorter and ease in, and the system "reduce motion" setting is respected.
 
-Notes stay on this computer: no account or cloud sync. The only network traffic is checking and downloading updates from GitHub Releases, which can be switched off in the ⋯ menu. No tray icon, auto-start or installer; the app is not commercially code-signed.
+Notes stay on this computer by default. Optional cloud sync uploads notes and images only after it is enabled; paired mobile devices can then sync. GitHub update checks can be switched off in the ⋯ menu. No tray icon, auto-start or installer; the app is not commercially code-signed.
 
 ## Development
 
@@ -130,7 +130,7 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 代码或 AI 工具直接写入该目录时，使用 UTF-8 和 `<UUID>.md` 文件名，先写临时文件，再重命名到目标位置。不必手改索引或重启。任意文件名的 Markdown 仍可通过 Import 导入。
 
-All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可直接归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。Import 创建副本；Export 可指定易读文件名。
+All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。Import 创建副本；Export 可指定易读文件名。
 
 备份或移动应用前，先退出全部便签窗口，再复制整个文件夹，不要只移动 `.exe`。
 
@@ -146,7 +146,7 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 动效遵循 macOS 习惯：进入缓出，退出更短且缓入，并尊重系统“减少动态效果”设置。
 
-便签数据仅保存在本机，没有账号或云同步；唯一的联网行为是从 GitHub Releases 检查和下载更新，可在 ⋯ 菜单关闭。没有托盘图标、自启动或安装器，也没有商业代码签名。
+便签默认保存在本机；开启可选云同步后才上传便签和图片，配对手机可参与同步。GitHub 更新检查可在 ⋯ 菜单关闭。没有托盘图标、自启动或安装器，也没有商业代码签名。
 
 ### 开发
 
@@ -154,6 +154,6 @@ Node.js 24+：`npm ci` → `npm run build` → `npm test`。`npm run icon` 重�
 
 ## 移动端与私有云 / Mobile and private cloud
 
-1.11.0 新增共享编辑器的移动 PWA、离线保存及私有云同步。桌面端通过 **⋯ → Cloud sync** 开启；手机端登录私有站点。完整用法、配置、容量与验证限制见 [移动端与同步](docs/mobile-sync.md)。
+1.12.1 在移动 PWA、离线保存和版本同步基础上增加一次性设备配对与撤销；数据访问不再接受 ChatGPT 身份。电脑通过 **⋯ → Cloud sync → Pair phone** 生成二维码。当前站点外层登录门禁仍待移除，尚未完成手机免账号访问。完整用法、配置、容量与验证限制见 [移动端与同步](docs/mobile-sync.md)。
 
-Version 1.11.0 adds a mobile PWA with the shared editor, offline saves and private cloud sync. Enable **⋯ → Cloud sync** on desktop and sign in to the private Site on mobile. See [Mobile and sync](docs/mobile-sync.md) for setup, capacity and verification limits.
+Version 1.12.1 adds one-time device pairing and revocation to the mobile PWA, offline saves and versioned sync; ChatGPT identity no longer grants data access. Generate a QR code with **⋯ → Cloud sync → Pair phone** on desktop. The hosting login gate still needs removal, so account-free mobile access is not yet complete. See [Mobile and sync](docs/mobile-sync.md) for setup, capacity and verification limits.

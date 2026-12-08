@@ -13,7 +13,7 @@ channel.on('end', async () => {
     const config = JSON.parse(input); input = '';
     await app.whenReady();
     if (!safeStorage.isEncryptionAvailable()) throw Error('Windows encryption unavailable');
-    if (!/^https:\/\//.test(config.url) || !config.serviceToken || !config.deviceKey) throw Error('Incomplete configuration');
+    if (!/^https:\/\//.test(config.url) || !config.deviceKey) throw Error('Incomplete configuration');
     const protectedValue = safeStorage.encryptString(JSON.stringify({ serviceToken: config.serviceToken, deviceKey: config.deviceKey })).toString('base64');
     const file = path.join(runtime, 'cloud-config.json');
     if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');

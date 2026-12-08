@@ -1,13 +1,7 @@
 import { validateNote, UUID, MAX_SYNC_BYTES } from '../src/cloud-sync.js';
+import { isAdmin, authorizeDevice, pairingRoute } from './pairing.js';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const record = row => row ? { note: JSON.parse(row.payload), version: row.version } : null;
-async function equalSecret(a, b) {
-  if (!a || !b) return false;
-  const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
-  const [x, y] = await Promise.all([hash(a), hash(b)]); let mismatch = 0;
-  for (let i = 0; i < x.length; i++) mismatch |= x[i] ^ y[i];
-  return mismatch === 0;
-}
 export function createWorker(assets) {
   return { async fetch(request, env) {
     const url = new URL(request.url), route = url.pathname;
@@ -21,13 +15,14 @@ export function createWorker(assets) {
         'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
       } });
     }
-    // Sites owner-private access is the outer boundary. Desktop requests additionally use a device secret.
-    const user = request.headers.get('oai-authenticated-user-id');
-    if (!user && !await equalSecret(request.headers.get('X-Sticky-Device-Key'), env.STICKY_DEVICE_KEY)) return json({ error: 'unauthorized' }, 401);
     const origin = request.headers.get('origin');
     if (origin && origin !== url.origin) return json({ error: 'origin_denied' }, 403);
-    if (route === '/api/health') return json({ ok: true, protocol: 1 });
     try {
+      const admin = await isAdmin(request, env);
+      const pairing = await pairingRoute(request, env, admin, boundedBody);
+      if (pairing) return pairing;
+      if (!admin && !await authorizeDevice(request, env)) return json({ error: 'unauthorized' }, 401);
+      if (route === '/api/health') return json({ ok: true, protocol: 1, authentication: 'device-pairing' });
       if (route === '/api/notes' && request.method === 'GET') {
         const after = url.searchParams.get('after') || '';
         if (after && !UUID.test(after)) return json({ error: 'invalid_cursor' }, 400);

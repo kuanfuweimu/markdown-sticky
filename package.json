@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.11.0",
+  "version": "1.12.1",
   "description": "Local Markdown sticky notes for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -24,6 +24,7 @@
       "main.cjs",
       "preload.cjs",
       "store.cjs",
+      "window-bounds.cjs",
       "cloud-desktop.cjs",
       "src/cloud-sync.js",
       "updater.cjs",
@@ -57,7 +58,8 @@
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.8",
-    "jsdom": "^30.1.3"
+    "jsdom": "^30.1.3",
+    "qrcode": "^1.5.4"
   },
   "type": "module"
 }

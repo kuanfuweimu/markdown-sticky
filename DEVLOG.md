@@ -1,5 +1,33 @@
 # 开发日志
 
+## 2026-12-08 · v1.12.1 · 设备配对 / Device pairing
+
+用户否决将个人笔记访问绑定 ChatGPT 账号。新增独立的设备授权：256 位随机一次性配对码、5 分钟过期、原子领取、逐设备撤销；配对链接的凭据放在 URL fragment，并在浏览器读取后清除。桌面显示二维码，手机可扫码或粘贴链接。服务器忽略 ChatGPT 用户身份，只接受桌面管理员密钥或已配对设备令牌。
+
+The user rejected tying personal-note access to a ChatGPT account. Added independent device authorization: a random 256-bit one-time pairing code, 5-minute expiry, atomic claiming and per-device revocation. Pairing credentials use the URL fragment, cleared after reading. Desktop shows a QR code; mobile accepts scans or pasted links. The server ignores ChatGPT user identity and accepts only the desktop admin key or a paired device token.
+
+验证：配对、重放、过期、跨域、撤销与手机凭据使用均有自动测试；真实站点使用平台服务通道验证配对设备同步、图片、并发冲突和删除。测试只创建合成便签。托管入口仍保持原访问策略，免 ChatGPT 登录仍待入口权限调整，不能将后端测试当成实际手机免登录验收。
+
+Validation: automated tests cover pairing, replay, expiry, cross-origin rejection, revocation and mobile credential use. Live-site checks through the platform service gateway cover paired-device sync, images, concurrent conflicts and deletion, creating synthetic notes only. The hosting entry policy is unchanged; removing its ChatGPT login gate is still pending and backend checks do not establish an account-free phone flow.
+
+## 2026-12-08 · v1.12.0 · 新窗口打开便签 / Open in new window
+
+**需求**：用户希望为应用加入 `Open in new window` 功能，便于把多张已有便签并排开在独立窗口中同时查看和编辑。
+
+**实现**：
+- 渲染层与菜单（`index.html` / `style.css` / `src/renderer.js`）：复用主进程已有 `open` IPC，在 All notes 卡片右键菜单 `#cardMenu` 顶部新增 `#cardOpenWindow`（`Open in new window`），并支持对卡片直接 `Ctrl+点击` 或鼠标中键点击新窗口打开；打开后保持原窗口当前便签及未保存内容不变，同时收起原窗口的 All notes 抽屉以便并排查看。当前窗口正在编辑的未归档便签及 Web/移动端 PWA 自动隐藏该菜单项。
+- 窗口定位与主进程（`window-bounds.cjs` / `main.cjs` / `package.json`）：提取纯函数 `resolveWindowBounds()`，若目标便签已有且未重叠当前窗口的屏内坐标则沿用原位置；否则优先在来源窗口右侧或左侧留出 `16px` 间隙并排放置，屏幕宽度不足时改为 `32px` 对角错开并限制在当前显示器工作区内，同时为 `new`、`open`、`import` 统一传入来源窗口。优化 `open` IPC 仅在目标便签处于归档状态时才写入 `archived: false`，避免打开未归档便签产生多余写盘和云同步脏标。
+
+**验证**：新增 `test/window-bounds.test.mjs`（4 项测试）并更新 `test/renderer.test.mjs`、`test/mobile.test.mjs`，运行 `npm run verify`（构建 + 3 轮全量测试）共 91 项测试全部通过。未强杀用户正在运行的桌面进程；实机窗口弹出位置与多窗体验待用户在应用中更新到 v1.12.0 后确认。
+
+**Request:** add Open in new window so existing notes can be viewed and edited side by side.
+
+**Implementation:** the All notes card menu uses the existing `open` IPC and supports Ctrl-click and middle-click. It keeps the original note and unsaved input in their window while closing the drawer; the active unarchived note and mobile PWA hide the option. `resolveWindowBounds()` keeps suitable saved bounds or places a new window to the right/left with a 16px gap, falling back to a 32px cascade clamped to the display. New/import/open pass the source window. Opening an unarchived note no longer writes redundant metadata or marks it dirty for sync.
+
+**Validation:** four placement tests plus renderer/mobile coverage; the original 91-test suite passed three runs before pairing coverage was added. No running desktop process was terminated. Actual window placement and multi-window interaction still require application-level verification.
+
+---
+
 ## 2026-12-08 · v1.11.0 · 移动端与同步 / Mobile and sync
 
 复用现有 Electron/Tiptap 编辑器，通过浏览器存储适配器增加 PWA；桌面仍保存原生 Markdown。未改动已有未跟踪 planner 工作。未取得 Supabase 配置，因此实际使用已连接的私有 Sites、D1 和 R2，避免交付不可用的空配置。

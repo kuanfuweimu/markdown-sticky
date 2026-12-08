@@ -1,5 +1,6 @@
 :root{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;font-synthesis:none}
 .cloudActions{display:flex;flex-wrap:wrap;gap:8px}.cloudActions button{padding:10px 14px;border:1px solid var(--line)}#cloudSettings{display:flex;justify-content:space-between;gap:12px}#cloudLabel{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cloudDialog{max-height:85vh;overflow-y:auto}#cloudDialog textarea{display:block;width:100%;margin:8px 0 16px;padding:12px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px;resize:vertical}#cloudPairQR{display:block;max-width:100%;height:auto;margin:16px auto;background:#fff}#cloudPairSubmit,#cloudDeviceList button{min-height:44px;padding:10px 14px;border:1px solid var(--line)}#cloudDeviceList>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 /* Tone variables are overwritten per note from JS; these defaults are the black tone so new windows open dark without a flash. */
 body{--paper:#000;--bar:#0d0d0d;--surface:#141414;--ink:#f2f2f2;--tint:255 255 255;color-scheme:dark;--line:rgb(var(--tint)/.1);--hover:rgb(var(--tint)/.06);--press:rgb(var(--tint)/.12);--muted:color-mix(in srgb,var(--ink) 55%,transparent);margin:0;height:100vh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);overflow:hidden}
@@ -195,8 +196,9 @@ button:focus-visible:not(.noteCard),input:not([type=checkbox]):focus-visible{ani
 .popover button.danger svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .popover button.danger:hover{background:var(--ink);color:var(--paper)}
 .popover button.danger:active{background:var(--ink);color:var(--paper);opacity:.85}
-.contextMenu{position:fixed;right:auto;top:auto;width:168px;z-index:30;padding:6px;transform-origin:top left}
-.contextMenu button,.contextMenu button.danger{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;font-size:13px}
+.contextMenu{position:fixed;right:auto;top:auto;width:198px;z-index:30;padding:6px;transform-origin:top left}
+.contextMenu button,.contextMenu button.danger{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;font-size:13px;white-space:nowrap}
+.contextMenu button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .noteCard.menu-target{border-color:var(--ink);background:var(--paper);box-shadow:0 0 0 1px var(--ink)}
 @keyframes pop-in{from{opacity:0;transform:translateY(-4px) scale(.95)}}
 @keyframes pop-out{to{opacity:0;transform:scale(.97)}}

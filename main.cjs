@@ -4,6 +4,7 @@ const path = require('node:path');
 const { NoteStore } = require('./store.cjs');
 const { AutoUpdater } = require('./updater.cjs');
 const { DesktopCloud } = require('./cloud-desktop.cjs');
+const { resolveWindowBounds } = require('./window-bounds.cjs');
 protocol.registerSchemesAsPrivileged([
   { scheme: 'note-asset', privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } },
 ]);
@@ -76,11 +77,12 @@ async function trashNoteFile(file) {
   try { await shell.trashItem(file); return true; }
   catch { return false; }
 }
-function openNote(id) {
+function openNote(id, fromWin = null) {
   if (windows.has(id)) { const w = windows.get(id); if (w.isMinimized()) w.restore(); w.show(); w.focus(); return; }
   const note = store.read(id);
-  let bounds = note.bounds || { width: 450, height: 590 };
-  if (bounds.x !== undefined && !screen.getAllDisplays().some(d => bounds.x < d.workArea.x + d.workArea.width && bounds.x + bounds.width > d.workArea.x && bounds.y < d.workArea.y + d.workArea.height && bounds.y + bounds.height > d.workArea.y)) bounds = { width: 450, height: 590 };
+  const existingBounds = [...windows.values()].filter(w => !w.isDestroyed()).map(w => w.getBounds());
+  const fromBounds = fromWin && !fromWin.isDestroyed() ? fromWin.getBounds() : null;
+  const bounds = resolveWindowBounds({ savedBounds: note.bounds, fromBounds, existingBounds, displays: screen.getAllDisplays() });
   const win = new BrowserWindow({ ...bounds, minWidth: 340, minHeight: 300, frame: false, show: false,
     backgroundColor: toneHex(note.tone), title: 'Markdown Sticky', autoHideMenuBar: true, alwaysOnTop: !!note.pinned,
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -143,6 +145,9 @@ else {
       for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
     } });
     ipcMain.handle('cloud-status', e => { sender(e); return cloud.status(); });
+    ipcMain.handle('cloud-pair', e => { sender(e); return cloud.pair(); });
+    ipcMain.handle('cloud-devices', e => { sender(e); return cloud.devices(); });
+    ipcMain.handle('cloud-revoke', (e, id) => { sender(e); return cloud.revoke(id); });
     ipcMain.handle('cloud-sync', e => { sender(e); return cloud.sync(); });
     ipcMain.handle('cloud-enable', (e, enabled) => { sender(e); return cloud.enable(enabled); });
     ipcMain.handle('cloud-open', e => { sender(e); const url = cloud.status().url; if (url && /^https:\/\//.test(url)) return shell.openExternal(url); });
@@ -170,8 +175,12 @@ else {
       w.setAlwaysOnTop(!!meta.pinned); notifyNotesChanged(); return meta;
     });
     ipcMain.handle('list', e => { sender(e); refreshNotes(); return store.list(); });
-    ipcMain.handle('new', e => { sender(e); openNote(store.create('rich').id); notifyNotesChanged(); });
-    ipcMain.handle('open', (e, id) => { sender(e); refreshNotes(); store.update(id, { archived: false }); openNote(id); notifyNotesChanged(); });
+    ipcMain.handle('new', e => { const w = sender(e); openNote(store.create('rich').id, w); notifyNotesChanged(); });
+    ipcMain.handle('open', (e, id) => {
+      const w = sender(e); refreshNotes();
+      if (store.list().find(n => n.id === id)?.archived) store.update(id, { archived: false });
+      openNote(id, w); notifyNotesChanged();
+    });
     // Opening from All notes shows the note in this same window. If it is already open elsewhere, that window is
     // brought forward instead so one note never has two editors.
     ipcMain.handle('switch', (e, id) => {
@@ -199,7 +208,7 @@ else {
     });
     ipcMain.handle('import', async e => {
       const w = sender(e); const result = await dialog.showOpenDialog(w, { title: 'Import Markdown', defaultPath: root, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }], properties: ['openFile'] });
-      if (!result.canceled) { const file = result.filePaths[0]; if (fs.statSync(file).size > 5000000) throw new Error('Choose a file smaller than 5 MB'); openNote(store.create('rich', fs.readFileSync(file, 'utf8')).id); notifyNotesChanged(); }
+      if (!result.canceled) { const file = result.filePaths[0]; if (fs.statSync(file).size > 5000000) throw new Error('Choose a file smaller than 5 MB'); openNote(store.create('rich', fs.readFileSync(file, 'utf8')).id, w); notifyNotesChanged(); }
     });
     ipcMain.handle('save-image', (e, payload) => {
       sender(e);

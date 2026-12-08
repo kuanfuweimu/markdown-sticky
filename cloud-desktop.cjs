@@ -47,14 +47,29 @@ class DesktopCloud {
   }
   config() { return fs.existsSync(this.configPath) ? JSON.parse(fs.readFileSync(this.configPath, 'utf8')) : null; }
   status() { const c = this.config(); return { ...this.state, enabled: !!c?.enabled, configured: !!c, url: c?.url || '' }; }
+  async client() {
+    const config = this.config(); if (!config) throw Error('Cloud is not configured for this installation');
+    const { CloudClient } = await import('./src/cloud-sync.js');
+    if (!this.safeStorage.isEncryptionAvailable()) throw Error('Windows credential encryption unavailable');
+    const secret = JSON.parse(this.safeStorage.decryptString(Buffer.from(config.protected, 'base64')));
+    return new CloudClient({ url: config.url, headers: { ...(secret.serviceToken ? { 'OAI-Sites-Authorization': 'Bearer ' + secret.serviceToken } : {}), 'X-Sticky-Device-Key': secret.deviceKey } });
+  }
+  async pair() {
+    const client = await this.client(), res = await client.request('/api/pair', { method: 'POST' });
+    const { code, expires } = await res.json();
+    return { code, expires, url: this.config().url.replace(/\/$/, '') + '/#pair=' + code };
+  }
+  async devices() { return (await (await this.client()).request('/api/devices')).json(); }
+  async revoke(id) {
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw Error('Invalid device');
+    return (await (await this.client()).request('/api/devices/' + id, { method: 'DELETE' })).json();
+  }
   async start() {
     if (this.engine) return this.sync();
     const config = this.config(); if (!config?.enabled) return this.status();
-    const { CloudClient, SyncEngine } = await import('./src/cloud-sync.js');
-    if (!this.safeStorage.isEncryptionAvailable()) throw Error('Windows credential encryption unavailable');
-    const secret = JSON.parse(this.safeStorage.decryptString(Buffer.from(config.protected, 'base64')));
+    const { SyncEngine } = await import('./src/cloud-sync.js');
     this.engine = new SyncEngine({ adapter: new DesktopAdapter(this.store, this.onChange), uuid: randomUUID,
-      client: new CloudClient({ url: config.url, headers: { 'OAI-Sites-Authorization': 'Bearer ' + secret.serviceToken, 'X-Sticky-Device-Key': secret.deviceKey } }),
+      client: await this.client(),
       onStatus: s => { this.state = s; this.onStatus(this.status()); } });
     clearInterval(this.timer);
     this.timer = setInterval(() => this.sync().catch(() => {}), 15000); this.timer.unref();

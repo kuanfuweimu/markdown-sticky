@@ -3,6 +3,7 @@ import { richExtensions, requiresSource, indentRich, outdentRich } from './edito
 import { clampTone, palette, flipTone } from './tone.js';
 import { autoHeadingLevel, getFolds, setFolds, outlineKey } from './outline.js';
 import { MindmapView } from './mindmap-view.js';
+import QRCode from 'qrcode';
 
 const $ = id => document.getElementById(id);
 let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
@@ -278,10 +279,11 @@ function openCardMenu(target, card, clientX, clientY) {
   document.querySelectorAll('.noteCard.menu-target').forEach(el => el.classList.remove('menu-target'));
   card.classList.add('menu-target');
   cardMenuTarget = target;
-  const archiveBtn = $('cardArchive'), menu = $('cardMenu');
+  const openBtn = $('cardOpenWindow'), archiveBtn = $('cardArchive'), menu = $('cardMenu');
+  if (openBtn) openBtn.hidden = !api.open || api.platform === 'web' || !!(note && target.id === note.id && !target.archived);
   archiveBtn.textContent = target.archived ? 'Restore' : 'Archive';
   reveal(menu);
-  const pad = 8, w = menu.offsetWidth || 156, h = menu.offsetHeight || 88;
+  const pad = 8, w = menu.offsetWidth || 198, h = menu.offsetHeight || 124;
   const vw = window.innerWidth || 450, vh = window.innerHeight || 590;
   const flipX = clientX + w + pad > vw, flipY = clientY + h + pad > vh;
   const x = Math.max(pad, Math.min(clientX, vw - w - pad));
@@ -331,12 +333,21 @@ async function openFromList(id) {
   dismiss($('drawer'));
   if (data) showNote(data);
 }
+async function openInNewWindow(id) {
+  closeCardMenu();
+  if (!id) return;
+  if (note && id === note.id && !list.find(n => n.id === id)?.archived) { dismiss($('drawer')); return; }
+  if (!api.open || api.platform === 'web') return openFromList(id);
+  await api.open(id);
+  dismiss($('drawer'));
+}
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
   const items = list.filter(n => !!n.archived === $('showArchived').checked && (n.title + ' ' + (n.preview || '')).toLowerCase().includes(term));
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
+  const canOpenWindow = !!(api.open && api.platform !== 'web');
   for (const [i, n] of items.entries()) {
     const button = document.createElement('button');
     button.className = 'noteCard' + (note && n.id === note.id ? ' current' : '') + (cardMenuTarget && cardMenuTarget.id === n.id ? ' menu-target' : '');
@@ -347,7 +358,11 @@ function drawList(animate = false) {
     if (!n.preview) preview.classList.add('empty');
     const detail = document.createElement('span'); detail.textContent = `${new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${note && n.id === note.id ? ' · Open here' : ''}${n.archived ? ' · Click to restore' : ''}`;
     button.append(title, preview, detail);
-    button.onclick = () => openFromList(n.id).catch(report);
+    button.onclick = e => (canOpenWindow && (e.ctrlKey || e.metaKey) ? openInNewWindow(n.id) : openFromList(n.id)).catch(report);
+    if (canOpenWindow) {
+      button.onmousedown = e => { if (e.button === 1) e.preventDefault(); };
+      button.onauxclick = e => { if (e.button === 1) { e.preventDefault(); openInNewWindow(n.id).catch(report); } };
+    }
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
     $('noteList').append(button);
   }
@@ -448,6 +463,7 @@ bind('import', async () => { if (!prepareClose()) return; const data = await api
 bind('export', async () => { if (flush() && await api.export()) status('Exported .md file'); });
 bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
 bind('deleteNote', () => note && deleteNote(note.id));
+bind('cardOpenWindow', () => cardMenuTarget && openInNewWindow(cardMenuTarget.id));
 bind('cardArchive', () => archiveFromCard(cardMenuTarget));
 bind('cardDelete', () => cardMenuTarget && deleteNote(cardMenuTarget.id));
 bind('help', () => { dismiss($('menu')); $('helpDialog').showModal(); });
@@ -545,7 +561,6 @@ document.addEventListener('click', e => {
   if (!$('menu').contains(e.target) && !$('more').contains(e.target)) dismiss($('menu'));
   if (!$('cardMenu').contains(e.target)) closeCardMenu();
   const link = e.target.closest('a');
-  if (api.platform === 'web' && link?.dataset.auth === 'true') { if (!prepareClose()) e.preventDefault(); return; }
   if (link) { e.preventDefault(); if (readOnly || e.ctrlKey) api.external(link.getAttribute('href')).catch(report); }
 });
 document.addEventListener('contextmenu', e => {
@@ -593,7 +608,7 @@ api.load().then(data => {
 // Both platforms use the same cloud controls; credentials stay in the desktop main process.
 const cloudButton = $('cloudSettings');
 if (cloudButton && api.cloudStatus) {
-  let cloudStatus;
+  let cloudStatus, pairExpiryTimer;
   const displayCloud = state => {
     cloudStatus = { ...cloudStatus, ...state };
     $('cloudLabel').textContent = cloudStatus.message || 'Local only';
@@ -602,15 +617,44 @@ if (cloudButton && api.cloudStatus) {
     $('cloudToggle').disabled = !cloudStatus.configured;
     $('cloudNow').disabled = !cloudStatus.enabled || cloudStatus.state === 'syncing';
     $('cloudOpen').hidden = api.platform === 'web' || !cloudStatus.url;
+    if ($('cloudPairStart')) $('cloudPairStart').hidden = !api.cloudPair || !cloudStatus.configured;
+    if ($('cloudPairInput')) $('cloudPairInput').hidden = !api.cloudPairDevice || cloudStatus.configured;
+    if ($('cloudDisconnect')) $('cloudDisconnect').hidden = !api.cloudDisconnect || !cloudStatus.configured;
+    if ($('cloudDevices')) $('cloudDevices').hidden = !api.cloudDevices || !cloudStatus.configured;
     $('cloudDescription').textContent = cloudStatus.configured
       ? 'Your notes stay on this device. Enabling sync sends notes and images to your private cloud. Conflicting edits are kept as separate notes.'
-      : 'Cloud has not been connected to this installation. Local notes continue to work.';
+      : api.platform === 'web' ? 'Pair with your computer to sync. Open Cloud sync on the computer and choose Pair phone. No account sign-in is needed.' : 'Cloud has not been connected to this installation. Local notes continue to work.';
   };
   bind('cloudSettings', async () => { dismiss($('menu')); displayCloud(await api.cloudStatus()); $('cloudDialog').showModal(); });
   bind('cloudClose', () => closeDialog($('cloudDialog')));
   bind('cloudToggle', async () => { if (!prepareClose()) return; await api.cloudEnable(!cloudStatus.enabled); displayCloud(await api.cloudStatus()); });
   bind('cloudNow', async () => { if (prepareClose()) await api.cloudSync(); });
   bind('cloudOpen', () => api.cloudOpen());
+  if ($('cloudPairStart')) bind('cloudPairStart', async () => {
+    $('cloudPairStart').disabled = true;
+    try {
+      const pairing = await api.cloudPair();
+      $('cloudPairQR').src = await QRCode.toDataURL(pairing.url, { width: 256, margin: 2, errorCorrectionLevel: 'M' });
+      $('cloudPairLink').value = pairing.url; $('cloudPairResult').hidden = false;
+      $('cloudPairExpiry').textContent = 'Scan with your phone camera. One use only; expires in 5 minutes.';
+      clearTimeout(pairExpiryTimer); pairExpiryTimer = setTimeout(() => { $('cloudPairResult').hidden = true; $('cloudPairLink').value = ''; $('cloudPairQR').removeAttribute('src'); }, Math.max(0, pairing.expires - Date.now()));
+    } finally { $('cloudPairStart').disabled = false; }
+  });
+  if ($('cloudPairSubmit')) bind('cloudPairSubmit', async () => {
+    if (!prepareClose()) return; $('cloudPairSubmit').disabled = true;
+    try { await api.cloudPairDevice($('cloudPairCode').value); $('cloudPairCode').value = ''; } finally { displayCloud(await api.cloudStatus()); $('cloudPairSubmit').disabled = false; }
+  });
+  if ($('cloudDisconnect')) bind('cloudDisconnect', async () => { if (!prepareClose()) return; await api.cloudDisconnect(); displayCloud(await api.cloudStatus()); });
+  if ($('cloudDevices')) bind('cloudDevices', async () => {
+    const result = await api.cloudDevices(); $('cloudDeviceList').replaceChildren();
+    for (const device of result.devices.filter(d => !d.revoked)) {
+      const row = document.createElement('div'), name = document.createElement('span'), revoke = document.createElement('button');
+      name.textContent = device.name + ' · ' + new Date(device.created).toLocaleDateString(); revoke.textContent = 'Disconnect';
+      revoke.onclick = async () => { revoke.disabled = true; try { await api.cloudRevoke(device.id); row.remove(); } catch (e) { report(e); revoke.disabled = false; } };
+      row.append(name, revoke); $('cloudDeviceList').append(row);
+    }
+    if (!$('cloudDeviceList').children.length) $('cloudDeviceList').textContent = 'No paired devices';
+  });
   api.onCloud?.(displayCloud);
   api.cloudStatus().then(displayCloud).catch(report);
 } else if (cloudButton) cloudButton.hidden = true;

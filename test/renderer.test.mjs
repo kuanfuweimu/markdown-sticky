@@ -95,11 +95,13 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
     { id: '33333333-3333-3333-3333-333333333333', tone: 18, mode: 'rich', pinned: false, updated: 1, title: 'Third', preview: 'Keep', content: '# Third\n\nKeep', revision: 'r3' },
   ];
   let activeId = items[0].id, saves = 0;
-  const deleted = [], archived = [];
+  const deleted = [], archived = [], opened = [], switched = [];
   w.notes = {
     load: async () => items.find(n => n.id === activeId),
     list: async () => items.map(({ content, revision, ...meta }) => meta),
     save: () => { saves++; return { ok: true }; },
+    open: async id => { opened.push(id); },
+    switch: async id => { switched.push(id); activeId = id; return items.find(n => n.id === id); },
     archive: async (id, flag = true) => {
       archived.push([id, flag]);
       const target = items.find(n => n.id === id);
@@ -135,13 +137,40 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   const cardMenu = d.getElementById('cardMenu');
   assert.equal(cardMenu.hidden, false);
   assert.ok(cards[1].classList.contains('menu-target'));
-  assert.deepEqual([...cardMenu.querySelectorAll('button')].map(b => b.id), ['cardArchive', 'cardDelete']);
+  assert.deepEqual([...cardMenu.querySelectorAll('button')].map(b => b.id), ['cardOpenWindow', 'cardArchive', 'cardDelete']);
+  assert.equal(d.getElementById('cardOpenWindow').hidden, false);
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await tick(260);
   assert.equal(cardMenu.hidden, true);
   assert.equal(d.getElementById('drawer').hidden, false, 'first Escape closes only the card context menu');
 
-  // Right-click second card -> Delete removes it and keeps drawer open on the current note.
+  // Right-click second card -> Open in new window calls api.open without switching current note.
+  cards[1].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }));
+  await tick(10);
+  d.getElementById('cardOpenWindow').click();
+  await tick(260);
+  assert.deepEqual(opened, ['22222222-2222-2222-2222-222222222222']);
+  assert.deepEqual(switched, []);
+  assert.equal(d.getElementById('docTitle').value, 'Current');
+  assert.equal(d.getElementById('drawer').hidden, true);
+
+  // Reopen drawer -> Ctrl+click and middle-click open in a new window too.
+  d.getElementById('library').click(); await tick(40);
+  cards = [...d.querySelectorAll('.noteCard')];
+  cards[2].dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+  await tick(260);
+  assert.equal(opened.at(-1), '33333333-3333-3333-3333-333333333333');
+  assert.deepEqual(switched, []);
+  d.getElementById('library').click(); await tick(40);
+  cards = [...d.querySelectorAll('.noteCard')];
+  cards[1].dispatchEvent(new w.MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+  await tick(260);
+  assert.equal(opened.at(-1), '22222222-2222-2222-2222-222222222222');
+  assert.deepEqual(switched, []);
+
+  // Reopen drawer -> Right-click second card -> Delete removes it and keeps drawer open on the current note.
+  d.getElementById('library').click(); await tick(40);
+  cards = [...d.querySelectorAll('.noteCard')];
   cards[1].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 140, clientY: 180 }));
   await tick(10);
   d.getElementById('cardDelete').click();
@@ -159,6 +188,7 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   cards = [...d.querySelectorAll('.noteCard')];
   cards[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
   await tick(10);
+  assert.equal(d.getElementById('cardOpenWindow').hidden, true, 'Open in new window is hidden for the current active note');
   const savesBefore = saves;
   d.getElementById('cardDelete').click();
   w.dispatchEvent(new w.Event('blur'));

@@ -8,16 +8,22 @@ class MemoryStorage {
   getItem(k) { return this.data.get(k) ?? null; } setItem(k, v) { this.data.set(k, String(v)); }
 }
 export async function run(config) {
-  const client = new CloudClient({ url: config.url, headers: { 'OAI-Sites-Authorization': 'Bearer ' + config.serviceToken, 'X-Sticky-Device-Key': config.deviceKey } });
-  const makeDevice = () => {
+  const gateway = config.serviceToken ? { 'OAI-Sites-Authorization': 'Bearer ' + config.serviceToken } : {};
+  const client = new CloudClient({ url: config.url, headers: { ...gateway, 'X-Sticky-Device-Key': config.deviceKey } });
+  const pair = await (await client.request('/api/pair', { method: 'POST' })).json();
+  const exchange = await fetch(config.url + '/api/pair/exchange', { method: 'POST', redirect: 'error', headers: { ...gateway, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pair.code, name: 'Synthetic acceptance device' }) });
+  assert.equal(exchange.status, 200); const paired = await exchange.json();
+  const mobile = new CloudClient({ url: config.url, headers: { ...gateway, Authorization: 'Bearer ' + paired.token } });
+  const makeDevice = deviceClient => {
     const store = new BrowserStore(new MemoryStorage(), randomUUID), images = new Map();
     store.asset = async n => images.get(n); store.storeAsset = async (n, b) => images.set(n, b);
-    return { store, images, engine: new SyncEngine({ adapter: store, client, uuid: randomUUID }) };
+    return { store, images, engine: new SyncEngine({ adapter: store, client: deviceClient, uuid: randomUUID }) };
   };
-  const checks = [], a = makeDevice(), b = makeDevice();
+  const checks = ['device pairing exchanged without an admin key'], a = makeDevice(client), b = makeDevice(mobile);
   const health = await client.request('/api/health'); assert.equal((await health.json()).protocol, 1); checks.push('authenticated HTTPS health');
   const anon = await fetch(config.url + '/api/notes', { redirect: 'manual' }); assert.notEqual(anon.status, 200); checks.push('anonymous request denied');
-  const invalid = await fetch(config.url + '/api/notes', { headers: { 'OAI-Sites-Authorization': 'Bearer ' + config.serviceToken }, redirect: 'manual' }); assert.equal(invalid.status, 401); checks.push('service request without device key denied');
+  const invalid = await fetch(config.url + '/api/notes', { headers: gateway, redirect: 'manual' }); assert.equal(invalid.status, 401); checks.push('request without device credential denied');
+  const replay = await fetch(config.url + '/api/pair/exchange', { method: 'POST', headers: { ...gateway, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pair.code }) }); assert.equal(replay.status, 410); checks.push('pairing replay denied');
   const n = a.store.create('# Synthetic sync acceptance\n\n- [ ] Desktop\n  - [x] Mobile');
   const name = 'assets/' + randomUUID() + '.png';
   a.images.set(name, new Uint8Array(fs.readFileSync('assets/icon-192.png')));
@@ -32,7 +38,9 @@ export async function run(config) {
   } finally {
     for (const note of a.store.list()) if (note.id === n.id || note.conflictOf === n.id) a.store.remove(note.id);
     await a.engine.sync();
+    await client.request('/api/devices/' + paired.device.id, { method: 'DELETE' });
   }
+  const revoked = await fetch(config.url + '/api/notes', { headers: { ...gateway, Authorization: 'Bearer ' + paired.token }, redirect: 'manual' }); assert.equal(revoked.status, 401); checks.push('revoked device denied');
   const result = { passed: true, checkedAt: new Date().toISOString(), url: config.url, checks, syntheticOnly: true };
   fs.mkdirSync('work/acceptance', { recursive: true }); fs.writeFileSync('work/acceptance/live-cloud.json', JSON.stringify(result, null, 2)); return result;
 }

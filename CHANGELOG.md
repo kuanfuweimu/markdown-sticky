@@ -1,5 +1,28 @@
 # 更新日志
 
+## 1.12.1 — 2026-12-08
+
+- 云端数据授权改为设备配对，ChatGPT 身份不再授予笔记或图片访问权限。电脑生成 5 分钟有效的一次性二维码/链接；手机保存独立设备凭据；电脑可撤销设备。
+- Cloud data authorization now uses device pairing; ChatGPT identity no longer grants note or image access. Desktop generates a single-use QR code/link valid for 5 minutes; mobile stores its own credential, revocable from desktop.
+- D1 只保存配对码与设备令牌的 SHA-256 摘要，配对码使用唯一约束防止并发重放；保留现有版本冲突处理、离线保存及 Windows 凭据加密。
+- D1 stores only SHA-256 digests of pairing codes and device tokens, with a unique constraint preventing concurrent replay. Existing version-conflict handling, offline saving and Windows credential encryption remain in place.
+- 配对后端已在当前受保护站点上线并通过真实 HTTPS 验证；托管入口的 ChatGPT 登录门禁仍未移除，因此尚未完成手机免账号访问。
+- The pairing backend is deployed and verified over real HTTPS on the currently protected Site. The hosting gateway still requires ChatGPT sign-in, so account-free mobile access is not yet complete.
+
+## 1.12.0 — 2026-12-08
+
+### 新功能 / Added
+
+- 在 All notes 列表中支持**新窗口打开（Open in new window）**：右键任意非当前窗口的便签卡片可选择 **Open in new window**，也可以直接 `Ctrl+点击` 或鼠标**中键点击**卡片在新窗口打开；归档便签同样支持一键恢复并在新窗口打开。移动端 PWA 自动隐藏该选项。
+- Added **Open in new window** in All notes: right-click any note card (other than the active unarchived note) and choose **Open in new window**, or `Ctrl+click` / middle-click a card directly; archived notes are restored and opened in a new window. Hidden automatically in the single-window mobile PWA.
+- 优化多窗口弹出定位（`window-bounds.cjs`）：若目标便签已有未重叠的屏内位置则保持原位；若无保存位置或会盖住当前窗口，优先并排贴放在原窗口右侧/左侧，空间不足时再按对角线错开并钳制在工作区内；同时仅在便签确实处于归档状态时才写入 `archived: false`，避免无谓触发云同步脏标。
+- Improved multi-window placement (`window-bounds.cjs`): keeps non-overlapping on-screen saved bounds, otherwise places the new window side-by-side (right/left) or diagonally cascaded within the display work area; `open` IPC now only writes `archived: false` when the note is actually archived.
+
+### 维护 / Maintenance
+
+- 新增 `test/window-bounds.test.mjs`（4 项窗口定位测试）并扩展 `test/renderer.test.mjs` 与 `test/mobile.test.mjs`，全部 91 项测试通过三轮独立验收。
+- Added `test/window-bounds.test.mjs` (4 placement tests) and expanded `test/renderer.test.mjs` and `test/mobile.test.mjs`; all 91 tests passed three consecutive acceptance passes.
+
 ## 1.11.0 — 2026-12-08
 
 ### 移动端与私有云 / Mobile and private cloud

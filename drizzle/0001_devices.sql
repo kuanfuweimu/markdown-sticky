@@ -1,0 +1,3 @@
+CREATE TABLE pairings (code_hash TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL, consumed INTEGER NOT NULL DEFAULT 0);
+--> statement-breakpoint
+CREATE TABLE devices (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, pairing_hash TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);

@@ -31,7 +31,11 @@ test('mobile starts with shared Tiptap, saves title, creates notes and switches 
   w.dispatchEvent(new w.Event('pagehide')); await delay(30);
   const first = await w.notes.load(); assert.match(first.content, /Mobile draft/);
   $('new').click(); await delay(50); const second = await w.notes.load(); assert.notEqual(first.id, second.id);
-  $('library').click(); await delay(30); w.document.querySelector(`[data-id="${first.id}"]`).click(); await delay(50);
+  $('library').click(); await delay(30);
+  const firstCard = w.document.querySelector(`[data-id="${first.id}"]`);
+  firstCard.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+  await delay(10); assert.equal($('cardOpenWindow').hidden, true);
+  firstCard.click(); await delay(50);
   assert.equal((await w.notes.load()).id, first.id); assert.equal($('docTitle').value, 'Mobile draft');
 });
 test('mobile archive, restore, image persistence and private sync controls work in isolated DOM', async t => {
@@ -42,7 +46,27 @@ test('mobile archive, restore, image persistence and private sync controls work 
   await w.notes.switch(n.id); assert.equal((await w.notes.load()).archived, false);
   const image = await w.notes.saveImage({ bytes: new Uint8Array([137, 80, 78, 71]), mime: 'image/png' });
   assert.match(w.notes.resolveImage(image.src), /^blob:/);
-  $('cloudSettings').click(); await delay(20); assert.equal($('cloudDialog').open, true); assert.match($('cloudDescription').textContent, /private cloud/);
+  $('cloudSettings').click(); await delay(20); assert.equal($('cloudDialog').open, true); assert.match($('cloudDescription').textContent, /Pair with your computer/);
+  assert.equal($('cloudPairInput').hidden, false); assert.equal((await w.notes.cloudStatus()).enabled, false);
+});
+test('mobile pairing uses a device bearer, rejects foreign links and disconnect retains local notes', async t => {
+  const { w } = await setup(t); let authorization;
+  const token = 'b'.repeat(64), code = 'a'.repeat(64);
+  w.fetch = async (url, options) => {
+    if (url === '/api/pair/exchange') return new Response(JSON.stringify({ token }));
+    authorization = options.headers.Authorization;
+    return new Response(JSON.stringify({ records: [], next: null }));
+  };
+  await assert.rejects(w.notes.cloudPairDevice('https://foreign.test/#pair=' + code), /for this site/);
+  await assert.rejects(w.notes.cloudEnable(true), /Pair with your computer first/);
+  await w.notes.cloudPairDevice('https://mobile.test/#pair=' + code);
+  assert.equal(authorization, 'Bearer ' + token); assert.equal((await w.notes.cloudStatus()).configured, true);
+  assert.equal(w.document.getElementById('cloudPairInput').hidden, true);
+  assert.equal(w.document.getElementById('cloudToggle').disabled, false);
+  const before = await w.notes.list(); await w.notes.cloudDisconnect();
+  assert.equal((await w.notes.cloudStatus()).configured, false); assert.deepEqual(await w.notes.list(), before);
+  assert.equal(w.document.getElementById('cloudPairInput').hidden, false);
+  assert.ok(!w.document.querySelector('[href*="signin-with-chatgpt"]'));
 });
 test('PWA manifest has genuine 192/512 icons, offline install rejects login redirects and API is never cached', async () => {
   const manifest = JSON.parse(fs.readFileSync('mobile-dist/manifest.webmanifest'));

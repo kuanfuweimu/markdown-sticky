@@ -1,7 +1,7 @@
 {
   "name": "markdown-sticky",
-  "version": "1.12.1",
-  "description": "Local Markdown sticky notes for Windows",
+  "version": "1.13.0",
+  "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
   "main": "main.cjs",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "studio.weimu.markdownsticky",
-    "productName": "Markdown Sticky",
+    "productName": "MulaNotes",
     "directories": {
       "output": "release"
     },

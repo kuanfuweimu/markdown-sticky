@@ -12,7 +12,7 @@ const { pipeline } = require('node:stream/promises');
 const { Readable } = require('node:stream');
 
 const DEFAULT_REPO = 'kuanfuweimu/markdown-sticky';
-const DEFAULT_EXE_NAME = 'Markdown Sticky.exe';
+const DEFAULT_EXE_NAME = 'MulaNotes.exe';
 const CHECK_DELAY_MS = 8000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -101,7 +101,7 @@ function selectReleaseAsset(release, { allowInsecureUrl = false } = {}) {
   if (!parsed || parsed.prerelease.length) return null;
   const assets = Array.isArray(release.assets) ? release.assets : [];
   const zipAsset =
-    assets.find(a => typeof a?.name === 'string' && /^MarkdownSticky-.*-win-x64\.zip$/i.test(a.name)) ||
+    assets.find(a => typeof a?.name === 'string' && /^(MulaNotes|MarkdownSticky)-.*-win-x64\.zip$/i.test(a.name)) ||
     assets.find(a => typeof a?.name === 'string' && /win-x64.*\.zip$/i.test(a.name));
   if (!zipAsset || !isAllowedUrl(zipAsset.browser_download_url, allowInsecureUrl)) return null;
   const sumsAsset = assets.find(a => typeof a?.name === 'string' && /^SHA256SUMS\.txt$/i.test(a.name));
@@ -591,7 +591,7 @@ class AutoUpdater {
     try {
       const response = await this.fetchImpl(url, {
         headers: {
-          'User-Agent': `Markdown-Sticky/${this.currentVersion}`,
+          'User-Agent': `MulaNotes/${this.currentVersion}`,
           ...headers,
         },
         redirect: 'follow',

@@ -535,7 +535,7 @@ function titleNode() { const first = rich?.state.doc.firstChild; return first?.t
 function syncTitle() {
   const input = $('docTitle');
   if (document.activeElement !== input) input.value = titleNode()?.textContent || '';
-  document.title = (input.value.trim() || 'Untitled') + ' · Markdown Sticky';
+  document.title = (input.value.trim() || 'Untitled') + ' · MulaNotes';
 }
 function setTitle(text) {
   if (!rich || readOnly) return;

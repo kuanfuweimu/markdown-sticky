@@ -24,15 +24,18 @@ function notifyUpdateState(state) {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('update-state', state);
 }
 function refreshNotes() { if (store.sync().length) notifyNotesChanged(); }
-const welcome = () => `# Sticky\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
+const welcome = () => `# MulaNotes\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
 const toneHex = tone => { const v = Math.round((100 - Math.max(0, Math.min(100, Number(tone) || 0))) * 2.55).toString(16).padStart(2, '0'); return '#' + v + v + v; };
 // Keeps a Start menu entry pointing at this copy of the app, with the AppUserModelID so pinned tiles and taskbar windows group together.
 function ensureStartMenuShortcut() {
   if (process.platform !== 'win32' || !app.isPackaged) return;
-  const link = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Markdown Sticky.lnk');
+  const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const link = path.join(programsDir, 'MulaNotes.lnk');
+  const legacyLink = path.join(programsDir, 'Markdown Sticky.lnk');
   const icon = path.join(process.resourcesPath, 'icon.ico');
-  const wanted = { target: process.execPath, cwd: path.dirname(process.execPath), appUserModelId: APP_ID, description: 'Markdown sticky notes', ...(fs.existsSync(icon) && { icon, iconIndex: 0 }) };
+  const wanted = { target: process.execPath, cwd: path.dirname(process.execPath), appUserModelId: APP_ID, description: 'MulaNotes — Markdown notes & mind maps', ...(fs.existsSync(icon) && { icon, iconIndex: 0 }) };
   try {
+    if (fs.existsSync(legacyLink)) { try { fs.unlinkSync(legacyLink); } catch {} }
     if (fs.existsSync(link)) {
       const current = shell.readShortcutLink(link);
       if (current.target === wanted.target && current.appUserModelId === APP_ID && (current.icon || '') === (wanted.icon || '')) return;
@@ -84,7 +87,7 @@ function openNote(id, fromWin = null) {
   const fromBounds = fromWin && !fromWin.isDestroyed() ? fromWin.getBounds() : null;
   const bounds = resolveWindowBounds({ savedBounds: note.bounds, fromBounds, existingBounds, displays: screen.getAllDisplays() });
   const win = new BrowserWindow({ ...bounds, minWidth: 340, minHeight: 300, frame: false, show: false,
-    backgroundColor: toneHex(note.tone), title: 'Markdown Sticky', autoHideMenuBar: true, alwaysOnTop: !!note.pinned,
+    backgroundColor: toneHex(note.tone), title: 'MulaNotes', autoHideMenuBar: true, alwaysOnTop: !!note.pinned,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   windows.set(id, win); win.noteId = id;
@@ -304,7 +307,7 @@ else {
     stopWatching = store.watch(notifyNotesChanged, { onError: error => console.error('Note refresh failed:', error.message) });
     updater.start();
     ensureStartMenuShortcut();
-  }).catch(error => { dialog.showErrorBox('Markdown Sticky could not start', error.message); app.quit(); });
+  }).catch(error => { dialog.showErrorBox('MulaNotes could not start', error.message); app.quit(); });
 }
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { stopWatching?.(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });

@@ -1,4 +1,4 @@
-# Markdown Sticky
+# MulaNotes
 
 Source and releases: [kuanfuweimu/markdown-sticky](https://github.com/kuanfuweimu/markdown-sticky). See [CHANGELOG.md](CHANGELOG.md) for version history and [DEVLOG.md](DEVLOG.md) for development decisions and validation.
 
@@ -6,7 +6,7 @@ Local Markdown sticky notes for Windows with instant formatting: type `# `, `1. 
 
 ## Use
 
-Open **Markdown Sticky** from the Start menu, or double-click `win-unpacked/Markdown Sticky.exe`. No Node.js or internet connection is needed. The app keeps a Start menu entry pointing at wherever this folder lives.
+Open **MulaNotes** from the Start menu, or double-click `win-unpacked/MulaNotes.exe`. No Node.js or internet connection is needed. The app keeps a Start menu entry pointing at wherever this folder lives.
 
 | Action | Shortcut |
 | --- | --- |
@@ -84,7 +84,7 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 ### 使用
 
-从开始菜单打开 **Markdown Sticky**，或双击 `win-unpacked/Markdown Sticky.exe`。运行不需要 Node.js 或网络。开始菜单入口会指向该文件夹的所在位置。
+从开始菜单打开 **MulaNotes**，或双击 `win-unpacked/MulaNotes.exe`。运行不需要 Node.js 或网络。开始菜单入口会指向该文件夹的所在位置。
 
 | 操作 | 快捷键 |
 | --- | --- |

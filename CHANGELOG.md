@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.13.0 — 2026-12-08
+
+- 品牌更名为 **MulaNotes**（原 Markdown Sticky），同步更新桌面窗口标题、开始菜单入口、打包可执行文件（`MulaNotes.exe`）、自动更新器与移动端 PWA 名称及 `manifest.webmanifest`。
+- Rebranded the app to **MulaNotes** (formerly Markdown Sticky) across window titles, Start menu shortcut, Windows executable (`MulaNotes.exe`), auto-updater, and the mobile PWA manifest.
+- 全新单色极简书脊线 `m` 图标（基于精修 `Suisse Works Bold` 字形轮廓，16–32px 独立小尺寸光学衬线加厚母版），替换全套 `icon.ico`（9 档分辨率）、`icon.png` 及 PWA `icon-192.png` / `icon-512.png`，保留内部本地存储键名与现有笔记/云同步数据完全兼容。
+- Replaced all desktop and PWA icons (`icon.ico` across 9 sizes with optical small-size serif weighting, `icon.png`, `icon-192.png`, `icon-512.png`) with the new monochrome book-spine `m` mark based on refined `Suisse Works Bold` outlines, while preserving all internal storage keys and existing local/cloud note data.
+
 ## 1.12.1 — 2026-12-08
 
 - 云端数据授权改为设备配对，ChatGPT 身份不再授予笔记或图片访问权限。电脑生成 5 分钟有效的一次性二维码/链接；手机保存独立设备凭据；电脑可撤销设备。

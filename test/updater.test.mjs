@@ -76,12 +76,12 @@ test('release asset selection enforces stability, asset matching and HTTPS', () 
   const digest = 'c'.repeat(64);
   const baseRelease = {
     tag_name: 'v1.9.0',
-    name: 'Markdown Sticky v1.9.0',
+    name: 'MulaNotes v1.9.0',
     html_url: 'https://github.com/kuanfuweimu/markdown-sticky/releases/tag/v1.9.0',
     draft: false,
     prerelease: false,
     assets: [
-      { name: 'MarkdownSticky-1.9.0-win-x64.zip', browser_download_url: 'https://github.com/example/app.zip', size: 100, digest: `sha256:${digest}` },
+      { name: 'MulaNotes-1.9.0-win-x64.zip', browser_download_url: 'https://github.com/example/app.zip', size: 100, digest: `sha256:${digest}` },
       { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/example/SHA256SUMS.txt', size: 100 },
     ],
   };
@@ -98,7 +98,7 @@ test('release asset selection enforces stability, asset matching and HTTPS', () 
 });
 
 test('zip entry path validator blocks traversal and forbidden data/ entries', () => {
-  assert.equal(validateZipEntryPath('win-unpacked/Markdown Sticky.exe'), true);
+  assert.equal(validateZipEntryPath('win-unpacked/MulaNotes.exe'), true);
   assert.equal(validateZipEntryPath('win-unpacked/resources/app.asar'), true);
   assert.throws(() => validateZipEntryPath('../escape.exe'), /Unsafe relative/);
   assert.throws(() => validateZipEntryPath('C:/Windows/win.ini'), /Unsafe absolute/);
@@ -112,9 +112,9 @@ test('updater downloads, verifies SHA-256, extracts safely and restores staged s
   const runtimeDir = path.join(installDir, 'data', 'runtime');
   const pkgSrc = path.join(dir, 'pkg-src');
   fs.mkdirSync(path.join(pkgSrc, 'win-unpacked', 'resources'), { recursive: true });
-  fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'Markdown Sticky.exe'), 'NEW-EXE-1.9.0');
+  fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'MulaNotes.exe'), 'NEW-EXE-1.9.0');
   fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'resources', 'app.asar'), 'NEW-ASAR-1.9.0');
-  const zipPath = path.join(dir, 'MarkdownSticky-1.9.0-win-x64.zip');
+  const zipPath = path.join(dir, 'MulaNotes-1.9.0-win-x64.zip');
   const sha = await createZipFromDir(pkgSrc, zipPath);
 
   let downloadHits = 0;
@@ -123,16 +123,16 @@ test('updater downloads, verifies SHA-256, extracts safely and restores staged s
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         tag_name: 'v1.9.0',
-        name: 'Markdown Sticky v1.9.0',
+        name: 'MulaNotes v1.9.0',
         html_url: `${baseUrl}/releases/tag/v1.9.0`,
         assets: [
-          { name: 'MarkdownSticky-1.9.0-win-x64.zip', browser_download_url: `${baseUrl}/download.zip`, size: fs.statSync(zipPath).size },
+          { name: 'MulaNotes-1.9.0-win-x64.zip', browser_download_url: `${baseUrl}/download.zip`, size: fs.statSync(zipPath).size },
           { name: 'SHA256SUMS.txt', browser_download_url: `${baseUrl}/SHA256SUMS.txt` },
         ],
       }));
     } else if (req.url === '/SHA256SUMS.txt') {
       res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end(`${sha}  MarkdownSticky-1.9.0-win-x64.zip\n`);
+      res.end(`${sha}  MulaNotes-1.9.0-win-x64.zip\n`);
     } else if (req.url === '/download.zip') {
       downloadHits++;
       const buf = fs.readFileSync(zipPath);
@@ -189,7 +189,7 @@ test('updater rejects mismatched SHA-256 and archives containing a data/ directo
   // Case 1: Checksum mismatch
   const pkgSrc = path.join(dir, 'good-src');
   fs.mkdirSync(path.join(pkgSrc, 'win-unpacked', 'resources'), { recursive: true });
-  fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'Markdown Sticky.exe'), 'EXE');
+  fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'MulaNotes.exe'), 'EXE');
   fs.writeFileSync(path.join(pkgSrc, 'win-unpacked', 'resources', 'app.asar'), 'ASAR');
   const goodZip = path.join(dir, 'good.zip');
   await createZipFromDir(pkgSrc, goodZip);
@@ -198,7 +198,7 @@ test('updater rejects mismatched SHA-256 and archives containing a data/ directo
   const badSrc = path.join(dir, 'bad-src');
   fs.mkdirSync(path.join(badSrc, 'win-unpacked', 'resources'), { recursive: true });
   fs.mkdirSync(path.join(badSrc, 'win-unpacked', 'data', 'notes'), { recursive: true });
-  fs.writeFileSync(path.join(badSrc, 'win-unpacked', 'Markdown Sticky.exe'), 'EXE');
+  fs.writeFileSync(path.join(badSrc, 'win-unpacked', 'MulaNotes.exe'), 'EXE');
   fs.writeFileSync(path.join(badSrc, 'win-unpacked', 'resources', 'app.asar'), 'ASAR');
   fs.writeFileSync(path.join(badSrc, 'win-unpacked', 'data', 'notes', 'evil.md'), 'overwrite');
   const badZip = path.join(dir, 'bad.zip');
@@ -296,7 +296,7 @@ test('autoUpdate preference persists and disables background download until manu
 
 test('PowerShell applier replaces app files, preserves data/ untouched, and rolls back cleanly on lock failure', async t => {
   const dir = makeTempDir(t);
-  const installDir = path.join(dir, 'Markdown Sticky');
+  const installDir = path.join(dir, 'MulaNotes');
   const dataNotes = path.join(installDir, 'data', 'notes');
   const updatesDir = path.join(installDir, 'data', 'runtime', 'updates');
   const versionDir = path.join(updatesDir, 'v-1.9.0');
@@ -309,11 +309,11 @@ test('PowerShell applier replaces app files, preserves data/ untouched, and roll
   const indexFile = path.join(installDir, 'data', 'index.json');
   fs.writeFileSync(noteFile, '# Synthetic note\n\n- [ ] Must never be touched');
   fs.writeFileSync(indexFile, '{"keep":true}');
-  fs.writeFileSync(path.join(installDir, 'Markdown Sticky.exe'), 'OLD-EXE-1.8.0');
+  fs.writeFileSync(path.join(installDir, 'MulaNotes.exe'), 'OLD-EXE-1.8.0');
   fs.writeFileSync(path.join(installDir, 'resources', 'app.asar'), 'OLD-ASAR-1.8.0');
   fs.writeFileSync(path.join(installDir, 'obsolete.dll'), 'OLD-ONLY');
 
-  fs.writeFileSync(path.join(stagedRoot, 'Markdown Sticky.exe'), 'NEW-EXE-1.9.0');
+  fs.writeFileSync(path.join(stagedRoot, 'MulaNotes.exe'), 'NEW-EXE-1.9.0');
   fs.writeFileSync(path.join(stagedRoot, 'resources', 'app.asar'), 'NEW-ASAR-1.9.0');
   fs.writeFileSync(path.join(stagedRoot, 'fresh.dll'), 'NEW-ONLY');
 
@@ -353,7 +353,7 @@ test('PowerShell applier replaces app files, preserves data/ untouched, and roll
       rollbackDir,
       lockFile,
       logFile,
-      exeName: 'Markdown Sticky.exe',
+      exeName: 'MulaNotes.exe',
       relaunch: false,
     }, null, 2), 'utf8');
 
@@ -373,10 +373,10 @@ test('PowerShell applier replaces app files, preserves data/ untouched, and roll
     await new Promise(resolve => locker.once('exit', resolve));
   }
   // Old installation, staged update and user data must all be completely intact after rollback!
-  assert.equal(fs.readFileSync(path.join(installDir, 'Markdown Sticky.exe'), 'utf8'), 'OLD-EXE-1.8.0');
+  assert.equal(fs.readFileSync(path.join(installDir, 'MulaNotes.exe'), 'utf8'), 'OLD-EXE-1.8.0');
   assert.equal(fs.readFileSync(path.join(installDir, 'resources', 'app.asar'), 'utf8'), 'OLD-ASAR-1.8.0');
   assert.equal(fs.readFileSync(path.join(installDir, 'obsolete.dll'), 'utf8'), 'OLD-ONLY');
-  assert.equal(fs.readFileSync(path.join(stagedRoot, 'Markdown Sticky.exe'), 'utf8'), 'NEW-EXE-1.9.0');
+  assert.equal(fs.readFileSync(path.join(stagedRoot, 'MulaNotes.exe'), 'utf8'), 'NEW-EXE-1.9.0');
   assert.equal(fs.readFileSync(noteFile, 'utf8'), '# Synthetic note\n\n- [ ] Must never be touched');
   assert.equal(fs.readFileSync(indexFile, 'utf8'), '{"keep":true}');
 
@@ -391,7 +391,7 @@ test('PowerShell applier replaces app files, preserves data/ untouched, and roll
     rollbackDir,
     lockFile,
     logFile,
-    exeName: 'Markdown Sticky.exe',
+    exeName: 'MulaNotes.exe',
     relaunch: false,
   }, null, 2), 'utf8');
   await execFileAsync(
@@ -399,7 +399,7 @@ test('PowerShell applier replaces app files, preserves data/ untouched, and roll
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-PlanPath', planPath],
     { cwd: dir, windowsHide: true }
   );
-  assert.equal(fs.readFileSync(path.join(installDir, 'Markdown Sticky.exe'), 'utf8'), 'NEW-EXE-1.9.0');
+  assert.equal(fs.readFileSync(path.join(installDir, 'MulaNotes.exe'), 'utf8'), 'NEW-EXE-1.9.0');
   assert.equal(fs.readFileSync(path.join(installDir, 'resources', 'app.asar'), 'utf8'), 'NEW-ASAR-1.9.0');
   assert.equal(fs.readFileSync(path.join(installDir, 'fresh.dll'), 'utf8'), 'NEW-ONLY');
   assert.equal(fs.existsSync(path.join(installDir, 'obsolete.dll')), false);

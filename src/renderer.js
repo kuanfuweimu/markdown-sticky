@@ -354,7 +354,7 @@ function drawList(animate = false) {
     button.dataset.id = n.id;
     applyTone(button, n.tone); button.style.setProperty('--i', i);
     const title = document.createElement('strong'); title.textContent = n.title;
-    const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview || 'Empty note';
+    const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview ? n.preview.split(' · ').join('\n') : 'Empty note';
     if (!n.preview) preview.classList.add('empty');
     const detail = document.createElement('span'); detail.textContent = `${new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${note && n.id === note.id ? ' · Open here' : ''}${n.archived ? ' · Click to restore' : ''}`;
     button.append(title, preview, detail);
@@ -366,7 +366,7 @@ function drawList(animate = false) {
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
     $('noteList').append(button);
   }
-  if (!items.length) $('noteList').textContent = 'No notes here yet.';
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = 'No notes here yet.'; $('noteList').append(empty); }
 }
 function report(error) { status(error.message || String(error), true); }
 function applyUpdateState(state, announce = true) {

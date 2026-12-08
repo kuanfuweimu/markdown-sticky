@@ -19,9 +19,10 @@
 .mobile-app .popover>button{min-height:44px;font-size:16px}
 .mobile-app #drawer{width:100%;top:calc(56px + env(safe-area-inset-top));bottom:calc(38px + env(safe-area-inset-bottom));padding:16px 20px}
 .mobile-app #search{font-size:16px;min-height:44px}
-.mobile-app .noteCard{padding:16px;margin-bottom:12px}
-.mobile-app .noteCard strong{font-size:17px}
-.mobile-app .noteCard .preview{font-size:15px}
+.mobile-app #noteList{grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px}
+.mobile-app .noteCard{padding:13px 13px 11px;margin:0}
+.mobile-app .noteCard strong{font-size:15px}
+.mobile-app .noteCard .preview{font-size:13px}
 .mobile-app dialog{max-width:calc(100vw - 24px);max-height:80dvh;padding:24px;font-size:16px}
 .mobile-app dialog button{min-height:44px}
 .mobile-app .mm-editor{font-size:16px}
@@ -31,4 +32,4 @@
 .mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomOut,.mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomIn{display:none}
 .mobile-app .toolbar:has(.mapTools:not([hidden]))>[data-format]{display:none}
 .mobile-app #cloudDialog a{display:inline-block;color:inherit;padding:10px 0;text-underline-offset:3px}
-@media(min-width:800px){.mobile-app #rich{max-width:840px;width:100%;margin:0 auto}.mobile-app #drawer{width:380px}.mobile-app .prose{padding:32px 48px 96px}}
+@media(min-width:800px){.mobile-app #rich{max-width:840px;width:100%;margin:0 auto}.mobile-app #drawer{width:min(580px,75vw)}.mobile-app .prose{padding:32px 48px 96px}}

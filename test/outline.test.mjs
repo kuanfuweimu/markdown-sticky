@@ -336,7 +336,7 @@ test('All notes opens a note in the same window and shows a content preview', as
   void notes.test;
   d.getElementById('library').click(); await tick(50);
   const cards = [...d.querySelectorAll('.noteCard')];
-  assert.deepEqual(cards.map(c => c.querySelector('.preview').textContent), ['写周报', '原型 · 首页']);
+  assert.deepEqual(cards.map(c => c.querySelector('.preview').textContent), ['写周报', '原型\n首页']);
   assert.ok(cards[0].classList.contains('current'));
   d.getElementById('docTitle').value = '本周计划'; d.getElementById('docTitle').dispatchEvent(new w.Event('input'));
   cards[1].click(); await tick(60);

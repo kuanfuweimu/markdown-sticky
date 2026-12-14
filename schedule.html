@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Calendar · MulaNotes</title>
+  <link rel="stylesheet" href="schedule.css">
+</head>
+<body>
+  <aside aria-label="Date navigator">
+    <div class="monthNav">
+      <strong id="miniMonth"></strong>
+      <button id="monthBack" aria-label="Previous month">‹</button><button id="monthNext" aria-label="Next month">›</button>
+    </div>
+    <div id="mini" aria-label="Month"></div>
+    <div class="filters">
+      <button id="all" aria-pressed="true"><i></i>Primary calendar</button>
+      <button id="linked" aria-pressed="false"><i></i>Linked to notes</button>
+    </div>
+    <section id="agenda"><h2 id="focusDay"></h2><div id="dayList"></div></section>
+    <div class="zone" id="zone"></div>
+  </aside>
+  <main>
+    <header>
+      <button id="toggle" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/></svg></button>
+      <h1 id="rangeTitle"></h1>
+      <button id="today" title="Today · T">Today</button>
+      <button id="back" aria-label="Previous period" title="Previous · ←">‹</button><button id="next" aria-label="Next period" title="Next · →">›</button>
+      <div class="views" role="group" aria-label="Days in view">
+        <button data-days="1" title="Day · D">Day</button><button data-days="3" title="3 days · 3">3 days</button><button data-days="7" title="Week · W">Week</button>
+      </div>
+      <button id="reload" aria-label="Refresh calendar" title="Refresh calendar"><svg viewBox="0 0 24 24"><path d="M19 10a7.4 7.4 0 1 0-.8 6M19 4v6h-6"/></svg></button>
+    </header>
+    <div id="message" role="status" hidden></div>
+    <div id="scroll" tabindex="0" aria-label="Calendar time grid">
+      <div id="grid">
+        <div id="heads"><div id="dates"></div><div id="allDays"></div></div>
+        <div id="hours"></div>
+      </div>
+    </div>
+  </main>
+  <dialog id="details" aria-labelledby="subject">
+    <button id="dismiss" aria-label="Close event details">×</button>
+    <h2 id="subject"></h2>
+    <p id="period"></p>
+    <div class="actions"><button id="note">Open note</button><button id="google">Open in Google ↗</button></div>
+    <p id="detailMessage" role="status" hidden></p>
+  </dialog>
+  <script src="dist/schedule.js"></script>
+</body></html>

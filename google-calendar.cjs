@@ -132,13 +132,14 @@ class GoogleCalendar {
     if (!etag) throw new CalendarError('Missing event version.');
     return this.call('/' + encodeURIComponent(id), { fields: FIELDS }, 'PATCH', body, etag);
   }
-  async list(timeMin, timeMax) {
+  async list(timeMin, timeMax, overview = false) {
     const items = [];
     let pageToken;
     do {
       const page = await this.call('', {
-        timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', eventTypes: 'default',
-        fields: 'nextPageToken,items(' + FIELDS + ')', ...(pageToken && { pageToken }),
+        timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250',
+        ...(!overview && { eventTypes: 'default' }),
+        fields: 'nextPageToken,items(' + (overview ? 'id,status,summary,start,end,htmlLink' : FIELDS) + ')', ...(pageToken && { pageToken }),
       });
       items.push(...(page.items || []));
       pageToken = page.nextPageToken;

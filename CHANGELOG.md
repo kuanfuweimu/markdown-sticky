@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.15.0 — 2026-12-14
+
+Windows 版新增应用内日历窗口。点击标题栏日历图标或按 **Ctrl+Alt+C**，查看 Google 主日历的日、三日或周视图。小月历和当天议程帮助定位日期，时间轴区分全天、跨午夜和重叠事件。点击 **Linked to notes** 筛选已关联日程，在详情中点 **Open note** 回到便签。邀请和重复日程也可查看，双向编辑仍限符合条件的个人日程。
+
+Windows gains a calendar window. Click the title-bar calendar or press **Ctrl+Alt+C** to see your primary Google calendar in day, three-day or week view. Navigate with the mini month and daily agenda. The timeline handles all-day, overnight and overlapping events. Filter with **Linked to notes** and choose **Open note** in event details. Invitations and recurring events are visible. Two-way editing remains limited to eligible personal events.
+
 ## 1.14.1 — 2026-12-14
 
 修复 Windows 版点击 **Restart to Update** 后程序退出、更新未安装且窗口没有重新打开的问题。独立助手会等待主程序退出，完成替换后按请求重新启动。便签格式不变。 本版保留 1.14.0 的 Google Calendar 双向同步。

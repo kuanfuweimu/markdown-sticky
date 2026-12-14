@@ -588,6 +588,9 @@ document.addEventListener('keydown', e => {
   escapeTab = false;
   if (e.isComposing || !(e.ctrlKey || e.metaKey)) return;
   const key = e.key.toLowerCase();
+  if (key === 'c' && e.altKey && api.showSchedule && !$('scheduleOpen').hidden) {
+    e.preventDefault(); e.stopPropagation(); $('scheduleOpen').click(); return;
+  }
   if (key === 'n') { e.preventDefault(); newNote().catch(report); }
   else if (key === 's') { e.preventDefault(); flush(); }
   else if (key === 'b') { e.preventDefault(); e.stopPropagation(); format('bold'); }

@@ -19,6 +19,29 @@ const { Calendar, vault } = require('./calendar.cjs');
 const { CalendarError } = require('./google-calendar.cjs');
 let store, stopWatching, updater, cloud, calendar;
 const windows = new Map();
+let scheduleWindow;
+function showSchedule(from) {
+  if (scheduleWindow && !scheduleWindow.isDestroyed()) {
+    if (scheduleWindow.isMinimized()) scheduleWindow.restore();
+    scheduleWindow.show(); scheduleWindow.focus(); return;
+  }
+  const area = screen.getDisplayMatching(from.getBounds()).workArea;
+  const dark = (store.meta[from.noteId]?.tone || 0) > 55;
+  const width = Math.min(1220, area.width), height = Math.min(840, area.height);
+  const win = scheduleWindow = new BrowserWindow({
+    width, height, minWidth: 580, minHeight: 440, show: false, autoHideMenuBar: true,
+    x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
+    backgroundColor: dark ? '#1c1c1c' : '#ffffff', title: 'Calendar · MulaNotes',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'schedule-preload.cjs'), contextIsolation: true,
+      sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
+  win.once('closed', () => { if (scheduleWindow === win) scheduleWindow = null; });
+  win.loadFile('schedule.html', { query: { theme: dark ? 'dark' : 'light' } });
+}
 function notifyNotesChanged() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
 }
@@ -152,6 +175,11 @@ else {
       active: id => store.present.has(id) && !store.meta[id]?.archived && !store.meta[id]?.cloudDeleted,
       changed: () => {
         for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('calendar-changed');
+        if (scheduleWindow && !scheduleWindow.isDestroyed()) {
+          scheduleWindow.events = null;
+          scheduleWindow.rangeVersion = (scheduleWindow.rangeVersion || 0) + 1;
+          scheduleWindow.webContents.send('schedule-changed');
+        }
       },
     });
     ipcMain.handle('calendar', async (e, id, action, payload = {}) => {
@@ -177,6 +205,34 @@ else {
         return { state: calendar.status(id) };
       } catch (error) {
         return { error: error instanceof CalendarError ? error.message : 'Calendar unavailable. Check your setup and try again.' };
+      }
+    });
+    ipcMain.handle('schedule-open', e => showSchedule(sender(e)));
+    ipcMain.handle('schedule', async (e, action, arg) => {
+      const win = scheduleWindow;
+      if (!win || win.isDestroyed() || win.webContents !== e.sender) throw Error('Invalid calendar window');
+      try {
+        if (action === 'range') {
+          const seq = win.rangeVersion = (win.rangeVersion || 0) + 1;
+          const events = await calendar.overview(arg.start, arg.end);
+          if (win.isDestroyed() || seq !== win.rangeVersion) return { stale: true };
+          win.events = new Map(events.map(event => [event.id, event]));
+          return { events: events.map(({href, ...item}) => ({...item, canOpen: !!href})) };
+        }
+        const event = win.events?.get(arg);
+        if (!event) return { error: 'Refresh the calendar and try again.' };
+        if (action === 'open-google' && event.href) {
+          await shell.openExternal(event.href);
+          return { ok: true };
+        }
+        if (action === 'open-note' && event.linked) {
+          refreshNotes();
+          const id = calendar.noteFor(event.id);
+          if (id) { openNote(id); return { ok: true }; }
+        }
+        return { error: 'This link is no longer available.' };
+      } catch (error) {
+        return { error: error instanceof CalendarError ? error.message : 'Calendar unavailable. Try again.' };
       }
     });
     calendar.start();
@@ -324,6 +380,7 @@ else {
       sender(e);
       updater.verifyUpdateHost();
       updater.requestRestartToUpdate();
+      scheduleWindow?.close();
       for (const win of [...windows.values()]) {
         if (!win.isDestroyed()) {
           win.allowClose = true;

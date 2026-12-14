@@ -25,6 +25,7 @@ async function fixture(t, initial) {
       return {state:structuredClone(model.state)};
     },
     onCalendar:fn=>{model.refresh=fn;},
+    showSchedule:async()=>{model.opens=(model.opens||0)+1;},
   };
   w.eval(fs.readFileSync('dist/renderer.js','utf8'));
   await tick();
@@ -32,6 +33,16 @@ async function fixture(t, initial) {
   assert.equal($('calendarDialog').open,true);
   return {w,$,model};
 }
+test('Calendar opens from note settings, toolbar and shortcut / 从设置、工具栏和快捷键打开日历',async t=>{
+  const {$,w,model}=await fixture(t,{connected:true});
+  assert.equal($('calView').hidden,false);
+  $('calView').click(); await tick();
+  assert.equal($('calendarDialog').open,false);
+  $('scheduleOpen').click(); await tick();
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'c',ctrlKey:true,altKey:true,bubbles:true}));
+  await tick();
+  assert.equal(model.opens,3);
+});
 test('Desktop setup and account connection / 桌面端连接入口',async t=>{
   const {$}=await fixture(t,{connected:false});
   assert.equal($('calImport').hidden,false);

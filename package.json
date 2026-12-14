@@ -1,13 +1,13 @@
 {
   "name": "markdown-sticky",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "icon": "node work-icon.cjs",
-    "build": "esbuild src/renderer.js --bundle --format=iife --outfile=dist/renderer.js",
+    "build": "esbuild src/renderer.js src/schedule.js --bundle --format=iife --outdir=dist",
     "start": "npm run build && electron .",
     "test": "node --test test/*.test.mjs",
     "build:mobile": "node scripts/build-mobile.mjs",
@@ -23,6 +23,10 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "schedule-preload.cjs",
+      "schedule.html",
+      "schedule.css",
+      "dist/schedule.js",
       "store.cjs",
       "window-bounds.cjs",
       "cloud-desktop.cjs",

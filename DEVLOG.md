@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-14 · v1.15.0 · 应用内日历 / Calendar window
+
+新增独立日历窗口和受限的预加载接口，主进程仅返回当前时间范围所需的显示信息。日期计算按本地午夜切分，重叠日程按时间分栏，过期网络响应不会覆盖新日期。日历浏览与便签关联规则分开，查看受邀和重复日程无需扩大写入权限。
+
+使用专用测试便签和一个私密、空闲、无提醒、无受邀人的真实事件验证了从便签改期、Google 端回读、反向改期和本地持久化。安装后以打包模块验证周视图查询和便签映射。三轮测试每轮通过 120 项，核验了 Windows 包内容及 SHA-256。窗口交互使用隔离 DOM 测试，未通过屏幕或浏览器自动化检查实机显示。
+
+The separate calendar window uses a limited preload bridge. The main process exposes display data for the requested time range. Layout splits events at local midnight, places overlaps in lanes and rejects stale network results. Browsing invitations and recurring events is independent of note linking and requires no additional write access.
+
+A dedicated note and one private, free event with no reminders or guests verified a note-side time change, Google readback, a reverse change and local persistence. The installed modules verified the weekly query and note mapping. All 120 tests passed in each of three runs. Windows package contents and SHA-256 were checked. Window interactions were tested in an isolated DOM. No screen or browser automation was used to inspect the installed window.
+
 ## 2026-12-14 · v1.14.1 · 修复重启更新 / Fix Restart to Update
 
 将独立的 Windows 更新助手复制到保留的更新目录，避免锁定待替换的程序资源。主程序在关闭窗口前检查助手文件，日志分别记录启动请求、脚本启动和安装结果。构建使用 Windows 自带的 .NET Framework 4.x C# 编译器。

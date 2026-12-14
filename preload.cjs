@@ -8,6 +8,7 @@ api.onChanged = callback => {
   return () => ipcRenderer.removeListener('notes-changed', listener);
 };
 api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
+api.showSchedule = () => ipcRenderer.invoke('schedule-open');
 api.calendar = (id, action, payload) => ipcRenderer.invoke('calendar', id, action, payload);
 api.onCalendar = callback => {
   const listener = () => callback();

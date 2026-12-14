@@ -27,6 +27,21 @@ export function calendarUI(api, current, prepare) {
   const dialog = $('calendarDialog'), notice = $('calNotice');
   let state, noteId, request = 0, busy = false, editing = false, creating = false;
   $('calendarSettings').hidden = false;
+  if (api.showSchedule) {
+    $('scheduleOpen').hidden = false;
+    $('scheduleOpen').onclick = async () => {
+      if (!prepare() || busy) return;
+      try {
+        const result = await api.calendar(current().id, 'status');
+        if (!result.state?.connected) return open();
+        await api.showSchedule();
+      } catch { await open(); notice.textContent = 'Could not open the calendar.'; }
+    };
+    $('calView').onclick = async () => {
+      try { await api.showSchedule(); if (!editing && !creating) dialog.close(); }
+      catch { notice.textContent = 'Could not open the calendar.'; }
+    };
+  }
   function strip() {
     const link = state?.link;
     $('calendarStrip').hidden = !link;
@@ -62,6 +77,7 @@ export function calendarUI(api, current, prepare) {
     const ready = connected && !otherAccount;
     $('calAccount').textContent = email ? email + ' · Primary calendar' : '';
     $('calSetup').hidden = connected;
+    $('calView').hidden = !connected || !api.showSchedule;
     $('calImport').hidden = connected;
     $('calConnect').hidden = !configured;
     $('calConnect').textContent = connected ? 'Sign in again' : 'Sign in';

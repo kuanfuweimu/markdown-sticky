@@ -17,6 +17,8 @@ button:disabled{opacity:.35;cursor:default}
 /* The note title sits in the title bar and edits in place; the space after it still drags the window. */
 #docTitle{-webkit-app-region:no-drag;flex:0 1 auto;width:auto;min-width:60px;max-width:calc(100% - 210px);field-sizing:content;margin-left:4px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-overflow:ellipsis}
 #docTitle::placeholder{color:var(--muted);font-weight:400}
+body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 240px)}
+#calView{margin-top:12px}
 #docTitle:hover{background:var(--hover)}#docTitle:focus{background:var(--paper);outline:1px solid var(--line);outline-offset:0}
 .titleDrag{flex:1;align-self:stretch}
 .formatTools,.mapTools{display:flex;gap:2px;align-items:center}

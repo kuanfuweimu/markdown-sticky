@@ -42,6 +42,13 @@ The map button next to ⋯ (or Ctrl+Shift+M) switches the same note to a mind ma
 
 ## Google Calendar on Windows
 
+Click the calendar icon in the title bar or press **Ctrl+Alt+C**. After sign-in you can also choose **⋯ → Google Calendar → View calendar**. The separate window follows the light or dark theme of the note that opened it. Its day, three-day and Monday-based week views display the primary calendar, including invitations and recurring events. The visible window checks for changes about once a minute.
+
+- Use **T** for today, **D** for day, **3** for three days, **W** for week and the arrow keys to move between periods. Pick a date in the mini month for that day's agenda. Click a date heading to zoom into that day.
+- Choose **Linked to notes** to filter events. Select an event for details and use **Open note** to edit its schedule from the linked note, or **Open in Google** to view it in Google Calendar. Viewing an event does not link it or change it.
+
+### First connection
+
 Open **⋯ → Google Calendar**. For the first connection, [create or select a Google Cloud project](https://console.cloud.google.com/projectcreate), [enable Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), and configure [Branding](https://console.cloud.google.com/auth/branding). For a personal account choose **External** and add your email under [Audience → Test users](https://console.cloud.google.com/auth/audience). In [Clients](https://console.cloud.google.com/auth/clients) choose **Create client → Desktop app → Create → Download JSON**. Use **Import JSON** in MulaNotes, then sign in through your browser. Keep this file private. External projects in Testing generally require [signing in again after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
 
 - Choose **New event** or **Link existing** and a date. Each note links to one personal, non-recurring event without guests on your primary calendar. The note title pre-fills a new event. The event title remains independent of your Markdown heading.
@@ -128,6 +135,13 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 ⋯ 左边的导图按钮（或 Ctrl+Shift+M）把同一张便签切换成思维导图：开头的 H1 为中心，标题按层级分支，列表按缩进分支。导图可以直接编辑：单击选中，**Tab** 加子节点，**Enter** 加同级，双击或 **F2** 改名，**Delete** 删除整枝，**空格** 折叠，方向键移动选择。把节点拖到另一个节点上成为它的子节点，拖到上/下边缘则调整顺序；标题会连同整个章节移动并自动调整层级。拖空白处平移，Ctrl+滚轮缩放，Ctrl+Z 撤销。导图里的修改保存到同一个 Markdown 文件，大纲同步显示。折叠状态两种视图共享，不会修改文件。每张便签记住上次使用的视图。
 
 ### Windows 版 Google Calendar
+
+点击标题栏日历图标或按 **Ctrl+Alt+C**。登录后也可以选择 **⋯ → Google Calendar → View calendar**。独立窗口沿用打开它的便签的浅色或深色模式。日、三日、周视图展示 Google 主日历，包括受邀及重复日程。周一为每周起点，窗口可见时约每分钟刷新。
+
+- 按 **T** 回到今天，**D**、**3**、**W** 分别切换日、三日、周视图，左右方向键切换时段。在小月历点选日期查看当天议程，点击时间轴顶部的日期进入单日视图。
+- 选择 **Linked to notes** 筛选已关联日程。点开日程详情后可通过 **Open note** 回到便签修改日程，或用 **Open in Google** 在 Google Calendar 中查看。浏览日程不会自动关联或修改事件。
+
+#### 首次连接
 
 打开 **⋯ → Google Calendar**。首次连接时，[创建或选择 Google Cloud 项目](https://console.cloud.google.com/projectcreate)，[启用 Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)，配置 [Branding](https://console.cloud.google.com/auth/branding)。个人账号选 **External**，在 [Audience → Test users](https://console.cloud.google.com/auth/audience) 添加自己的邮箱。在 [Clients](https://console.cloud.google.com/auth/clients) 选择 **Create client → Desktop app → Create → Download JSON**。在 MulaNotes 中点击 **Import JSON**，再通过浏览器登录。请妥善保管文件。处于 Testing 状态的 External 项目通常需要[七天后重新登录](https://developers.google.com/identity/protocols/oauth2#expiration)。
 

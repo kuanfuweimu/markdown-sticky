@@ -129,6 +129,31 @@ class Calendar {
     if (account !== this.data.account) fail('Account changed.');
     return items.filter(allowed).map(e => ({ id: e.id, ...fromGoogle(e) }));
   }
+  noteFor(eventId) {
+    if (!this.api) return;
+    return Object.keys(this.data.links).find(id => {
+      const link = this.data.links[id];
+      return link.owner === this.data.account.sub && link.eventId === eventId && this.active(id);
+    });
+  }
+  async overview(start, end) {
+    this.requireAccount();
+    const range = schedule({ title: '', start, end });
+    if (range.start.length === 10 || Date.parse(end) - Date.parse(start) > 170 * 3600000) fail('Choose up to one week.');
+    const account = this.data.account;
+    const events = await this.api.list(range.start, range.end, true);
+    if (account !== this.data.account) fail('Account changed.');
+    // Read-only projection, independent from link eligibility / 只读视图与关联资格分开处理
+    return events.flatMap(e => {
+      if (!e.id || e.status === 'cancelled') return [];
+      try {
+        const value = schedule({ title: String(e.summary || '').replace(/[\r\n]+/g, ' ').slice(0, 1024),
+          start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date });
+        const href = /^https:\/\/(?:calendar\.google\.com|www\.google\.com\/calendar)\//.test(e.htmlLink) ? e.htmlLink : null;
+        return [{ id: e.id, ...value, href, linked: !!this.noteFor(e.id) }];
+      } catch { return []; }
+    });
+  }
   linked(eventId) {
     return Object.entries(this.data.links).some(([id, link]) =>
       link.owner === this.data.account.sub && link.eventId === eventId && this.exists(id));

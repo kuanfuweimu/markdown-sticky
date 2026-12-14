@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.15.1 — 2026-12-14
+
+- 缩小 All notes 便签卡片尺寸：桌面端卡片网格最小宽度 `150px → 112px`，比例由 `2:3` 调整为更紧凑的 `5:6`，同步微调内边距与字号（窄窗下同屏可一次看到更多便签）；移动端同步收紧卡片网格。便签存储与其余功能不变。
+- Made All notes cards smaller: reduced desktop minimum column width from `150px` to `112px` and changed card aspect ratio from `2:3` to a more compact `5:6`, with matching padding and typography adjustments so more notes fit on screen at once; tightened mobile card sizing to match. Note storage and other features are unchanged.
+
 ## 1.15.0 — 2026-12-14
 
 Windows 版新增应用内日历窗口。点击标题栏日历图标或按 **Ctrl+Alt+C**，查看 Google 主日历的日、三日或周视图。小月历和当天议程帮助定位日期，时间轴区分全天、跨午夜和重叠事件。点击 **Linked to notes** 筛选已关联日程，在详情中点 **Open note** 回到便签。邀请和重复日程也可查看，双向编辑仍限符合条件的个人日程。

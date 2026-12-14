@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-14 · v1.15.1 · 缩小便签卡片尺寸 / Smaller All notes cards
+
+根据用户截图反馈将 All notes 卡片进一步改小：桌面端 `#noteList` 最小列宽由 `150px` 降至 `112px`，`.noteCard` 比例由 `2:3` 改为 `5:6`，同步缩小圆角、内边距与标题/预览/日期字号；移动端 `web/mobile.css` 同步收紧。便签存储、大纲/导图层级编号及日历同步均保持不变。全量 120 项自动化测试通过，Windows x64 与移动端构建完成，已校验发布包版本、内容、SHA-256 及不含 `data/` 目录；未通过桌面或浏览器自动化验收实机界面，运行中的已安装窗口需重启更新后生效。
+
+Made All notes cards smaller based on the user's screenshot: reduced desktop `#noteList` minimum column width from `150px` to `112px`, changed `.noteCard` aspect ratio from `2:3` to `5:6`, and scaled padding, border radius, and card typography accordingly; tightened `web/mobile.css` to match. Note storage, outline/mindmap numbering, and calendar sync remain unchanged. All 120 automated tests passed, Windows x64 and mobile builds completed, and release archive version, contents, SHA-256, and absence of `data/` were verified. No desktop or browser UI automation was used; running installed windows need a restart/update to activate.
+
 ## 2026-12-14 · v1.15.0 · 应用内日历 / Calendar window
 
 新增独立日历窗口和受限的预加载接口，主进程仅返回当前时间范围所需的显示信息。日期计算按本地午夜切分，重叠日程按时间分栏，过期网络响应不会覆盖新日期。日历浏览与便签关联规则分开，查看受邀和重复日程无需扩大写入权限。

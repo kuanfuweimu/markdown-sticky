@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-14 · v1.14.1 · 修复重启更新 / Fix Restart to Update
+
+将独立的 Windows 更新助手复制到保留的更新目录，避免锁定待替换的程序资源。主程序在关闭窗口前检查助手文件，日志分别记录启动请求、脚本启动和安装结果。构建使用 Windows 自带的 .NET Framework 4.x C# 编译器。
+
+The standalone Windows helper runs from the preserved update directory so that program resources can be replaced. The app checks for the helper before closing windows. Logs distinguish the launch request, installer startup and installation result. The build uses the Windows .NET Framework 4.x C# compiler.
+
+Windows 自动化测试 111/111 通过，覆盖 Electron 退出后安装、模拟程序重启、便签保留和文件占用时回滚。测试使用模拟数据，未操作桌面界面。
+
+All 111 Windows tests passed, including installation after Electron exits, relaunch of a test executable, note preservation and rollback on a locked file. Tests used synthetic data without desktop UI automation.
+
 ## 2026-12-14 · v1.14.0 · Google Calendar 双向同步 / Two-way Google Calendar sync
 
 桌面端以便签 ID 和 Google 账号标识关联主日历事件。时间栏与 Markdown 正文分开，避免意外上传正文或覆盖正在编辑的内容。只允许无受邀人、非重复的个人事件。授权采用系统浏览器、PKCE 和本机回调，Windows 加密存储仅留在主进程。按本机、上次同步与远端三版比较，写入时校验 ETag。断网后保留待提交记录，重试创建时复用事件 ID。

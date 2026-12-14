@@ -543,3 +543,56 @@ test('renameDirectoryWithRetry recovers from transient EPERM/EBUSY locks and pro
   );
   assert.equal(nonTransientTries, 1);
 });
+
+test('退出 Electron 后安装并重启 / Install and relaunch after Electron quits', { skip: process.platform !== 'win32' }, async t => {
+  const dir = makeTempDir(t, '更新 test-');
+  const installDir = path.join(dir, 'app');
+  const runtimeDir = path.join(installDir, 'data', 'runtime');
+  const updatesDir = path.join(runtimeDir, 'updates');
+  const versionDir = path.join(updatesDir, 'v-1.9.0');
+  const stage = path.join(versionDir, 'staged');
+  const name = 'MulaNotes.Update.exe';
+  const source = path.join(dir, 'Marker.cs');
+  const flag = path.join(installDir, 'started.txt');
+  const note = path.join(installDir, 'data', 'keep.md');
+  for (const root of [stage, installDir]) fs.mkdirSync(path.join(root, 'resources'), { recursive: true });
+  fs.writeFileSync(note, 'keep');
+  fs.writeFileSync(path.join(installDir, 'resources', 'app.asar'), 'old');
+  fs.writeFileSync(path.join(installDir, 'Marker.exe'), 'old');
+  fs.writeFileSync(path.join(stage, 'resources', 'app.asar'), 'new');
+  fs.writeFileSync(path.join(versionDir, 'ready.json'), JSON.stringify({ version: '1.9.0', sha256: 'a'.repeat(64) }));
+  const updater = new AutoUpdater({ currentVersion: '1.8.0', runtimeDir, installDir, isPackaged: true, exeName: 'Marker.exe' });
+  assert.throws(() => updater.verifyUpdateHost(), /missing/i);
+  await execFileAsync(process.execPath, ['scripts/build-update-host.mjs'], { windowsHide: true });
+  for (const root of [stage, installDir]) fs.copyFileSync(path.join('dist', name), path.join(root, 'resources', name));
+  fs.writeFileSync(source, 'class Marker { static void Main() { System.IO.File.WriteAllText("started.txt","ok"); } }');
+  const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  await execFileAsync(compiler, ['/nologo', '/target:winexe', '/out:' + path.join(stage, 'Marker.exe'), source], { windowsHide: true });
+
+  const driver = path.join(dir, 'quit.cjs');
+  fs.writeFileSync(driver, [
+    "const { app } = require('electron');",
+    "const { AutoUpdater } = require(process.argv[2]);",
+    "app.disableHardwareAcceleration(); app.setPath('userData', __dirname); app.setPath('crashDumps', __dirname);",
+    "app.whenReady().then(() => {",
+    "  const updater = new AutoUpdater({currentVersion:'1.8.0', installDir:process.argv[3], runtimeDir:process.argv[4], isPackaged:true, exeName:'Marker.exe'});",
+    "  updater.verifyUpdateHost(); updater.requestRestartToUpdate();",
+    "  app.on('will-quit', () => { updater.stop(); updater.launchApplierIfScheduled(); });",
+    "  app.quit();",
+    "}).catch(e => { console.error(e); app.exit(1); });",
+  ].join('\n'));
+  const electron = (await import('electron')).default;
+  await execFileAsync(electron, [driver, path.resolve('updater.cjs'), installDir, runtimeDir], { windowsHide: true, timeout: 15000 });
+  const deadline = Date.now() + 15000;
+  const lock = path.join(updatesDir, 'applying.lock');
+  while ((!fs.existsSync(flag) || fs.existsSync(lock)) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const log = fs.readFileSync(path.join(updatesDir, 'updater.log'), 'utf8');
+  assert.match(log, /\[host\].*Starting installer/);
+  assert.match(log, /Installed v1\.9\.0 successfully/);
+  assert.equal(fs.readFileSync(flag, 'utf8'), 'ok');
+  assert.equal(fs.readFileSync(path.join(installDir, 'resources', 'app.asar'), 'utf8'), 'new');
+  assert.equal(fs.readFileSync(note, 'utf8'), 'keep');
+  assert.equal(fs.existsSync(lock), false);
+});

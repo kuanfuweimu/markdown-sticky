@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -12,7 +12,7 @@
     "test": "node --test test/*.test.mjs",
     "build:mobile": "node scripts/build-mobile.mjs",
     "verify": "node scripts/acceptance-loop.mjs",
-    "package": "npm run build && electron-builder --win dir --x64"
+    "package": "npm run build && node scripts/build-update-host.mjs && electron-builder --win dir --x64"
   },
   "build": {
     "appId": "studio.weimu.markdownsticky",
@@ -36,6 +36,10 @@
       "assets/**/*"
     ],
     "extraResources": [
+      {
+        "from": "dist/MulaNotes.Update.exe",
+        "to": "MulaNotes.Update.exe"
+      },
       {
         "from": "assets/icon.ico",
         "to": "icon.ico"

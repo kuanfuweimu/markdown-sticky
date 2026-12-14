@@ -385,12 +385,13 @@ function defaultExtractZip(zipPath, destDir, workDir) {
   });
 }
 
-function defaultSpawnApplier(scriptPath, planPath, cwd) {
-  const child = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-PlanPath', planPath],
-    { detached: true, stdio: 'ignore', windowsHide: true, cwd }
-  );
+const HOST_NAME = 'MulaNotes.Update.exe';
+
+function defaultSpawnApplier(scriptPath, planPath, cwd, installDir) {
+  // 从保留目录启动，释放安装目录。 / Launch from the preserved directory to unlock the install tree.
+  const host = path.join(path.dirname(planPath), HOST_NAME);
+  fs.copyFileSync(path.join(installDir, 'resources', HOST_NAME), host);
+  const child = spawn(host, [], { detached: true, stdio: 'ignore', windowsHide: true, cwd });
   child.unref();
   return child;
 }
@@ -825,6 +826,13 @@ class AutoUpdater {
     }
   }
 
+  verifyUpdateHost() {
+    if (this.spawnApplier === defaultSpawnApplier &&
+        !fs.existsSync(path.join(this.installDir, 'resources', HOST_NAME))) {
+      throw new Error('缺少更新助手，请重新安装 / Update helper missing. Please reinstall MulaNotes.');
+    }
+  }
+
   requestRestartToUpdate() {
     if (this.state.status !== 'ready' || !this.stagedInfo || !this.state.canInstall) {
       throw new Error('No downloaded update is ready to install');
@@ -867,8 +875,10 @@ class AutoUpdater {
       fs.writeFileSync(scriptPath, buildApplyScript(), 'utf8');
       fs.writeFileSync(planPath, JSON.stringify(plan, null, 2), 'utf8');
       const cwd = path.dirname(this.installDir);
-      this.spawnApplier(scriptPath, planPath, cwd);
-      this._log(`Launched update helper for v${this.stagedInfo.version} (relaunch=${plan.relaunch})`);
+      const child = this.spawnApplier(scriptPath, planPath, cwd, this.installDir);
+      child?.once?.('error', error => this._log('更新助手启动失败 / Update helper failed: ' + error.message));
+      if (child && !child.pid) throw new Error('无法创建更新进程 / Could not create update process');
+      this._log(`已请求更新 / Requested update helper for v${this.stagedInfo.version} (relaunch=${plan.relaunch})`);
       this.explicitRelaunch = false;
       this.state.installOnQuit = false;
       return true;

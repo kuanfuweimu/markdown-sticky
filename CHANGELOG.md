@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.14.1 — 2026-12-14
+
+修复 Windows 版点击 **Restart to Update** 后程序退出、更新未安装且窗口没有重新打开的问题。独立助手会等待主程序退出，完成替换后按请求重新启动。便签格式不变。 本版保留 1.14.0 的 Google Calendar 双向同步。
+
+Fixed a Windows issue where **Restart to Update** closed MulaNotes without installing the update or reopening the app. A standalone helper waits for the app to exit, replaces the program files and relaunches it when requested. The note format is unchanged. This release retains two-way Google Calendar sync from 1.14.0.
+
 ## 1.14.0 — 2026-12-14
 
 - Windows 版支持 Google Calendar 双向同步。每张便签可新建或关联主日历中一个无受邀人、不重复的个人日程，支持编辑日程标题、时间和全天日期。同步范围不含便签正文和图片。

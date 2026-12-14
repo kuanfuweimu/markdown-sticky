@@ -6,7 +6,7 @@ Local Markdown sticky notes for Windows with instant formatting: type `# `, `1. 
 
 ## Use
 
-Open **MulaNotes** from the Start menu, or double-click `win-unpacked/MulaNotes.exe`. No Node.js or internet connection is needed. The app keeps a Start menu entry pointing at wherever this folder lives.
+Open **MulaNotes** from the Start menu, or double-click `win-unpacked/MulaNotes.exe`. Local editing needs no Node.js or internet connection. The app keeps a Start menu entry pointing at wherever this folder lives.
 
 | Action | Shortcut |
 | --- | --- |
@@ -39,6 +39,15 @@ Click the title at the top left of the window to name the note. It is stored as 
 Every note is a foldable outline, in the spirit of outliner apps. Headings fold their whole section and list items with children fold their sub-list, from the arrow that appears in the left gutter. Folded branches show a … marker. The **H** button picks the heading size for you: the first heading becomes the title (H1), later ones match the section above; Tab / Shift+Tab move a heading down or up a level.
 
 The map button next to ⋯ (or Ctrl+Shift+M) switches the same note to a mind map: the opening H1 is the root, headings branch by level and list items by indentation. The map is fully editable: click to select, **Tab** adds a child, **Enter** a sibling, double-click or **F2** renames, **Delete** removes a branch, **Space** folds, arrow keys move the selection. Drag a node onto another to make it a child, or onto its top/bottom edge to reorder; heading sections move whole and take the new level. Drag the background to pan, Ctrl+wheel to zoom, Ctrl+Z to undo. Map edits save to the same Markdown file and show up in the outline at once. Folding is shared by both views and never changes the file. Each note remembers which view it was last in.
+
+## Google Calendar on Windows
+
+Open **⋯ → Google Calendar**. For the first connection, [create or select a Google Cloud project](https://console.cloud.google.com/projectcreate), [enable Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), and configure [Branding](https://console.cloud.google.com/auth/branding). For a personal account choose **External** and add your email under [Audience → Test users](https://console.cloud.google.com/auth/audience). In [Clients](https://console.cloud.google.com/auth/clients) choose **Create client → Desktop app → Create → Download JSON**. Use **Import JSON** in MulaNotes, then sign in through your browser. Keep this file private. External projects in Testing generally require [signing in again after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+- Choose **New event** or **Link existing** and a date. Each note links to one personal, non-recurring event without guests on your primary calendar. The note title pre-fills a new event. The event title remains independent of your Markdown heading.
+- Click the schedule above the note, edit its title or times, and select **Save & sync**. Timed events use local time. All-day events include the displayed end date. Google changes arrive on startup, about every minute while running, or via **Sync now**. Offline saves retry. Choose **Keep MulaNotes** or **Use Google** for conflicting edits.
+- The app requests Google account identity and permission to edit events on calendars you own. It uses the primary calendar only. Note text, images and arbitrary dates in Markdown are outside calendar sync. Windows encrypts credentials and schedules locally in `data/calendar.enc`. Calendar links do not sync through the mobile app.
+- **Unlink** removes the local link and pending edits. Archiving a note pauses sync. Removing a note does not delete its event. **Disconnect** forgets local sign-in tokens and pauses links. To revoke Google access, visit [Google Account connections](https://myaccount.google.com/connections).
 
 ## Tone
 
@@ -84,7 +93,7 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 ### 使用
 
-从开始菜单打开 **MulaNotes**，或双击 `win-unpacked/MulaNotes.exe`。运行不需要 Node.js 或网络。开始菜单入口会指向该文件夹的所在位置。
+从开始菜单打开 **MulaNotes**，或双击 `win-unpacked/MulaNotes.exe`。本地编辑不需要 Node.js 或网络。开始菜单入口会指向该文件夹的所在位置。
 
 | 操作 | 快捷键 |
 | --- | --- |
@@ -117,6 +126,15 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 每张便签都是可折叠大纲，类似幕布。标题折叠整个章节，带子项的列表项折叠其子列表，点击左侧出现的箭头即可；折叠后显示 … 标记。**H** 按钮自动决定标题大小：第一个标题为主标题（H1），之后的标题跟随上方章节层级；在标题上按 Tab / Shift+Tab 降级或升级。
 
 ⋯ 左边的导图按钮（或 Ctrl+Shift+M）把同一张便签切换成思维导图：开头的 H1 为中心，标题按层级分支，列表按缩进分支。导图可以直接编辑：单击选中，**Tab** 加子节点，**Enter** 加同级，双击或 **F2** 改名，**Delete** 删除整枝，**空格** 折叠，方向键移动选择。把节点拖到另一个节点上成为它的子节点，拖到上/下边缘则调整顺序；标题会连同整个章节移动并自动调整层级。拖空白处平移，Ctrl+滚轮缩放，Ctrl+Z 撤销。导图里的修改保存到同一个 Markdown 文件，大纲同步显示。折叠状态两种视图共享，不会修改文件。每张便签记住上次使用的视图。
+
+### Windows 版 Google Calendar
+
+打开 **⋯ → Google Calendar**。首次连接时，[创建或选择 Google Cloud 项目](https://console.cloud.google.com/projectcreate)，[启用 Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)，配置 [Branding](https://console.cloud.google.com/auth/branding)。个人账号选 **External**，在 [Audience → Test users](https://console.cloud.google.com/auth/audience) 添加自己的邮箱。在 [Clients](https://console.cloud.google.com/auth/clients) 选择 **Create client → Desktop app → Create → Download JSON**。在 MulaNotes 中点击 **Import JSON**，再通过浏览器登录。请妥善保管文件。处于 Testing 状态的 External 项目通常需要[七天后重新登录](https://developers.google.com/identity/protocols/oauth2#expiration)。
+
+- 选择 **New event** 新建，或点 **Link existing** 按日期选择。每张便签可关联主日历中一个自己创建、无受邀人且不重复的日程。新建时预填便签标题，之后日程标题与 Markdown 标题各自独立。
+- 点击便签上方时间栏，修改日程标题或时间后点 **Save & sync**。定时事件显示本地时间，全天事件包含界面所选的结束日。启动时、运行期间约每分钟及点击 **Sync now** 时检查 Google 端更新。离线保存后自动重试。两端冲突可选 **Keep MulaNotes** 或 **Use Google**。
+- 应用请求 Google 账号身份及编辑自有日历事件的权限，仅使用主日历。日历同步不包含正文、图片或 Markdown 中随手写下的日期。Windows 在本机加密保存凭据和日程到 `data/calendar.enc`。关联信息不通过移动端同步。
+- **Unlink** 移除本地关联和待提交的修改。归档便签会暂停同步。删除便签保留 Google 日程。**Disconnect** 清除本地登录令牌并暂停关联。需要撤销 Google 授权时可打开 [Google Account connections](https://myaccount.google.com/connections)。
 
 ### 色调
 

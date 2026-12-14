@@ -4,12 +4,17 @@ import { clampTone, palette, flipTone } from './tone.js';
 import { autoHeadingLevel, getFolds, setFolds, outlineKey } from './outline.js';
 import { MindmapView } from './mindmap-view.js';
 import QRCode from 'qrcode';
+import { calendarUI } from './calendar.js';
 
 const $ = id => document.getElementById(id);
 let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
 let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, updateState = null;
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
 const api = window.notes;
+const refreshCalendar = calendarUI(api, () => note && { id: note.id, title: $('docTitle').value.trim() }, () => {
+  dismiss($('menu'));
+  return prepareClose();
+});
 const EASE_OUT = 'cubic-bezier(.2,.9,.25,1)';
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function play(el, frames, options) { if (el?.animate && !reducedMotion()) el.animate(frames, options); }
@@ -74,6 +79,7 @@ function flush(force = false) {
   if (result.ok) {
     dirty = false; editVersion++;
     note.id = result.id || note.id; note.revision = result.revision || note.revision;
+    if (result.conflict) refreshCalendar();
     status(result.conflict ? 'External edit kept; your changes saved as a separate note' : 'Saved locally');
     return true;
   }
@@ -221,6 +227,7 @@ async function synchronize() {
       const latest = await api.load();
       // Input can arrive while IPC is pending. A late reload must not discard it.
       if (dirty || rich?.view.composing || mindmap?.editing || version !== editVersion || id !== note.id) continue;
+      const switched = latest.id !== note.id;
       if (latest.content !== content) {
         const focused = rich.isFocused, selection = rich.state.selection, scroll = $('editorArea').scrollTop;
         // Keep folds whose position still starts a foldable block after an external edit.
@@ -237,6 +244,7 @@ async function synchronize() {
         $('editorArea').scrollTop = scroll;
         status('Updated from file');
       } else note = latest;
+      if (switched) refreshCalendar();
     } while (syncAgain);
   } catch (error) {
     if (!dirty) status('File unavailable; your open text is kept. ' + (error.message || error), true);
@@ -266,6 +274,7 @@ function showNote(data, first = false) {
   view = note.view === 'mindmap' ? 'mindmap' : 'outline';
   $('mindmap').hidden = view !== 'mindmap'; $('rich').hidden = view === 'mindmap';
   renderEditor(first || view === 'outline');
+  refreshCalendar();
   $('editorArea').classList.remove('swap-in'); void $('editorArea').offsetWidth; $('editorArea').classList.add('swap-in');
   status('Saved locally');
 }
@@ -567,6 +576,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
+  if ($('calendarDialog').open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
     if (isOpen($('cardMenu'))) { closeCardMenu(); return; }

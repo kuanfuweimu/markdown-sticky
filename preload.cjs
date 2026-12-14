@@ -8,6 +8,12 @@ api.onChanged = callback => {
   return () => ipcRenderer.removeListener('notes-changed', listener);
 };
 api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
+api.calendar = (id, action, payload) => ipcRenderer.invoke('calendar', id, action, payload);
+api.onCalendar = callback => {
+  const listener = () => callback();
+  ipcRenderer.on('calendar-changed', listener);
+  return () => ipcRenderer.removeListener('calendar-changed', listener);
+};
 api.cloudStatus = () => ipcRenderer.invoke('cloud-status');
 api.cloudEnable = enabled => ipcRenderer.invoke('cloud-enable', enabled);
 api.cloudSync = () => ipcRenderer.invoke('cloud-sync');

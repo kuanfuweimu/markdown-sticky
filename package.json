@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -26,6 +26,8 @@
       "store.cjs",
       "window-bounds.cjs",
       "cloud-desktop.cjs",
+      "calendar.cjs",
+      "google-calendar.cjs",
       "src/cloud-sync.js",
       "updater.cjs",
       "index.html",

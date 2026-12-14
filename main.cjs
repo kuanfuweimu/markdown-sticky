@@ -15,7 +15,9 @@ app.setPath('sessionData', path.join(root, 'runtime'));
 app.setPath('crashDumps', path.join(root, 'runtime', 'crashes'));
 const APP_ID = 'studio.weimu.markdownsticky';
 app.setAppUserModelId(APP_ID);
-let store, stopWatching, updater, cloud;
+const { Calendar, vault } = require('./calendar.cjs');
+const { CalendarError } = require('./google-calendar.cjs');
+let store, stopWatching, updater, cloud, calendar;
 const windows = new Map();
 function notifyNotesChanged() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
@@ -144,6 +146,40 @@ else {
       onStateChange: notifyUpdateState,
     });
     const sender = e => { const w = BrowserWindow.fromWebContents(e.sender); if (!w || !w.noteId) throw new Error('Invalid window'); return w; };
+    calendar = new Calendar({
+      storage: vault(root, safeStorage),
+      exists: id => store.present.has(id) && !store.meta[id]?.cloudDeleted,
+      active: id => store.present.has(id) && !store.meta[id]?.archived && !store.meta[id]?.cloudDeleted,
+      changed: () => {
+        for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('calendar-changed');
+      },
+    });
+    ipcMain.handle('calendar', async (e, id, action, payload = {}) => {
+      const w = sender(e);
+      if (id !== w.noteId) return { error: 'Note changed. Reopen the calendar.' };
+      try {
+        if (action === 'import' || action === 'connect') {
+          let json;
+          if (action === 'import') {
+            const choice = await dialog.showOpenDialog(w, {
+              title: 'Google Calendar · Desktop app OAuth JSON', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'],
+            });
+            if (choice.canceled) return { cancelled: true };
+            const file = choice.filePaths[0];
+            if (fs.statSync(file).size > 65536) throw new CalendarError('Choose a Desktop app JSON file.');
+            json = fs.readFileSync(file, 'utf8');
+            if (!json) throw new CalendarError('Empty JSON file.');
+          }
+          await calendar.signIn(json, url => shell.openExternal(url));
+        } else if (action === 'disconnect') await calendar.disconnect();
+        else if (action === 'find') return { events: await calendar.find(payload.start, payload.end) };
+        else if (action !== 'status') await calendar.change(id, action, payload);
+        return { state: calendar.status(id) };
+      } catch (error) {
+        return { error: error instanceof CalendarError ? error.message : 'Calendar unavailable. Check your setup and try again.' };
+      }
+    });
+    calendar.start();
     cloud = new DesktopCloud({ store, safeStorage, onChange: notifyNotesChanged, onStatus: state => {
       for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
     } });
@@ -310,4 +346,4 @@ else {
   }).catch(error => { dialog.showErrorBox('MulaNotes could not start', error.message); app.quit(); });
 }
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { stopWatching?.(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });
+app.on('will-quit', () => { stopWatching?.(); calendar?.stop(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });

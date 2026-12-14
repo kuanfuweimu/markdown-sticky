@@ -134,6 +134,28 @@ button:disabled{opacity:.35;cursor:default}
 footer{height:29px;min-height:29px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:var(--muted);border-top:1px solid var(--line);user-select:none}
 #status.error{color:var(--ink);font-weight:600;font-size:11px}
 #hint{white-space:nowrap}
+#menu{max-height:calc(100vh - 90px);overflow-y:auto}
+#calendarStrip{display:flex;align-items:center;gap:10px;min-height:32px;padding:6px 16px;border-radius:0;border-bottom:1px solid var(--line);font-size:12px;text-align:left}
+#calendarStrip span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#calendarWhen{flex-shrink:0;max-width:88%;font-variant-numeric:tabular-nums}
+#calendarSummary,#calAccount,#calZone{color:var(--muted)}
+#calendarDialog{width:410px;margin:auto;padding:18px;line-height:1.45;overflow:auto;overflow-wrap:anywhere}
+#calendarDialog header,.calActions,.calDates{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#calendarDialog header{justify-content:space-between}
+#calendarDialog h2{font-size:18px}
+#calendarDialog button{background:var(--hover);color:var(--ink);padding:8px 11px}
+#calendarDialog button.primary{background:var(--ink);color:var(--paper)}
+#calendarDialog .icon{background:none;padding:0}
+#calSetup ol{padding-left:20px}
+#calSetup li{margin:8px 0}
+#calSetup button{display:inline;padding:0;background:none;text-decoration:underline;text-underline-offset:2px}
+#calendarDialog label{display:block;margin-top:12px}
+#calendarDialog input:not([type=checkbox]){display:block;margin-top:5px;width:100%;padding:8px;background:var(--paper);border:1px solid var(--line);border-radius:5px}
+#calendarDialog input[type=checkbox]{vertical-align:middle;accent-color:var(--ink)}
+.calDates label{flex:1 1 210px;min-width:0}
+#calAccess,#calLinked,#calNotice:not(:empty){margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#calResults button{display:block;text-align:left;width:100%;margin-top:6px;white-space:pre-line}
+#calConflict p{white-space:pre-line}
 .popover{position:absolute;right:10px;top:80px;width:224px;z-index:10;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 10px 35px rgb(0 0 0/.18);padding:8px}
 .popover>button{display:block;width:100%;text-align:left;padding:9px 10px;font-size:13px}
 .menuSection{margin-top:5px;padding-top:5px;border-top:1px solid var(--line)}

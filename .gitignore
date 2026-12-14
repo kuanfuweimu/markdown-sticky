@@ -2,6 +2,8 @@ node_modules/
 dist/
 release/
 data/
+client_secret*.json
+calendar.enc
 test-data-*/
 test-sync-data/
 test-renderer-sync-data/

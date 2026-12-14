@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-14 · v1.14.0 · Google Calendar 双向同步 / Two-way Google Calendar sync
+
+桌面端以便签 ID 和 Google 账号标识关联主日历事件。时间栏与 Markdown 正文分开，避免意外上传正文或覆盖正在编辑的内容。只允许无受邀人、非重复的个人事件。授权采用系统浏览器、PKCE 和本机回调，Windows 加密存储仅留在主进程。按本机、上次同步与远端三版比较，写入时校验 ETag。断网后保留待提交记录，重试创建时复用事件 ID。
+
+Windows 与移动端构建通过，三轮全量测试每轮通过 110 项，其中 14 项覆盖日历逻辑、本机回调、模拟 Google 请求和隔离 DOM 交互。已核验 Windows x64 包版本、内容和 SHA-256，未打包用户数据。未使用真实账号授权或写入日历，未通过桌面或浏览器自动化验收视觉效果。
+
+The desktop app links a primary-calendar event to the note ID and Google account ID. A separate schedule above the Markdown keeps the body out of calendar requests and preserves ongoing edits. Only personal, non-recurring events without guests are eligible. OAuth uses the system browser, PKCE and a loopback callback. The main process handles encrypted storage on Windows. Reconciliation compares the local, last-synced and remote values and checks the ETag on writes. Offline changes persist and creation retries reuse the event ID.
+
+The Windows and mobile builds passed. All 110 tests passed in each of three rounds, including 14 calendar tests for sync, loopback authorization, mocked Google requests and isolated DOM interactions. The Windows x64 package version, contents and SHA-256 were checked, with no user data included. Live account authorization and calendar writes were not tested. No desktop or browser automation was used for visual review.
+
 ## 2026-12-08 · v1.13.1 · 紧凑便签列表 / Compact note list
 
 根据用户截图反馈收紧 All notes 的卡片间距、内边距、标题分隔与预览行距。保留 2:3 竖版比例、字号和便签存储逻辑；不修改用户便签。既有渲染与大纲测试 34 项通过，Windows 构建完成，包内版本/样式及不含便签 data/ 已核对；未通过桌面或浏览器自动化检查实际显示效果，运行中的已安装窗口尚未加载此次更新。

@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.14.0 — 2026-12-14
+
+- Windows 版支持 Google Calendar 双向同步。每张便签可新建或关联主日历中一个无受邀人、不重复的个人日程，支持编辑日程标题、时间和全天日期。同步范围不含便签正文和图片。
+- Google OAuth 桌面客户端 JSON 由使用者导入。凭据与关联在本机加密，支持离线重试、冲突选择和解除关联。应用运行时约每分钟检查更新。
+- Added two-way Google Calendar sync on Windows. Each note can create or link one personal, non-recurring event without guests on the primary calendar. Edit event titles, times and all-day dates. Note bodies and images stay out of Calendar.
+- Import your own Google OAuth Desktop app JSON. Credentials and links are encrypted locally, with offline retries, conflict choices and unlinking. The app checks for changes about once a minute while running.
+
 ## 1.13.1 — 2026-12-08
 
 - 收紧 All notes 列表：卡片间距 14→8px、内边距 14→10px，标题间隔与预览行距同步缩小；保留 2:3 卡片比例和原有字号。

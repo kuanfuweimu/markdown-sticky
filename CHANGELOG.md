@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.13.2 — 2026-12-14
+
+修复 Windows 版点击 **Restart to Update** 后程序退出、更新未安装且窗口没有重新打开的问题。独立助手会等待主程序退出，完成替换后按请求重新启动。便签格式不变。 这是 1.13 系列维护版。已在使用 1.14 的用户请安装 1.14.1，保留 Google Calendar 功能。
+
+Fixed a Windows issue where **Restart to Update** closed MulaNotes without installing the update or reopening the app. A standalone helper waits for the app to exit, replaces the program files and relaunches it when requested. The note format is unchanged. This is a maintenance release for the 1.13 series. If you use 1.14, install 1.14.1 to keep Google Calendar support.
+
 ## 1.13.1 — 2026-12-08
 
 - 收紧 All notes 列表：卡片间距 14→8px、内边距 14→10px，标题间隔与预览行距同步缩小；保留 2:3 卡片比例和原有字号。

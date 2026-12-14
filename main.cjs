@@ -286,6 +286,7 @@ else {
     ipcMain.handle('update-set-auto', (e, enabled) => { sender(e); return updater.setAutoUpdate(enabled); });
     ipcMain.handle('update-install', e => {
       sender(e);
+      updater.verifyUpdateHost();
       updater.requestRestartToUpdate();
       for (const win of [...windows.values()]) {
         if (!win.isDestroyed()) {

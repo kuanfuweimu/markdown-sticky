@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-14 · v1.13.2 · 修复重启更新 / Fix Restart to Update
+
+将独立的 Windows 更新助手复制到保留的更新目录，避免锁定待替换的程序资源。主程序在关闭窗口前检查助手文件，日志分别记录启动请求、脚本启动和安装结果。构建使用 Windows 自带的 .NET Framework 4.x C# 编译器。
+
+The standalone Windows helper runs from the preserved update directory so that program resources can be replaced. The app checks for the helper before closing windows. Logs distinguish the launch request, installer startup and installation result. The build uses the Windows .NET Framework 4.x C# compiler.
+
+Windows 自动化测试 97/97 通过，覆盖 Electron 退出后安装、模拟程序重启、便签保留和文件占用时回滚。测试使用模拟数据，未操作桌面界面。
+
+All 97 Windows tests passed, including installation after Electron exits, relaunch of a test executable, note preservation and rollback on a locked file. Tests used synthetic data without desktop UI automation.
+
 ## 2026-12-08 · v1.13.1 · 紧凑便签列表 / Compact note list
 
 根据用户截图反馈收紧 All notes 的卡片间距、内边距、标题分隔与预览行距。保留 2:3 竖版比例、字号和便签存储逻辑；不修改用户便签。既有渲染与大纲测试 34 项通过，Windows 构建完成，包内版本/样式及不含便签 data/ 已核对；未通过桌面或浏览器自动化检查实际显示效果，运行中的已安装窗口尚未加载此次更新。

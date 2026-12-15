@@ -1,5 +1,7 @@
+@font-face{font-family:"Sk-Modernist";src:url("assets/fonts/Sk-Modernist-Regular.otf") format("opentype");font-weight:400 500;font-style:normal;font-display:swap}
+@font-face{font-family:"Sk-Modernist";src:url("assets/fonts/Sk-Modernist-Bold.otf") format("opentype");font-weight:600 900;font-style:normal;font-display:swap}
 :root {
-  font:14px "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
+  font:14px "Sk-Modernist","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
   --bg:#fff;--side:#f8f8f7;--ink:#242423;--muted:#706f6b;--line:#eae9e6;
   --soft:#f6f6f5;--hover:#ededeb;--red:#cf4237;--weekend:#fbfbfa;
   --primary:#eae8f4;--primary-text:#504279;--primary-edge:#8f80bb;

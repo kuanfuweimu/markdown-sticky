@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.16.1 — 2026-12-15
+
+- 英文字体切换为 **Sk-Modernist**（内置 `Sk-Modernist-Regular`、`Sk-Modernist-Bold` 及行内代码 `Sk-Modernist-Mono`），同步覆盖桌面主窗口、日历窗口、思维导图节点测宽、移动端 PWA 与公开分享页；中文继续平滑回退系统字体。
+- Switched Latin/English typography to **Sk-Modernist** (bundled `Sk-Modernist-Regular`, `Sk-Modernist-Bold`, and `Sk-Modernist-Mono` for inline code) across the desktop app, calendar window, mind map canvas text measurement, mobile PWA, and public share page, with clean CJK system fallback.
+
 ## 1.16.0 — 2026-12-15
 
 - 新增免登录只读分享页（`/s/<token>`）：点击工具栏链接图标或 `⋯ → Share link` 可将当前便签发布为公开只读快照链接，访客无需任何账号登录即可查看。

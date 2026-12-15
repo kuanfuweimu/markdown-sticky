@@ -18,9 +18,11 @@ fs.writeFileSync('mobile-dist/index.html', html);
 fs.copyFileSync('style.css', 'mobile-dist/style.css'); fs.copyFileSync('web/mobile.css', 'mobile-dist/mobile.css');
 fs.copyFileSync('web/share.html', 'mobile-dist/share.html'); fs.copyFileSync('web/share.css', 'mobile-dist/share.css');
 for (const name of ['icon-192.png', 'icon-512.png']) fs.copyFileSync('assets/' + name, 'mobile-dist/' + name);
+fs.mkdirSync('mobile-dist/assets/fonts', { recursive: true });
+for (const file of fs.readdirSync('assets/fonts')) fs.copyFileSync(path.join('assets/fonts', file), path.join('mobile-dist/assets/fonts', file));
 fs.writeFileSync('mobile-dist/manifest.webmanifest', JSON.stringify({ id: '/', name: 'MulaNotes', short_name: 'MulaNotes', start_url: '/', scope: '/', display: 'standalone', background_color: '#000000', theme_color: '#000000', icons: [192, 512].map(size => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })) }));
 fs.writeFileSync('mobile-dist/sw.js', fs.readFileSync('web/sw.js', 'utf8').replace('__VERSION__', version));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.otf': 'font/otf' };
 const assets = {};
 function walk(dir) { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, f.name); if (f.isDirectory()) walk(full); else assets['/' + path.relative('mobile-dist', full).replaceAll('\\', '/')] = { type: types[path.extname(f.name)], body: fs.readFileSync(full).toString('base64') }; } }
 walk('mobile-dist');

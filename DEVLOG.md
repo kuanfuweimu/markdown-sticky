@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-15 · v1.16.1 · 英文字体切换为 Sk-Modernist / Sk-Modernist English typography
+
+内置 `assets/fonts/Sk-Modernist-{Regular,Bold,Mono}.otf` 字体资产并在 `style.css`、`schedule.css`、`web/mobile.css` 与 `src/mindmap-view.js` 测宽字体栈中将 `Sk-Modernist` 设为英文优先字体（Regular 映射 400–500、Bold 映射 600–900，中文无缝回退系统字体）。同步更新 `scripts/build-share.mjs` 与 `scripts/build-mobile.mjs` 打包字体，并重新部署 Vercel 公开分享页使访客端免装字体即可呈现一致排版。全量 125 项自动化测试通过，Windows x64 发布包已验证含字体文件且不含 `data/` 目录；未通过桌面或浏览器 UI 自动化验收实机界面，运行中的已安装窗口需重启更新后生效。
+
+Bundled `assets/fonts/Sk-Modernist-{Regular,Bold,Mono}.otf` and placed `Sk-Modernist` first in the font stacks across `style.css`, `schedule.css`, `web/mobile.css`, and `src/mindmap-view.js` canvas measurement (400–500 mapped to Regular, 600–900 mapped to Bold, with CJK falling back cleanly to system fonts). Updated `scripts/build-share.mjs` and `scripts/build-mobile.mjs` to bundle the fonts and redeployed the Vercel share service so visitors see Sk-Modernist without local font installation. All 125 tests passed and the Windows x64 package was verified to contain the font files and exclude `data/`. No desktop or browser UI automation was used; running installed windows require restart/update to activate.
+
 ## 2026-12-15 · v1.16.0 · 免登录分享页 / Zero-login public share page
 
 新增独立免登录只读分享页（`/s/<token>`）与手动快照发布机制，同时提供独立 Vercel Share Service（`share-service/`，基于私有 Vercel Blob，已部署至 `https://mulanotes-share.vercel.app` 并绑定 `notes.kuanfuweimu.com`）与 Cloudflare Worker（`cloud/shares.js` + `drizzle/0002_shares.sql`）双后端支持。分享页复用 `richExtensions()`（只读 Tiptap）与 `MindmapView`（`readOnly: () => true`），在页面内自由切换 Outline 与 Mind Map，保持层级编号（`1.` / `1.1` / `1.1.1`）、折叠状态、待办进度及明暗色调一致；图片按单条分享白名单受控读取，公开页面强制 `X-Robots-Tag: noindex, nofollow` 与 `Referrer-Policy: no-referrer`。桌面端通过 `share-desktop.cjs` 使用 Windows DPAPI 加密保存分享服务凭据，支持创建链接、检测本地变更后手动快照更新（原链接不变）与立即撤销。全量 125 项自动化测试通过，并在生产环境以合成便签完成免登录访问、图片白名单、手动快照更新及撤销全链路烟测（测试后已清理）；未通过桌面或浏览器 UI 自动化验收实机界面，运行中的已安装窗口需重启更新后生效。

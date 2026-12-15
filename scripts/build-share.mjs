@@ -26,5 +26,9 @@ fs.copyFileSync('web/share.html', 'share-service/public/share.html');
 fs.copyFileSync('style.css', 'share-service/public/style.css');
 fs.copyFileSync('web/share.css', 'share-service/public/share.css');
 fs.copyFileSync('assets/icon-192.png', 'share-service/public/icon-192.png');
+fs.mkdirSync('share-service/public/assets/fonts', { recursive: true });
+for (const file of fs.readdirSync('assets/fonts')) {
+  fs.copyFileSync(path.join('assets/fonts', file), path.join('share-service/public/assets/fonts', file));
+}
 
 console.log('Share service built: share-service/public + share-service/lib/protocol.js');

@@ -1,4 +1,7 @@
-:root{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;font-synthesis:none}
+@font-face{font-family:"Sk-Modernist";src:url("assets/fonts/Sk-Modernist-Regular.otf") format("opentype");font-weight:400 500;font-style:normal;font-display:swap}
+@font-face{font-family:"Sk-Modernist";src:url("assets/fonts/Sk-Modernist-Bold.otf") format("opentype");font-weight:600 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Sk-Modernist Mono";src:url("assets/fonts/Sk-Modernist-Mono.otf") format("opentype");font-weight:400;font-style:normal;font-display:swap}
+:root{font-family:"Sk-Modernist","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;font-synthesis:none}
 .cloudActions{display:flex;flex-wrap:wrap;gap:8px}.cloudActions button{padding:10px 14px;border:1px solid var(--line)}#cloudSettings{display:flex;justify-content:space-between;gap:12px}#cloudLabel{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #shareDialog{width:420px;margin:auto;padding:18px;line-height:1.5;overflow:auto}
 .shareDialogHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -141,7 +144,7 @@ body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 240px)}
 .prose input[type=checkbox]{accent-color:var(--ink);width:15px;height:15px;cursor:pointer}
 .prose li[data-checked=true]>div>p{text-decoration:line-through;opacity:.45}
 .prose blockquote{border-left:3px solid rgb(var(--tint)/.25);margin:16px 0;padding-left:15px;color:var(--muted)}
-.prose code{font-family:"Cascadia Code",Consolas,monospace;font-size:.88em;background:var(--hover);padding:2px 4px;border-radius:4px}
+.prose code{font-family:"Sk-Modernist Mono","Cascadia Code",Consolas,monospace;font-size:.88em;background:var(--hover);padding:2px 4px;border-radius:4px}
 .prose pre{white-space:pre-wrap;background:var(--hover);border-radius:6px;padding:12px;tab-size:4}.prose pre code{padding:0;background:none}
 .prose a{color:inherit;text-decoration-color:rgb(var(--tint)/.4);text-underline-offset:3px}
 .prose hr{border:0;border-top:1px solid var(--line);margin:22px 0}

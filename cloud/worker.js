@@ -1,27 +1,38 @@
 import { validateNote, UUID, MAX_SYNC_BYTES } from '../src/cloud-sync.js';
 import { isAdmin, authorizeDevice, pairingRoute } from './pairing.js';
+import { publicShareRoute, manageShareRoute } from './shares.js';
+import { SHARE_PAGE_CSP } from '../src/share-protocol.js';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const record = row => row ? { note: JSON.parse(row.payload), version: row.version } : null;
 export function createWorker(assets) {
   return { async fetch(request, env) {
     const url = new URL(request.url), route = url.pathname;
+    const serveAsset = (asset, extra = {}) => new Response(request.method === 'HEAD' ? null : Uint8Array.from(atob(asset.body), c => c.charCodeAt(0)), { headers: {
+      'Content-Type': asset.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin', ...(route === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
+      'Content-Security-Policy': SHARE_PAGE_CSP,
+      ...extra,
+    } });
     if (!route.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 });
+      const sharedPage = await publicShareRoute(request, env, assets, serveAsset);
+      if (sharedPage) return sharedPage;
       const asset = assets[route === '/' ? '/index.html' : route];
       if (!asset) return new Response('Not found', { status: 404 });
-      return new Response(request.method === 'HEAD' ? null : Uint8Array.from(atob(asset.body), c => c.charCodeAt(0)), { headers: {
-        'Content-Type': asset.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'same-origin', ...(route === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
-        'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
-      } });
+      return serveAsset(asset);
     }
     const origin = request.headers.get('origin');
     if (origin && origin !== url.origin) return json({ error: 'origin_denied' }, 403);
     try {
+      const publicShare = await publicShareRoute(request, env, assets, serveAsset);
+      if (publicShare) return publicShare;
       const admin = await isAdmin(request, env);
       const pairing = await pairingRoute(request, env, admin, boundedBody);
       if (pairing) return pairing;
-      if (!admin && !await authorizeDevice(request, env)) return json({ error: 'unauthorized' }, 401);
+      const authorized = admin || await authorizeDevice(request, env);
+      const managedShare = await manageShareRoute(request, env, authorized, boundedBody);
+      if (managedShare) return managedShare;
+      if (!authorized) return json({ error: 'unauthorized' }, 401);
       if (route === '/api/health') return json({ ok: true, protocol: 1, authentication: 'device-pairing' });
       if (route === '/api/notes' && request.method === 'GET') {
         const after = url.searchParams.get('after') || '';

@@ -4,6 +4,7 @@ const path = require('node:path');
 const { NoteStore } = require('./store.cjs');
 const { AutoUpdater } = require('./updater.cjs');
 const { DesktopCloud } = require('./cloud-desktop.cjs');
+const { DesktopShare } = require('./share-desktop.cjs');
 const { resolveWindowBounds } = require('./window-bounds.cjs');
 protocol.registerSchemesAsPrivileged([
   { scheme: 'note-asset', privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } },
@@ -17,7 +18,7 @@ const APP_ID = 'studio.weimu.markdownsticky';
 app.setAppUserModelId(APP_ID);
 const { Calendar, vault } = require('./calendar.cjs');
 const { CalendarError } = require('./google-calendar.cjs');
-let store, stopWatching, updater, cloud, calendar;
+let store, stopWatching, updater, cloud, share, calendar;
 const windows = new Map();
 let scheduleWindow;
 function showSchedule(from) {
@@ -239,6 +240,12 @@ else {
     cloud = new DesktopCloud({ store, safeStorage, onChange: notifyNotesChanged, onStatus: state => {
       for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
     } });
+    share = new DesktopShare({ store, safeStorage });
+    ipcMain.handle('share-status', e => { sender(e); return share.status(); });
+    ipcMain.handle('share-configure', (e, payload) => { sender(e); return share.configure(payload || {}); });
+    ipcMain.handle('share-get', (e, id) => { const w = sender(e); return share.get(id || w.noteId); });
+    ipcMain.handle('share-publish', (e, id, options) => { const w = sender(e); return share.publish(id || w.noteId, options || {}); });
+    ipcMain.handle('share-revoke', (e, id) => { const w = sender(e); return share.revoke(id || w.noteId); });
     ipcMain.handle('cloud-status', e => { sender(e); return cloud.status(); });
     ipcMain.handle('cloud-pair', e => { sender(e); return cloud.pair(); });
     ipcMain.handle('cloud-devices', e => { sender(e); return cloud.devices(); });

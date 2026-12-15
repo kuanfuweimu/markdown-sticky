@@ -22,6 +22,11 @@ api.cloudOpen = () => ipcRenderer.invoke('cloud-open');
 api.cloudPair = () => ipcRenderer.invoke('cloud-pair');
 api.cloudDevices = () => ipcRenderer.invoke('cloud-devices');
 api.cloudRevoke = id => ipcRenderer.invoke('cloud-revoke', id);
+api.shareStatus = () => ipcRenderer.invoke('share-status');
+api.shareConfigure = payload => ipcRenderer.invoke('share-configure', payload);
+api.shareGet = id => ipcRenderer.invoke('share-get', id);
+api.sharePublish = (id, options) => ipcRenderer.invoke('share-publish', id, options);
+api.shareRevoke = id => ipcRenderer.invoke('share-revoke', id);
 api.onCloud = callback => {
   const listener = (_event, state) => callback(state);
   ipcRenderer.on('cloud-state', listener);

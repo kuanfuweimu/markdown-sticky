@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-15 · v1.16.0 · 免登录分享页 / Zero-login public share page
+
+新增独立免登录只读分享页（`/s/<token>`）与手动快照发布机制，同时提供独立 Vercel Share Service（`share-service/`，基于私有 Vercel Blob，已部署至 `https://mulanotes-share.vercel.app` 并绑定 `notes.kuanfuweimu.com`）与 Cloudflare Worker（`cloud/shares.js` + `drizzle/0002_shares.sql`）双后端支持。分享页复用 `richExtensions()`（只读 Tiptap）与 `MindmapView`（`readOnly: () => true`），在页面内自由切换 Outline 与 Mind Map，保持层级编号（`1.` / `1.1` / `1.1.1`）、折叠状态、待办进度及明暗色调一致；图片按单条分享白名单受控读取，公开页面强制 `X-Robots-Tag: noindex, nofollow` 与 `Referrer-Policy: no-referrer`。桌面端通过 `share-desktop.cjs` 使用 Windows DPAPI 加密保存分享服务凭据，支持创建链接、检测本地变更后手动快照更新（原链接不变）与立即撤销。全量 125 项自动化测试通过，并在生产环境以合成便签完成免登录访问、图片白名单、手动快照更新及撤销全链路烟测（测试后已清理）；未通过桌面或浏览器 UI 自动化验收实机界面，运行中的已安装窗口需重启更新后生效。
+
+Added a zero-login read-only share page (`/s/<token>`) with manual snapshot publishing across both a standalone Vercel Share Service (`share-service/` backed by private Vercel Blob, deployed to `https://mulanotes-share.vercel.app` with `notes.kuanfuweimu.com` attached) and the Cloudflare Worker (`cloud/shares.js` + `drizzle/0002_shares.sql`). The share page reuses `richExtensions()` (read-only Tiptap) and `MindmapView` (`readOnly: () => true`) so readers can switch between Outline and Mind Map while preserving hierarchical numbering (`1.` / `1.1` / `1.1.1`), branch folding, to-do progress, and light/dark tone. Image access is enforced by a per-share allowlist, and public share routes send `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`. Desktop credentials stay encrypted via Windows DPAPI in `share-desktop.cjs`, supporting publish, local-edit detection with manual snapshot updates (same URL), and immediate revocation. All 125 automated tests passed, and a live synthetic smoke test verified zero-login HTML/JSON reads, image allowlist enforcement, manual snapshot updates, and revocation (cleaned up afterward). No desktop or browser UI automation was used; running installed windows require restart/update to activate.
+
 ## 2026-12-14 · v1.15.1 · 缩小便签卡片尺寸 / Smaller All notes cards
 
 根据用户截图反馈将 All notes 卡片进一步改小：桌面端 `#noteList` 最小列宽由 `150px` 降至 `112px`，`.noteCard` 比例由 `2:3` 改为 `5:6`，同步缩小圆角、内边距与标题/预览/日期字号；移动端 `web/mobile.css` 同步收紧。便签存储、大纲/导图层级编号及日历同步均保持不变。全量 120 项自动化测试通过，Windows x64 与移动端构建完成，已校验发布包版本、内容、SHA-256 及不含 `data/` 目录；未通过桌面或浏览器自动化验收实机界面，运行中的已安装窗口需重启更新后生效。

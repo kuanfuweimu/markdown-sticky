@@ -576,7 +576,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
-  if ($('calendarDialog').open) return;
+  if ($('calendarDialog').open || $('shareDialog')?.open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
     if (isOpen($('cardMenu'))) { closeCardMenu(); return; }
@@ -671,3 +671,148 @@ if (cloudButton && api.cloudStatus) {
   api.onCloud?.(displayCloud);
   api.cloudStatus().then(displayCloud).catch(report);
 } else if (cloudButton) cloudButton.hidden = true;
+
+const shareBtn = $('shareBtn'), shareMenuBtn = $('shareSettings'), shareDialog = $('shareDialog');
+if (shareDialog && api.shareStatus) {
+  if (shareBtn) shareBtn.hidden = false;
+  if (shareMenuBtn) shareMenuBtn.hidden = false;
+  let shareState = { configured: false, url: '', share: null, dirty: false }, editingServer = false, shareBusy = false;
+
+  const setShareNotice = (msg = '', error = false) => {
+    const el = $('shareNotice');
+    el.textContent = msg;
+    el.classList.toggle('error', !!error);
+  };
+
+  const formatShareTime = ts => {
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const renderShareDialog = () => {
+    const showSetup = editingServer || !shareState.configured;
+    $('shareSetup').hidden = !showSetup;
+    $('shareUnpublished').hidden = showSetup || !!shareState.share;
+    $('sharePublished').hidden = showSetup || !shareState.share;
+    $('shareConfigCancel').hidden = !shareState.configured;
+    if (showSetup) {
+      if (!$('shareServiceUrl').value && shareState.url) $('shareServiceUrl').value = shareState.url;
+    } else if (shareState.share) {
+      $('shareUrlInput').value = shareState.share.url || '';
+      const when = formatShareTime(shareState.share.publishedAt || shareState.share.updated);
+      $('shareSnapshotMeta').textContent = when
+        ? `Public read-only snapshot · Updated ${when}. Local edits stay private until you click Update snapshot.`
+        : 'Public read-only snapshot. Local edits stay private until you click Update snapshot.';
+      $('shareDirtyHint').hidden = !shareState.dirty;
+    }
+    for (const id of ['sharePublish', 'shareUpdate', 'shareRevoke', 'shareConfigSave']) {
+      const el = $(id); if (el) el.disabled = shareBusy;
+    }
+  };
+
+  const copyShareUrl = async url => {
+    if (!url) return false;
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      const input = $('shareUrlInput');
+      if (input) { input.focus(); input.select(); }
+      return false;
+    }
+  };
+
+  const openShareDialog = async () => {
+    if (!note) return;
+    if (!prepareClose()) { shake($('status')); return; }
+    dismiss($('menu'));
+    editingServer = false;
+    setShareNotice('Checking share status…');
+    shareBusy = true;
+    renderShareDialog();
+    shareDialog.showModal();
+    try {
+      shareState = await api.shareGet(note.id);
+      setShareNotice(shareState.warning ? `Offline cache: ${shareState.warning}` : '');
+    } catch (error) {
+      const st = await api.shareStatus().catch(() => ({ configured: false, url: '' }));
+      shareState = { ...st, share: null, dirty: false };
+      setShareNotice(error.message || String(error), true);
+    } finally {
+      shareBusy = false;
+      renderShareDialog();
+    }
+  };
+
+  const runShareAction = async fn => {
+    if (shareBusy) return;
+    shareBusy = true;
+    renderShareDialog();
+    try { await fn(); }
+    catch (error) { setShareNotice(error.message || String(error), true); }
+    finally { shareBusy = false; renderShareDialog(); }
+  };
+
+  if (shareBtn) bind('shareBtn', openShareDialog);
+  if (shareMenuBtn) bind('shareSettings', openShareDialog);
+  bind('shareClose', () => closeDialog(shareDialog));
+  shareDialog.addEventListener('cancel', e => { e.preventDefault(); closeDialog(shareDialog); });
+  shareDialog.addEventListener('click', e => { if (e.target === shareDialog) closeDialog(shareDialog); });
+
+  const openServerConfig = () => {
+    editingServer = true;
+    $('shareServiceUrl').value = shareState.url || '';
+    $('shareAccessKey').value = '';
+    setShareNotice('');
+    renderShareDialog();
+  };
+  bind('shareEditServerA', openServerConfig);
+  bind('shareEditServerB', openServerConfig);
+  bind('shareConfigCancel', () => { editingServer = false; setShareNotice(''); renderShareDialog(); });
+
+  bind('shareConfigSave', () => runShareAction(async () => {
+    const res = await api.shareConfigure({
+      url: $('shareServiceUrl').value,
+      adminKey: $('shareAccessKey').value,
+    });
+    $('shareAccessKey').value = '';
+    editingServer = false;
+    shareState = { ...shareState, ...res };
+    if (note) {
+      try { shareState = await api.shareGet(note.id); }
+      catch (err) { setShareNotice(err.message || String(err), true); return; }
+    }
+    setShareNotice('Share server saved');
+  }));
+
+  bind('sharePublish', () => runShareAction(async () => {
+    if (!note || !prepareClose()) return;
+    setShareNotice('Publishing snapshot…');
+    shareState = await api.sharePublish(note.id);
+    const copied = await copyShareUrl(shareState.share?.url);
+    setShareNotice(copied ? 'Share link created and copied to clipboard' : 'Share link created');
+  }));
+
+  bind('shareUpdate', () => runShareAction(async () => {
+    if (!note || !prepareClose()) return;
+    setShareNotice('Updating snapshot…');
+    shareState = await api.sharePublish(note.id);
+    setShareNotice('Snapshot updated · same link');
+  }));
+
+  bind('shareCopyLink', async () => {
+    const copied = await copyShareUrl(shareState.share?.url);
+    setShareNotice(copied ? 'Link copied to clipboard' : 'Select and copy the link above');
+  });
+
+  bind('shareOpenLink', async () => {
+    if (shareState.share?.url) await api.external?.(shareState.share.url);
+  });
+
+  bind('shareRevoke', () => runShareAction(async () => {
+    if (!note) return;
+    setShareNotice('Stopping share…');
+    shareState = await api.shareRevoke(note.id);
+    setShareNotice('Link stopped · visitors can no longer view this note');
+  }));
+}

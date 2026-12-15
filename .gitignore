@@ -16,3 +16,7 @@ test-updater-data/
 work/
 mobile-dist/
 .openai/site-workflow*
+share-service/node_modules/
+share-service/.vercel/
+share-service/public/
+share-service/lib/protocol.js

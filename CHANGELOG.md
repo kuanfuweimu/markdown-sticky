@@ -1,5 +1,14 @@
 # 更新日志
 
+## 1.16.0 — 2026-12-15
+
+- 新增免登录只读分享页（`/s/<token>`）：点击工具栏链接图标或 `⋯ → Share link` 可将当前便签发布为公开只读快照链接，访客无需任何账号登录即可查看。
+- 分享页原生支持 **Outline（大纲）与 Mind Map（思维导图）实时切换**，完整保留层级编号（`1.` / `1.1` / `1.1.1`）、分支折叠、待办进度统计、明暗主题切换、图片灯箱预览与一键复制 Markdown。
+- 采用**手动快照更新**机制：本地编辑不会自动泄漏到公开页面，直到你手动点击 **Update snapshot**（保持原链接不变）；支持一键 **Stop sharing** 立即撤销链接，图片按单条分享白名单受控访问且全站设置 `noindex` / `no-referrer`。
+- Added a zero-login read-only share page (`/s/<token>`): click the toolbar link button or `⋯ → Share link` to publish a read-only snapshot link that anyone can open without signing in.
+- The share page supports live switching between **Outline** and **Mind Map**, preserving hierarchical numbering (`1.` / `1.1` / `1.1.1`), branch folding, to-do progress badges, light/dark toggle, image lightbox preview, and one-click Copy Markdown.
+- Uses **manual snapshot updates**: local edits stay private until you click **Update snapshot** (keeping the same URL); **Stop sharing** revokes access immediately, images are restricted per-share via an asset allowlist, and share pages send `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`.
+
 ## 1.15.1 — 2026-12-14
 
 - 缩小 All notes 便签卡片尺寸：桌面端卡片网格最小宽度 `150px → 112px`，比例由 `2:3` 调整为更紧凑的 `5:6`，同步微调内边距与字号（窄窗下同屏可一次看到更多便签）；移动端同步收紧卡片网格。便签存储与其余功能不变。

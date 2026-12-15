@@ -1,5 +1,7 @@
 import { BrowserStore, BrowserAssets } from './browser-store.js';
 import { CloudClient, SyncEngine } from './cloud-sync.js';
+import { ShareClient } from './share-client.js';
+import { normalizeBaseUrl } from './share-protocol.js';
 const store = new BrowserStore(localStorage), assets = new BrowserAssets(indexedDB);
 let active, engine, timer, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
 const statusListeners = new Set();
@@ -73,6 +75,57 @@ async function start() {
     cloudPairDevice: pairDevice,
     cloudDisconnect: async () => { localStorage.setItem('markdown-sticky:cloud-enabled', '0'); clearTimeout(timer); if (engine.running) await engine.running.catch(() => {}); localStorage.removeItem('markdown-sticky:device-token'); configureEngine(); state({ state: 'disabled', message: 'Disconnected · local notes kept' }); },
     onCloud: fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
+    shareStatus: async () => {
+      const url = localStorage.getItem('markdown-sticky:share-url') || '';
+      const key = localStorage.getItem('markdown-sticky:share-key') || '';
+      if (url && key) return { configured: true, url };
+      if (deviceToken()) return { configured: true, url: location.origin };
+      return { configured: false, url };
+    },
+    shareConfigure: async ({ url, adminKey }) => {
+      const clean = normalizeBaseUrl(url);
+      if (!/^https:\/\//i.test(clean)) throw Error('Share service URL must use https://');
+      const existingKey = localStorage.getItem('markdown-sticky:share-key') || '';
+      const key = (adminKey || '').trim() || existingKey;
+      if (!key) throw Error('Enter the share access key');
+      localStorage.setItem('markdown-sticky:share-url', clean);
+      localStorage.setItem('markdown-sticky:share-key', key);
+      return { configured: true, url: clean };
+    },
+    shareGet: async (id = active) => {
+      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
+      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
+      const token = deviceToken();
+      if (!(customUrl && customKey) && !token) return { configured: false, url: customUrl, share: null, dirty: false };
+      const client = customUrl && customKey
+        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
+        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
+      const remote = await client.get(id);
+      return { configured: true, url: customUrl || location.origin, share: remote, dirty: false };
+    },
+    sharePublish: async (id = active, options = {}) => {
+      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
+      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
+      const token = deviceToken();
+      if (!(customUrl && customKey) && !token) throw Error('Share service is not configured yet');
+      const client = customUrl && customKey
+        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
+        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
+      const n = store.read(id) || current();
+      const share = await client.publish(n, { ...options, readAsset: rel => assets.get(rel) });
+      return { configured: true, url: customUrl || location.origin, share, dirty: false };
+    },
+    shareRevoke: async (id = active) => {
+      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
+      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
+      const token = deviceToken();
+      if (!(customUrl && customKey) && !token) throw Error('Share service is not configured yet');
+      const client = customUrl && customKey
+        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
+        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
+      await client.revoke(id);
+      return { configured: true, url: customUrl || location.origin, share: null, dirty: false };
+    },
   };
   window.addEventListener('storage', event => { if (event.key?.startsWith('markdown-sticky:note:')) { store.notify(); schedule(); } });
   window.addEventListener('online', schedule);

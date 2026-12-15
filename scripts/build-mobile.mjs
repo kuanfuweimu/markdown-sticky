@@ -6,6 +6,7 @@ fs.mkdirSync('mobile-dist/dist', { recursive: true });
 fs.mkdirSync('dist/server', { recursive: true });
 fs.mkdirSync('dist/.openai', { recursive: true });
 await build({ entryPoints: ['src/browser-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/mobile.js', target: 'es2022', minify: true });
+await build({ entryPoints: ['src/share-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/share.js', target: 'es2022', minify: true });
 let html = fs.readFileSync('index.html', 'utf8')
   .replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, viewport-fit=cover')
   .replace("img-src 'self' data: note-asset:; connect-src 'none'", "img-src 'self' data: blob:; connect-src 'self'")
@@ -15,6 +16,7 @@ let html = fs.readFileSync('index.html', 'utf8')
   .replace('<p>Closing a window keeps its content;', '<p><strong>Mobile.</strong> Use the toolbar to indent lists. Drag the mind map to pan, pinch or use + / − to zoom. Open Cloud sync under ⋯ to enable your private cloud. Deleted notes have a local recovery copy; cloud deletion is versioned.</p><p>Closing a window keeps its content;');
 fs.writeFileSync('mobile-dist/index.html', html);
 fs.copyFileSync('style.css', 'mobile-dist/style.css'); fs.copyFileSync('web/mobile.css', 'mobile-dist/mobile.css');
+fs.copyFileSync('web/share.html', 'mobile-dist/share.html'); fs.copyFileSync('web/share.css', 'mobile-dist/share.css');
 for (const name of ['icon-192.png', 'icon-512.png']) fs.copyFileSync('assets/' + name, 'mobile-dist/' + name);
 fs.writeFileSync('mobile-dist/manifest.webmanifest', JSON.stringify({ id: '/', name: 'MulaNotes', short_name: 'MulaNotes', start_url: '/', scope: '/', display: 'standalone', background_color: '#000000', theme_color: '#000000', icons: [192, 512].map(size => ({ src: `/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })) }));
 fs.writeFileSync('mobile-dist/sw.js', fs.readFileSync('web/sw.js', 'utf8').replace('__VERSION__', version));

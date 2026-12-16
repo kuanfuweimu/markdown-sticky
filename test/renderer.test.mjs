@@ -281,3 +281,76 @@ test('pasting, dropping and picking images inserts standard Markdown images and 
   assert.deepEqual(errors, []);
   w.close();
 });
+test('pasting or dropping an image exposed in both files and items inserts it only once', async () => {
+  const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost', virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  const savedImages = [];
+  let seq = 0;
+  w.notes = {
+    load: async () => ({ id: 'dedupe-note', mode: 'rich', tone: 100, content: '# 去重\n\n正文', pinned: false, revision: 'r1' }),
+    save: () => ({ ok: true, id: 'dedupe-note', revision: 'r2' }),
+    saveImage: async payload => {
+      savedImages.push(payload);
+      return { src: `assets/11111111-1111-4000-8000-00000000000${++seq}.png` };
+    },
+  };
+  w.eval(fs.readFileSync('dist/renderer.js', 'utf8'));
+  const tick = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+  await tick(70);
+
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const makeFile = (name, size = 8, lastModified = 1700000000000) => ({
+    name, size, type: 'image/png', lastModified, arrayBuffer: async () => pngBytes.buffer,
+  });
+
+  // 1. Chromium/Electron paste: both clipboardData.files and clipboardData.items expose distinct File wrappers for the same image
+  const pasteEv = new w.Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(pasteEv, 'clipboardData', {
+    value: {
+      files: [makeFile('image.png')],
+      items: [{ kind: 'file', type: 'image/png', getAsFile: () => makeFile('image.png') }],
+      getData: () => '',
+    },
+  });
+  d.querySelector('.tiptap').dispatchEvent(pasteEv);
+  await tick(60);
+  assert.equal(savedImages.length, 1, 'paste must save only one image');
+  assert.equal(d.querySelectorAll('img.note-image').length, 1, 'paste must insert only one image node');
+
+  // 2. Chromium/Electron drop: both dataTransfer.files and dataTransfer.items expose distinct File wrappers for the same dropped image
+  const dropEv = new w.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(dropEv, 'dataTransfer', {
+    value: {
+      files: [makeFile('drop.png', 16)],
+      items: [{ kind: 'file', type: 'image/png', getAsFile: () => makeFile('drop.png', 16) }],
+      types: ['Files'],
+    },
+  });
+  d.getElementById('editorArea').dispatchEvent(dropEv);
+  await tick(60);
+  assert.equal(savedImages.length, 2, 'drop must save only one additional image');
+  assert.equal(d.querySelectorAll('img.note-image').length, 2, 'drop must insert only one additional image node');
+
+  // 3. Dropping two distinct images keeps both
+  const multiDropEv = new w.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(multiDropEv, 'dataTransfer', {
+    value: {
+      files: [makeFile('a.png', 24), makeFile('b.png', 32)],
+      items: [
+        { kind: 'file', type: 'image/png', getAsFile: () => makeFile('a.png', 24) },
+        { kind: 'file', type: 'image/png', getAsFile: () => makeFile('b.png', 32) },
+      ],
+      types: ['Files'],
+    },
+  });
+  d.getElementById('editorArea').dispatchEvent(multiDropEv);
+  await tick(60);
+  assert.equal(savedImages.length, 4, 'dropping two distinct images saves both once each');
+  assert.equal(d.querySelectorAll('img.note-image').length, 4, 'dropping two distinct images inserts both once each');
+
+  assert.deepEqual(errors, []);
+  w.close();
+});

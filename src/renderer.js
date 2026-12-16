@@ -88,18 +88,31 @@ function flush(force = false) {
 const IMAGE_FILE_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 function extractImageFiles(dataTransfer) {
   if (!dataTransfer) return [];
-  const out = [];
-  const seen = new Set();
-  const add = file => {
-    if (!file || seen.has(file)) return;
-    if ((file.type && file.type.startsWith('image/')) || IMAGE_FILE_RE.test(file.name || '')) {
+  const isImageFile = file => !!file && ((file.type && file.type.startsWith('image/')) || IMAGE_FILE_RE.test(file.name || ''));
+  const collect = list => {
+    const out = [];
+    const seen = new Set();
+    const seenKeys = new Set();
+    for (const file of list) {
+      if (!isImageFile(file) || seen.has(file)) continue;
+      const key = file.size > 0 ? `${file.path || ''}|${file.name || ''}|${file.size}|${file.type || ''}|${file.lastModified || 0}` : '';
+      if (key && seenKeys.has(key)) continue;
       seen.add(file);
+      if (key) seenKeys.add(key);
       out.push(file);
     }
+    return out;
   };
-  for (const file of dataTransfer.files || []) add(file);
-  for (const item of dataTransfer.items || []) if (item.kind === 'file') add(item.getAsFile?.());
-  return out;
+  // Chromium/Electron exposes the same pasted or dropped image in both dataTransfer.files and
+  // dataTransfer.items, and item.getAsFile() creates a fresh File wrapper each call. Reading both
+  // lists inserts every image twice; prefer files when present and fall back to items otherwise.
+  const fromFiles = collect(dataTransfer.files || []);
+  if (fromFiles.length) return fromFiles;
+  const itemFiles = [];
+  for (const item of dataTransfer.items || []) {
+    if (item?.kind === 'file') itemFiles.push(item.getAsFile?.());
+  }
+  return collect(itemFiles);
 }
 async function readFileBytes(file) {
   if (typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
@@ -487,6 +500,7 @@ $('rich').addEventListener('paste', e => {
   if (plain.trim()) return;
   e.preventDefault();
   e.stopPropagation();
+  e.stopImmediatePropagation?.();
   importImageFiles(files).catch(report);
 }, true);
 $('rich').addEventListener('dblclick', e => {

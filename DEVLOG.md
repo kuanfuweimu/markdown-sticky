@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-16 · v1.16.2 · 修复粘贴/拖入图片重复插入 / Fix duplicate image paste and drop
+
+修复 `src/renderer.js` 中 `extractImageFiles(dataTransfer)` 同时遍历 `dataTransfer.files` 与 `dataTransfer.items` 导致的图片双份插入缺陷：在 Chromium/Electron 下，单次截图粘贴或文件拖拽会同时填充 `files` 和 `items`，且 `item.getAsFile()` 每次返回新的 `File` 包装实例，使原有的 `Set` 引用去重失效，导致每张图被保存两次并插入两个节点。现改为优先提取 `dataTransfer.files`（仅当 `files` 中不含图片时再回退读取 `dataTransfer.items`），并在单个列表内补充路径/文件名/大小/类型/修改时间签名去重，同时在粘贴捕获监听器中追加 `stopImmediatePropagation()`。在 `test/renderer.test.mjs` 新增模拟真实 Chromium 双重暴露的粘贴、单图拖拽与多图拖拽回归测试；全量 126 项自动化测试通过，Windows x64 发布包与移动端已重新构建并核验不含 `data/` 目录及 SHA-256；未通过桌面或浏览器 UI 自动化操作本机窗口，运行中的已安装实例需重启更新后生效。
+
+Fixed duplicate image insertion in `src/renderer.js` (`extractImageFiles`): in Chromium/Electron, a single pasted or dropped image appears in both `dataTransfer.files` and `dataTransfer.items`, and `item.getAsFile()` returns a fresh `File` wrapper object on every call, defeating reference-only `Set` deduplication and saving/inserting every image twice. Updated `extractImageFiles` to prefer `dataTransfer.files` and fall back to `dataTransfer.items` only when no images were found in `files`, added metadata-key deduplication within the chosen list, and added `stopImmediatePropagation()` to the capture-phase paste handler. Added regression tests in `test/renderer.test.mjs` covering real Chromium dual `files`+`items` paste, single-image drop, and multi-image drop; all 126 automated tests passed, Windows x64 and mobile builds completed, and release archive contents, SHA-256, and absence of `data/` were verified. No desktop or browser UI automation was used; running installed windows require restart/update to activate.
+
 ## 2026-12-15 · v1.16.1 · 英文字体切换为 Sk-Modernist / Sk-Modernist English typography
 
 内置 `assets/fonts/Sk-Modernist-{Regular,Bold,Mono}.otf` 字体资产并在 `style.css`、`schedule.css`、`web/mobile.css` 与 `src/mindmap-view.js` 测宽字体栈中将 `Sk-Modernist` 设为英文优先字体（Regular 映射 400–500、Bold 映射 600–900，中文无缝回退系统字体）。同步更新 `scripts/build-share.mjs` 与 `scripts/build-mobile.mjs` 打包字体，并重新部署 Vercel 公开分享页使访客端免装字体即可呈现一致排版。全量 125 项自动化测试通过，Windows x64 发布包已验证含字体文件且不含 `data/` 目录；未通过桌面或浏览器 UI 自动化验收实机界面，运行中的已安装窗口需重启更新后生效。

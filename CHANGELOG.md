@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.16.2 — 2026-12-16
+
+- 修复粘贴或拖入图片时重复插入两张相同图片并保存两份素材文件的问题：在 Chromium/Electron 中，同一张图会同时出现在 `dataTransfer.files` 与 `dataTransfer.items` 中且 `item.getAsFile()` 返回不同对象引用，原引用去重失效；现优先读取 `files`（无图片时再回退 `items`）并补充签名去重。
+- Fixed pasting or dropping images inserting two identical copies and saving duplicate asset files: Chromium/Electron exposes the same image in both `dataTransfer.files` and `dataTransfer.items` with distinct `File` wrapper instances from `item.getAsFile()`, bypassing reference-only deduplication; now prefers `files` with fallback to `items` and key-based deduplication.
+
 ## 1.16.1 — 2026-12-15
 
 - 英文字体切换为 **Sk-Modernist**（内置 `Sk-Modernist-Regular`、`Sk-Modernist-Bold` 及行内代码 `Sk-Modernist-Mono`），同步覆盖桌面主窗口、日历窗口、思维导图节点测宽、移动端 PWA 与公开分享页；中文继续平滑回退系统字体。

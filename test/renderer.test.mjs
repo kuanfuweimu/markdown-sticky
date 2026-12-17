@@ -77,7 +77,7 @@ test('dark tones switch the whole window to light ink', async () => {
   const body=w.document.body;
   assert.equal(body.style.getPropertyValue('--paper'),'hsl(0 0% 100%)');
   w.document.querySelector('[data-tone="100"]').click();
-  assert.equal(body.style.getPropertyValue('--ink'),'#f2f2f2');
+  assert.equal(body.style.getPropertyValue('--ink'),'#f6effc');
   assert.equal(body.style.colorScheme,'dark');
   await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(JSON.stringify(metas),'[{"tone":100}]');

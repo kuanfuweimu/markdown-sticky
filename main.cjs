@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, screen, systemPreferences, protocol, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const plum = require('./src/plum.cjs');
 const { NoteStore } = require('./store.cjs');
 const { AutoUpdater } = require('./updater.cjs');
 const { DesktopCloud } = require('./cloud-desktop.cjs');
@@ -32,7 +33,7 @@ function showSchedule(from) {
   const win = scheduleWindow = new BrowserWindow({
     width, height, minWidth: 580, minHeight: 440, show: false, autoHideMenuBar: true,
     x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
-    backgroundColor: dark ? '#1c1c1c' : '#ffffff', title: 'Calendar · MulaNotes',
+    backgroundColor: dark ? plum(100) : '#ffffff', title: 'Calendar · MulaNotes',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'schedule-preload.cjs'), contextIsolation: true,
       sandbox: true, nodeIntegration: false, spellcheck: false },
@@ -51,7 +52,11 @@ function notifyUpdateState(state) {
 }
 function refreshNotes() { if (store.sync().length) notifyNotesChanged(); }
 const welcome = () => `# MulaNotes\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
-const toneHex = tone => { const v = Math.round((100 - Math.max(0, Math.min(100, Number(tone) || 0))) * 2.55).toString(16).padStart(2, '0'); return '#' + v + v + v; };
+const toneHex = tone => {
+  const value = Math.round(Math.max(0, Math.min(100, Number(tone) || 0)));
+  if (value > 55) return plum(value);
+  return '#' + Math.round((100 - value) * 2.55).toString(16).padStart(2, '0').repeat(3);
+};
 // Keeps a Start menu entry pointing at this copy of the app, with the AppUserModelID so pinned tiles and taskbar windows group together.
 function ensureStartMenuShortcut() {
   if (process.platform !== 'win32' || !app.isPackaged) return;

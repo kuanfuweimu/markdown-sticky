@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-17 · v1.16.3 · 暗紫色桌面主题 / Dark plum desktop theme
+
+- 窗口与编辑器共用色调函数。保留原深浅阈值，所有 45 个深色档位均检查正文对比度和亮度顺序。127 项测试通过。已核对本地 Windows 安装包包含新的主题模块且未包含用户数据。未检查运行中的窗口外观，未发布远程版本。
+- The window and editor share a tone function. The light/dark threshold is unchanged. Tests check text contrast and brightness order across all 45 dark steps. All 127 tests passed. The local Windows build includes the theme module and excludes user data. Live window appearance was not checked. No remote release was published.
+
 ## 2026-12-16 · v1.16.2 · 修复粘贴/拖入图片重复插入 / Fix duplicate image paste and drop
 
 修复 `src/renderer.js` 中 `extractImageFiles(dataTransfer)` 同时遍历 `dataTransfer.files` 与 `dataTransfer.items` 导致的图片双份插入缺陷：在 Chromium/Electron 下，单次截图粘贴或文件拖拽会同时填充 `files` 和 `items`，且 `item.getAsFile()` 每次返回新的 `File` 包装实例，使原有的 `Set` 引用去重失效，导致每张图被保存两次并插入两个节点。现改为优先提取 `dataTransfer.files`（仅当 `files` 中不含图片时再回退读取 `dataTransfer.items`），并在单个列表内补充路径/文件名/大小/类型/修改时间签名去重，同时在粘贴捕获监听器中追加 `stopImmediatePropagation()`。在 `test/renderer.test.mjs` 新增模拟真实 Chromium 双重暴露的粘贴、单图拖拽与多图拖拽回归测试；全量 126 项自动化测试通过，Windows x64 发布包与移动端已重新构建并核验不含 `data/` 目录及 SHA-256；未通过桌面或浏览器 UI 自动化操作本机窗口，运行中的已安装实例需重启更新后生效。

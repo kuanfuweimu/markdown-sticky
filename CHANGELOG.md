@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.16.3 — 2026-12-17
+
+- 桌面深色模式采用暗紫底色与浅色文字，覆盖编辑器、笔记列表、菜单和日历。保留浅色模式、亮度滑杆和每条笔记的原有色调值。
+- The desktop dark theme now uses dark plum backgrounds and light text in the editor, note list, menus and calendar. Light mode, the tone slider and saved per-note values remain available.
+
 ## 1.16.2 — 2026-12-16
 
 - 修复粘贴或拖入图片时重复插入两张相同图片并保存两份素材文件的问题：在 Chromium/Electron 中，同一张图会同时出现在 `dataTransfer.files` 与 `dataTransfer.items` 中且 `item.getAsFile()` 返回不同对象引用，原引用去重失效；现优先读取 `files`（无图片时再回退 `items`）并补充签名去重。

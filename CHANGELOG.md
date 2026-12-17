@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.16.4 — 2026-12-17
+
+- 桌面版默认深色背景改为 `#170034`。编辑器、笔记列表、菜单和日历采用同一套深紫配色。浅色模式和各条笔记已保存的亮度不变。
+- The default desktop dark background is now `#170034`. The editor, note list, menus and calendar share the same deep purple palette. Light mode and saved per-note brightness settings are unchanged.
+
 ## 1.16.3 — 2026-12-17
 
 - 桌面深色模式采用暗紫底色与浅色文字，覆盖编辑器、笔记列表、菜单和日历。保留浅色模式、亮度滑杆和每条笔记的原有色调值。

@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-17 · v1.16.4 · 深紫底色 / Deep purple background
+
+- 将 Tone 100% 的底色设为 `#170034`，同步窗口初始背景、滑杆和日历样式。127 项测试通过，覆盖 45 档深色亮度与正文对比度。已核对 Windows x64 包内配色、数据排除和 SHA-256。未目视检查运行中的窗口。
+- Set the Tone 100% background to `#170034` and matched the initial window, slider and calendar colors. All 127 tests passed, including brightness and text contrast checks across 45 dark tones. Verified the Windows x64 package colors, exclusion of user data and SHA-256 checksum. Live windows were not visually inspected.
+
 ## 2026-12-17 · v1.16.3 · 暗紫色桌面主题 / Dark plum desktop theme
 
 - 窗口与编辑器共用色调函数。保留原深浅阈值，所有 45 个深色档位均检查正文对比度和亮度顺序。127 项测试通过。已核对本地 Windows 安装包包含新的主题模块且未包含用户数据。未检查运行中的窗口外观，未发布远程版本。

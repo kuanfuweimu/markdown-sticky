@@ -8,7 +8,7 @@ test('light/dark switch mirrors the tone and always flips', () => {
 });
 test('tone maps white to dark plum and flips ink for dark paper', () => {
   assert.equal(palette(0).vars.paper, 'hsl(0 0% 100%)');
-  assert.equal(palette(100).vars.paper, '#20162b');
+  assert.equal(palette(100).vars.paper, '#170034');
   assert.equal(palette(30).dark, false);
   assert.equal(palette(70).dark, true);
   assert.equal(palette(undefined).vars.paper, 'hsl(0 0% 100%)');

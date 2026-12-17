@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.16.4",
+  "version": "1.16.5",
   "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -34,7 +34,6 @@
       "share-desktop.cjs",
       "calendar.cjs",
       "google-calendar.cjs",
-      "src/plum.cjs",
       "src/cloud-sync.js",
       "src/share-client.js",
       "src/share-protocol.js",
@@ -69,6 +68,7 @@
     "@tiptap/starter-kit": "^3.32.0"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "electron": "^45.0.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",

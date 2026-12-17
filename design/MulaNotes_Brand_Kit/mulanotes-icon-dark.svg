@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs><clipPath id="tileClip"><rect x="20.48" y="20.48" width="471.04" height="471.04" rx="109.28"/></clipPath></defs>
-  <rect x="20.48" y="20.48" width="471.04" height="471.04" rx="109.28" fill="#121213" stroke="#2C2C2E" stroke-width="3.77"/>
+  <rect x="20.48" y="20.48" width="471.04" height="471.04" rx="109.28" fill="#170034" stroke="#311c4a" stroke-width="3.77"/>
   <g clip-path="url(#tileClip)">
     <line x1="102.91" y1="20.48" x2="102.91" y2="491.52" stroke="rgba(255,255,255,0.16)" stroke-width="4.71"/>
     <line x1="108.33" y1="20.48" x2="108.33" y2="491.52" stroke="rgba(255,255,255,0.055)" stroke-width="3.30"/>

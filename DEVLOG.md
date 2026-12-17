@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-17 · v1.16.5 · 深紫图标与黑灰界面 / Deep purple icon and neutral dark UI
+
+- 图标构建改用品牌标准和小尺寸两份 SVG，恢复 1.16.2 的界面色调和窗口背景。127 项测试通过。已检查图标预览、Windows 可执行文件内的 9 个尺寸、发布包数据排除和 SHA-256。未目视验收 Windows 图标缓存和运行中的窗口。
+- The icon build uses the regular and small-size brand SVGs. Restored the UI palette and window backgrounds from 1.16.2. All 127 tests passed. Checked the icon preview, nine sizes embedded in the Windows executable, exclusion of user data and the package SHA-256 checksum. The Windows icon cache and live windows were not visually inspected.
+
 ## 2026-12-17 · v1.16.4 · 深紫底色 / Deep purple background
 
 - 将 Tone 100% 的底色设为 `#170034`，同步窗口初始背景、滑杆和日历样式。127 项测试通过，覆盖 45 档深色亮度与正文对比度。已核对 Windows x64 包内配色、数据排除和 SHA-256。未目视检查运行中的窗口。

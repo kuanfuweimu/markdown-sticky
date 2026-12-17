@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.16.5 — 2026-12-17
+
+- 仅应用图标使用深紫底色 `#170034`，保留原有的白色 m 和书脊。桌面编辑器、列表、菜单和日历恢复 1.16.2 的黑灰深色主题。各条便签的亮度设置不变。
+- Only the app icon uses the deep purple background `#170034`, with the original white m and book spine. The desktop editor, list, menus and calendar return to the black and gray dark theme from 1.16.2. Saved note brightness settings are unchanged.
+
 ## 1.16.4 — 2026-12-17
 
 - 桌面版默认深色背景改为 `#170034`。编辑器、笔记列表、菜单和日历采用同一套深紫配色。浅色模式和各条笔记已保存的亮度不变。

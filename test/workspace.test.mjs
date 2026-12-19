@@ -30,7 +30,7 @@ function memoryVault(initial = { links: {} }) {
 
 function createStrictMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', token = 'sync-token-1' } = {}) {
   const blobs = new Map(), trees = new Map(), commits = new Map(), refs = new Map();
-  const storeBlob = buf => { const b = Buffer.from(buf); const id = sha1(b); blobs.set(id, b); return id; };
+  const storeBlob = buf => { const b = Buffer.from(buf); const id = sha1(Buffer.concat([Buffer.from(`blob ${b.length}\0`, 'utf8'), b])); blobs.set(id, b); return id; };
   const storeTree = map => { const s = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])); const id = sha1(JSON.stringify(s)); trees.set(id, new Map(s)); return id; };
   const storeCommit = ({ treeSha, parents, message }) => { const id = sha1(JSON.stringify({ treeSha, parents, message, seq: commits.size })); commits.set(id, { treeSha, parents, message }); return id; };
   const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } });
@@ -57,7 +57,7 @@ function createStrictMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main
     if (p === '/git/trees' && m === 'POST') {
       const body = JSON.parse(options.body);
       const map = body.base_tree ? new Map(trees.get(body.base_tree)) : new Map();
-      for (const e of body.tree || []) { if (e.sha === null) map.delete(e.path); else map.set(e.path, e.sha); }
+      for (const e of body.tree || []) { if (e.sha === null) map.delete(e.path); else if (typeof e.content === 'string') map.set(e.path, storeBlob(Buffer.from(e.content, 'utf8'))); else map.set(e.path, e.sha); }
       return json({ sha: storeTree(map) }, 201);
     }
     if (p === '/git/commits' && m === 'POST') {

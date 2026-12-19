@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.18.4 — 2026-12-19
+
+- **彻底解决大批量便签同步触发 GitHub 403 二级限流的问题**：所有 `.md` 便签与 JSON 配置改为通过 GitHub `POST /git/trees` 内联 `content` 分块批量提交（每块 ≤150 条 / ≤3 MB），429 条便签从 430+ 次请求骤降至 3~5 次请求，不再触发二次限流；同时准确区分 HTTP 403 限流与 401 令牌失效提示。
+- **Eliminated GitHub 403 secondary rate limits during large note syncs**: switched Markdown notes and JSON metadata from per-file `POST /git/blobs` to chunked inline `content` entries in `POST /git/trees` (≤150 files / ≤3 MB per chunk), cutting 429-note pushes from 430+ API calls to ~5 calls, and distinguished 403 rate limits from invalid-token errors.
+
 ## 1.18.3 — 2026-12-19
 
 - 移除 `⋯` 菜单底部的 `Check for updates` 按钮和 `Auto-update` 复选框，默认始终开启后台自动更新（启动后与每小时静默检测下载，就绪后自动在退出时或点击横幅完成更新）。

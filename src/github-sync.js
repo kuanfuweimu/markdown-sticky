@@ -28,6 +28,16 @@ function extractTitle(content) {
   return first ? first.replace(/^#+\s*/, '').slice(0, 70) || 'Untitled' : 'Untitled';
 }
 
+async function gitBlobSha(text) {
+  const content = new TextEncoder().encode(String(text ?? ''));
+  const header = new TextEncoder().encode(`blob ${content.byteLength}\0`);
+  const full = new Uint8Array(header.byteLength + content.byteLength);
+  full.set(header, 0);
+  full.set(content, header.byteLength);
+  const digest = await globalThis.crypto.subtle.digest('SHA-1', full);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function normalizeRepo(raw) {
   let value = String(raw || '').trim();
   if (!value) throw new Error('Enter a GitHub repository (owner/repo)');
@@ -82,8 +92,21 @@ export class GitHubClient {
       signal: AbortSignal.timeout(30000),
     });
     if (!res.ok && !allowStatuses.includes(res.status)) {
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('GitHub token is invalid or lacks repository access');
+      if (res.status === 429) {
+        throw new Error('GitHub rate limit reached · will auto-retry shortly');
+      }
+      if (res.status === 403) {
+        const retryAfter = res.headers?.get?.('retry-after');
+        const remaining = res.headers?.get?.('x-ratelimit-remaining');
+        let detail = '';
+        try { detail = String((await res.json())?.message || ''); } catch {}
+        if (retryAfter || remaining === '0' || /rate limit|abuse|secondary/i.test(detail)) {
+          throw new Error('GitHub rate limit reached · will auto-retry shortly');
+        }
+        throw new Error('GitHub token lacks repository access');
+      }
+      if (res.status === 401) {
+        throw new Error('GitHub token is invalid or expired');
       }
       if (res.status === 404) {
         throw new Error(`GitHub repository ${this.repo} or branch ${this.branch} not found`);
@@ -192,23 +215,45 @@ export class GitHubClient {
   }
 
   async commitTree({ parentSha, baseTreeSha, entries, message }) {
-    const treeRes = await this.request(`/repos/${this.repo}/git/trees`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...(baseTreeSha ? { base_tree: baseTreeSha } : {}),
-        tree: entries,
-      }),
-    });
-    const treeData = await treeRes.json();
-    if (!treeData?.sha) throw new Error('Failed to create GitHub tree');
+    // Chunk large inline-content tree updates so hundreds of notes commit in a few requests without hitting payload or rate limits.
+    const MAX_CHUNK_ITEMS = 150;
+    const MAX_CHUNK_BYTES = 3_000_000;
+    const chunks = [];
+    let current = [];
+    let currentBytes = 0;
+    for (const entry of entries) {
+      const size = typeof entry.content === 'string' ? entry.content.length * 2 + 128 : 160;
+      if (current.length >= MAX_CHUNK_ITEMS || (current.length > 0 && currentBytes + size > MAX_CHUNK_BYTES)) {
+        chunks.push(current);
+        current = [];
+        currentBytes = 0;
+      }
+      current.push(entry);
+      currentBytes += size;
+    }
+    if (current.length) chunks.push(current);
+
+    let currentTreeSha = baseTreeSha || null;
+    for (const chunk of chunks) {
+      const treeRes = await this.request(`/repos/${this.repo}/git/trees`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(currentTreeSha ? { base_tree: currentTreeSha } : {}),
+          tree: chunk,
+        }),
+      });
+      const treeData = await treeRes.json();
+      if (!treeData?.sha) throw new Error('Failed to create GitHub tree');
+      currentTreeSha = treeData.sha;
+    }
 
     const commitRes = await this.request(`/repos/${this.repo}/git/commits`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message,
-        tree: treeData.sha,
+        tree: currentTreeSha,
         parents: [parentSha],
       }),
     });
@@ -225,7 +270,7 @@ export class GitHubClient {
     if (refRes.status === 422) {
       return { conflict: true };
     }
-    return { conflict: false, commitSha: commitData.sha, treeSha: treeData.sha };
+    return { conflict: false, commitSha: commitData.sha, treeSha: currentTreeSha };
   }
 }
 
@@ -467,42 +512,37 @@ export class GitHubSyncEngine {
 
         if (pendingUploads.length > 0) {
           await ensureRepoInitialized();
-          // Upload blobs with bounded concurrency (8) so large imports sync fast without blocking.
-          const CONCURRENCY = 8;
-          let cursor = 0;
-          const worker = async () => {
-            while (cursor < pendingUploads.length) {
-              const { id, sent, nextVersion } = pendingUploads[cursor++];
-              for (const assetName of assetsIn(sent)) {
-                const repoAssetPath = 'notes/' + assetName;
-                if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
-                  this.adapter.markUploaded(assetName);
-                  continue;
-                }
-                const bytes = await this.adapter.asset(assetName);
-                if (!bytes) throw new Error('Image missing locally; note is kept pending');
-                queuedAssets.add(repoAssetPath);
-                const assetSha = await this.client.createBlobBytes(bytes);
-                treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
+          // Text notes go inline inside POST /git/trees (zero POST /git/blobs per note — avoids GitHub secondary rate limits!).
+          // Only binary images upload via POST /git/blobs sequentially.
+          for (const { id, sent, nextVersion } of pendingUploads) {
+            for (const assetName of assetsIn(sent)) {
+              const repoAssetPath = 'notes/' + assetName;
+              if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
                 this.adapter.markUploaded(assetName);
+                continue;
               }
-              const mdSha = await this.client.createBlobText(sent.content);
-              treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: mdSha });
-              nextMetaNotes[id] = {
-                id,
-                title: extractTitle(sent.content),
-                tone: sent.tone,
-                archived: sent.archived,
-                conflictOf: sent.conflictOf,
-                updated: sent.updated,
-                deleted: false,
-                version: nextVersion,
-                contentSha: mdSha,
-              };
-              pushed.push({ id, note: sent, version: nextVersion, blobSha: mdSha });
+              const bytes = await this.adapter.asset(assetName);
+              if (!bytes) throw new Error('Image missing locally; note is kept pending');
+              queuedAssets.add(repoAssetPath);
+              const assetSha = await this.client.createBlobBytes(bytes);
+              treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
+              this.adapter.markUploaded(assetName);
             }
-          };
-          await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingUploads.length) }, worker));
+            const mdSha = await gitBlobSha(sent.content);
+            treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', content: sent.content });
+            nextMetaNotes[id] = {
+              id,
+              title: extractTitle(sent.content),
+              tone: sent.tone,
+              archived: sent.archived,
+              conflictOf: sent.conflictOf,
+              updated: sent.updated,
+              deleted: false,
+              version: nextVersion,
+              contentSha: mdSha,
+            };
+            pushed.push({ id, note: sent, version: nextVersion, blobSha: mdSha });
+          }
         }
 
         // Reconcile optional extra JSON files (e.g. workspace.json, calendar-sync.json)
@@ -534,8 +574,8 @@ export class GitHubSyncEngine {
               if (remoteEntry && !remoteChanged && base && base.text === localText) continue;
               if (remoteText !== null && localText === remoteText) continue;
               await ensureRepoInitialized();
-              const sha = await this.client.createBlobText(localText);
-              treeEntries.push({ path: name, mode: '100644', type: 'blob', sha });
+              const sha = await gitBlobSha(localText);
+              treeEntries.push({ path: name, mode: '100644', type: 'blob', content: localText });
               pushedExtras.push({ name, blobSha: sha, text: localText });
             }
           }
@@ -546,8 +586,7 @@ export class GitHubSyncEngine {
 
           if (pushed.length > 0) {
             const metaText = JSON.stringify({ schema: 1, notes: nextMetaNotes }, null, 2) + '\n';
-            const metaSha = await this.client.createBlobText(metaText);
-            treeEntries.push({ path: 'sync-meta.json', mode: '100644', type: 'blob', sha: metaSha });
+            treeEntries.push({ path: 'sync-meta.json', mode: '100644', type: 'blob', content: metaText });
           }
 
           const parts = [];

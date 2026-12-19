@@ -22,7 +22,7 @@ function createMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', isP
 
   const storeBlob = buf => {
     const buffer = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
-    const id = sha1(buffer);
+    const id = sha1(Buffer.concat([Buffer.from(`blob ${buffer.length}\0`, 'utf8'), buffer]));
     blobs.set(id, buffer);
     return id;
   };
@@ -146,6 +146,7 @@ function createMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', isP
         : new Map();
       for (const entry of body.tree || []) {
         if (entry.sha === null) map.delete(entry.path);
+        else if (typeof entry.content === 'string') map.set(entry.path, storeBlob(Buffer.from(entry.content, 'utf8')));
         else map.set(entry.path, entry.sha);
       }
       return json({ sha: storeTree(map) }, 201);

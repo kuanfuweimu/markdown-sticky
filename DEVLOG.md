@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.4 · GitHub 内联 Tree 批量提交与 403 限流区分 / Inline Git Tree batch commits & 403 rate-limit handling
+
+- 实机同步 429 条 Notion 便签时触发 GitHub `POST /git/blobs` 并发二级限流（HTTP 403）并被误报为 Token 无效。现改为在客户端本地计算标准 Git blob SHA-1（`sha1("blob " + len + "\0" + utf8)`），所有文本文件直接作为 `content` 内联提交进分块 `POST /git/trees`（≤150 文件 / ≤3 MB），仅二进制图片顺序调用 `POST /git/blobs`，并在 `GitHubClient.request` 区分 403 限流与 401/权限错误。全量 138 项测试通过三轮验收并构建发布 Windows x64 包。
+- Syncing 429 imported Notion notes triggered GitHub's HTTP 403 secondary rate limit on concurrent `POST /git/blobs` calls and was misreported as an invalid token. Switched all text notes and JSON files to chunked inline `content` in `POST /git/trees` with locally computed Git blob SHA-1 digests (keeping `POST /git/blobs` sequential for binary images only) and separated 403 rate-limit errors from auth failures. All 138 tests passed three acceptance runs and the Windows x64 package was built and published.
+
 ## 2026-12-19 · v1.18.3 · 精简更新菜单，默认常开自动更新 / Remove manual update buttons, always-on auto-update
 
 - 按用户截图反馈移除 `⋯` 菜单底部的 `#checkUpdate` 与 `#autoUpdate` 控件，保留静默下载、SHA-256 校验、就绪横幅与退出自动应用，并将后台轮询间隔缩短至 1 小时。全量 138 项测试通过三轮独立验收，已构建并发布 Windows x64 包。

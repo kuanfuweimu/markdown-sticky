@@ -588,7 +588,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
-  if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open) return;
+  if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open || $('workspaceDialog')?.open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
     if (isOpen($('cardMenu'))) { closeCardMenu(); return; }
@@ -602,6 +602,9 @@ document.addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (key === 'c' && e.altKey && api.showSchedule && !$('scheduleOpen').hidden) {
     e.preventDefault(); e.stopPropagation(); $('scheduleOpen').click(); return;
+  }
+  if (key === 'b' && e.altKey && api.showWorkspace && !$('workspaceOpen')?.hidden) {
+    e.preventDefault(); e.stopPropagation(); $('workspaceOpen').click(); return;
   }
   if (key === 'n') { e.preventDefault(); newNote().catch(report); }
   else if (key === 's') { e.preventDefault(); flush(); }
@@ -908,4 +911,55 @@ if (shareDialog && api.shareStatus) {
     shareState = await api.shareRevoke(note.id);
     setShareNotice('Link stopped · visitors can no longer view this note');
   }));
+}
+
+const wsBtn = $('workspaceOpen'), wsMenuBtn = $('workspaceAttach'), wsDialog = $('workspaceDialog');
+if (wsBtn && api.showWorkspace) {
+  wsBtn.hidden = false;
+  bind('workspaceOpen', () => { flush(); return api.showWorkspace(); });
+}
+if (wsMenuBtn && wsDialog && api.workspaceBoards && api.workspaceAttach) {
+  wsMenuBtn.hidden = false;
+  const openWsDialog = async () => {
+    if (!note || !prepareClose()) return;
+    dismiss($('menu'));
+    const data = await api.workspaceBoards();
+    const sel = $('workspaceDestSelect');
+    sel.replaceChildren();
+    const pageOpt = document.createElement('option');
+    pageOpt.value = 'page'; pageOpt.textContent = 'Pages (root)';
+    sel.append(pageOpt);
+    for (const b of data.boards || []) {
+      for (const col of b.columns || []) {
+        const opt = document.createElement('option');
+        opt.value = `board:${b.id}:${col.id}`;
+        opt.textContent = `${b.name} → ${col.name}`;
+        if (data.currentItem?.boardId === b.id && data.currentItem?.props?.[b.groupBy] === col.id) opt.selected = true;
+        sel.append(opt);
+      }
+    }
+    $('workspaceDialogDesc').textContent = data.currentItem
+      ? 'This note is already linked in your Workspace. Change its Board/column or open it directly.'
+      : 'Attach this sticky note to a Board or Pages without duplicating the file.';
+    wsDialog.showModal();
+  };
+  bind('workspaceAttach', openWsDialog);
+  bind('workspaceDialogClose', () => closeDialog(wsDialog));
+  wsDialog.addEventListener('cancel', e => { e.preventDefault(); closeDialog(wsDialog); });
+  wsDialog.addEventListener('click', e => { if (e.target === wsDialog) closeDialog(wsDialog); });
+  bind('workspaceAttachConfirm', async () => {
+    if (!note || !prepareClose()) return;
+    const val = $('workspaceDestSelect').value;
+    if (val === 'page') {
+      await api.workspaceAttach({ mode: 'page', open: true });
+    } else if (val.startsWith('board:')) {
+      const [, boardId, columnId] = val.split(':');
+      await api.workspaceAttach({ mode: 'board', boardId, columnId, open: true });
+    }
+    closeDialog(wsDialog);
+  });
+  bind('workspaceOpenDirect', async () => {
+    closeDialog(wsDialog);
+    await api.showWorkspace({ noteId: note?.id });
+  });
 }

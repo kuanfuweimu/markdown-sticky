@@ -2,17 +2,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
+function defaultFetch() {
+  try {
+    const electron = require('electron');
+    if (electron?.net?.fetch) {
+      return (url, options) => electron.net.fetch(url, options);
+    }
+  } catch {}
+  return globalThis.fetch;
+}
+
 class DesktopAdapter {
-  constructor(store, onChange) {
+  constructor(store, onChange, { workspace = null, calendar = null, getSecretKey = null } = {}) {
     this.store = store;
     this.notify = onChange;
+    this.workspace = workspace;
+    this.calendar = calendar;
+    this.getSecretKey = getSecretKey;
     this.file = path.join(store.root, 'runtime', 'cloud-state.json');
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.state = fs.existsSync(this.file)
       ? JSON.parse(fs.readFileSync(this.file, 'utf8'))
-      : { bases: {}, uploaded: {}, lastCommit: null };
+      : { bases: {}, uploaded: {}, lastCommit: null, extraBases: {} };
     if (!this.state.bases || typeof this.state.bases !== 'object') this.state.bases = {};
     if (!this.state.uploaded || typeof this.state.uploaded !== 'object') this.state.uploaded = {};
+    if (!this.state.extraBases || typeof this.state.extraBases !== 'object') this.state.extraBases = {};
   }
   persist() { this.store.atomic(this.file, JSON.stringify(this.state)); }
   snapshot() {
@@ -26,6 +40,33 @@ class DesktopAdapter {
     this.state.bases[id] = record;
     try { this.persist(); } catch (e) { this.state.bases[id] = previous; throw e; }
   }
+  extraBases() { return this.state.extraBases; }
+  setExtraBase(name, record) {
+    const previous = this.state.extraBases[name];
+    this.state.extraBases[name] = record;
+    try { this.persist(); } catch (e) { this.state.extraBases[name] = previous; throw e; }
+  }
+  extraFiles() {
+    const out = {};
+    if (this.workspace) {
+      const ws = this.workspace.exportCloudJson?.();
+      if (typeof ws === 'string') out['workspace.json'] = ws;
+    }
+    if (this.calendar) {
+      const cal = this.calendar.exportCloudState?.(this.getSecretKey?.());
+      if (typeof cal === 'string') out['calendar-sync.json'] = cal;
+    }
+    return out;
+  }
+  applyExtraFile(name, text) {
+    if (name === 'workspace.json' && this.workspace) {
+      return !!this.workspace.importCloudJson?.(text);
+    }
+    if (name === 'calendar-sync.json' && this.calendar) {
+      return !!this.calendar.importCloudState?.(text, this.getSecretKey?.());
+    }
+    return false;
+  }
   lastCommit() { return this.state.lastCommit || null; }
   setLastCommit(sha) {
     if (this.state.lastCommit === sha) return;
@@ -34,7 +75,7 @@ class DesktopAdapter {
     try { this.persist(); } catch (e) { this.state.lastCommit = previous; throw e; }
   }
   reset() {
-    this.state = { bases: {}, uploaded: {}, lastCommit: null };
+    this.state = { bases: {}, uploaded: {}, lastCommit: null, extraBases: {} };
     this.persist();
   }
   apply(note) {
@@ -75,8 +116,8 @@ class DesktopAdapter {
 }
 
 class DesktopCloud {
-  constructor({ store, safeStorage, onChange, onStatus, fetchImpl, apiBase }) {
-    Object.assign(this, { store, safeStorage, onChange, onStatus, fetchImpl, apiBase });
+  constructor({ store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace = null, calendar = null }) {
+    Object.assign(this, { store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace, calendar });
     this.state = { state: 'disabled', message: 'Not configured' };
     this.configPath = path.join(store.root, 'runtime', 'cloud-config.json');
     this.debounceTimer = null;
@@ -117,10 +158,15 @@ class DesktopCloud {
     return JSON.parse(this.safeStorage.decryptString(Buffer.from(config.protected, 'base64')));
   }
 
+  resolveFetch() {
+    return this.fetchImpl || defaultFetch();
+  }
+
   async client() {
     const config = this.config();
     if (!config) throw Error('Cloud is not configured for this installation');
     const secret = this.decryptSecret(config);
+    const fetchImpl = this.resolveFetch();
     if (this.isGitHubConfig(config)) {
       const { GitHubClient } = await import('./src/github-sync.js');
       return new GitHubClient({
@@ -128,7 +174,7 @@ class DesktopCloud {
         branch: config.branch || 'main',
         token: secret.token,
         ...(this.apiBase ? { apiBase: this.apiBase } : {}),
-        ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+        fetchImpl,
       });
     }
     const { CloudClient } = await import('./src/cloud-sync.js');
@@ -138,7 +184,7 @@ class DesktopCloud {
         ...(secret.serviceToken ? { 'OAI-Sites-Authorization': 'Bearer ' + secret.serviceToken } : {}),
         'X-Sticky-Device-Key': secret.deviceKey,
       },
-      ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+      fetchImpl,
     });
   }
 
@@ -158,7 +204,7 @@ class DesktopCloud {
       branch: cleanBranch,
       token: finalToken,
       ...(this.apiBase ? { apiBase: this.apiBase } : {}),
-      ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+      fetchImpl: this.resolveFetch(),
     });
     const verified = await probe.verifyRepo();
 
@@ -222,8 +268,12 @@ class DesktopCloud {
       this.onStatus?.(this.status());
       return this.status();
     }
-    const adapter = new DesktopAdapter(this.store, this.onChange);
     const client = await this.client();
+    const adapter = new DesktopAdapter(this.store, this.onChange, {
+      workspace: this.workspace,
+      calendar: this.calendar,
+      getSecretKey: () => client.token || null,
+    });
     const onStatus = s => {
       this.state = s;
       this.onStatus?.(this.status());

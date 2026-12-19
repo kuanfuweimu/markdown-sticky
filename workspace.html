@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: note-asset:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Workspace · MulaNotes</title>
+  <link rel="stylesheet" href="workspace.css">
+</head>
+<body>
+  <aside id="sidebar" aria-label="Workspace navigation">
+    <div class="sideBrand">
+      <strong>MulaNotes</strong>
+      <button id="themeToggle" class="iconBtn" title="Switch light / dark" aria-label="Switch theme">◐</button>
+    </div>
+
+    <section class="sideSection">
+      <div class="sideHead">
+        <span>BOARDS</span>
+        <button id="newBoardBtn" class="iconBtn" title="New board" aria-label="New board">＋</button>
+      </div>
+      <div id="boardNav" class="navList"></div>
+    </section>
+
+    <section class="sideSection sidePages">
+      <div class="sideHead">
+        <span>PAGES</span>
+        <button id="newPageBtn" class="iconBtn" title="New page" aria-label="New page">＋</button>
+      </div>
+      <div id="pageNav" class="navList"></div>
+    </section>
+
+    <div class="sideFooter">
+      <button id="pullStickyBtn" class="ghostBtn" type="button">＋ Add from Sticky Notes</button>
+    </div>
+  </aside>
+
+  <div id="mainShell">
+    <header class="topBar">
+      <button id="sidebarToggle" class="iconBtn" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.5 4v16"/></svg>
+      </button>
+      <div id="topContext" class="topContext"></div>
+      <div id="boardControls" class="topControls">
+        <label class="groupByWrap">
+          <span>Group</span>
+          <select id="groupBySelect" aria-label="Group board by property"></select>
+        </label>
+        <input id="boardSearch" type="search" placeholder="Filter cards…" aria-label="Filter cards">
+        <button id="addColumnBtn" class="pillBtn" type="button">＋ Column</button>
+        <button id="managePropsBtn" class="pillBtn" type="button">Properties</button>
+        <button id="deleteBoardBtn" class="iconBtn dangerText" title="Delete this board" aria-label="Delete this board">×</button>
+      </div>
+      <div id="pageControls" class="topControls" hidden>
+        <button id="fullViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
+        <button id="fullPopoutBtn" class="pillBtn" type="button" title="Open this note in a floating sticky window">↗ Pop out Sticky</button>
+        <button id="fullAddSubpageBtn" class="pillBtn" type="button">＋ Subpage</button>
+        <button id="fullRemoveBtn" class="pillBtn" type="button" title="Remove from workspace (keeps sticky note)">Remove</button>
+        <button id="fullDeleteBtn" class="pillBtn dangerText" type="button" title="Move note to Recycle Bin">Delete</button>
+      </div>
+    </header>
+
+    <main id="boardView" aria-label="Kanban board">
+      <div id="boardColumns" class="boardColumns"></div>
+    </main>
+
+    <main id="pageView" aria-label="Page editor" hidden>
+      <div class="pageContainer">
+        <div id="pageBreadcrumb" class="breadcrumb"></div>
+        <input id="pageTitleInput" class="pageTitleInput" placeholder="Untitled" spellcheck="false" maxlength="200">
+        <div id="pageProps" class="propsGrid"></div>
+        <div id="pageSubpages" class="subpagesBar" hidden></div>
+        <div class="editorToolbar">
+          <button data-format="heading" title="Heading">H</button>
+          <button data-format="bullet" title="Bulleted list">• ≡</button>
+          <button data-format="ordered" title="Numbered list">1.</button>
+          <button data-format="task" title="To-do list">☑</button>
+          <button id="pageInsertImage" title="Insert image">Img</button>
+          <span class="toolbarSpacer"></span>
+          <span id="pageSaveStatus" class="saveStatus" role="status"></span>
+        </div>
+        <div id="pageEditorHost" class="editorHost">
+          <div id="pageRich" class="prose"></div>
+          <div id="pageMindmap" class="mindmapHost" tabindex="-1" hidden></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <aside id="peekDrawer" class="peekDrawer" hidden aria-label="Card side peek">
+    <div class="peekHead">
+      <div class="peekHeadLeft">
+        <button id="peekExpandBtn" class="pillBtn" type="button" title="Open as full page">⤢ Full page</button>
+        <button id="peekViewToggle" class="pillBtn" type="button" title="Outline / Mind map">Mind map</button>
+        <button id="peekPopoutBtn" class="pillBtn" type="button" title="Pop out as sticky note">↗ Sticky</button>
+      </div>
+      <div class="peekHeadRight">
+        <button id="peekDetachBtn" class="pillBtn" type="button" title="Remove from board (keeps sticky note)">Remove</button>
+        <button id="peekDeleteBtn" class="pillBtn dangerText" type="button" title="Move note to Recycle Bin">Delete</button>
+        <button id="peekCloseBtn" class="iconBtn" type="button" aria-label="Close side peek">×</button>
+      </div>
+    </div>
+    <div class="peekBody">
+      <input id="peekTitleInput" class="pageTitleInput peekTitle" placeholder="Untitled" spellcheck="false" maxlength="200">
+      <div id="peekProps" class="propsGrid"></div>
+      <div class="editorToolbar">
+        <button data-peek-format="heading" title="Heading">H</button>
+        <button data-peek-format="bullet" title="Bulleted list">• ≡</button>
+        <button data-peek-format="ordered" title="Numbered list">1.</button>
+        <button data-peek-format="task" title="To-do list">☑</button>
+        <button id="peekInsertImage" title="Insert image">Img</button>
+        <span class="toolbarSpacer"></span>
+        <span id="peekSaveStatus" class="saveStatus" role="status"></span>
+      </div>
+      <div id="peekEditorHost" class="editorHost">
+        <div id="peekRich" class="prose"></div>
+        <div id="peekMindmap" class="mindmapHost" tabindex="-1" hidden></div>
+      </div>
+    </div>
+  </aside>
+
+  <dialog id="propDialog" class="wsDialog" aria-labelledby="propDialogTitle">
+    <header class="wsDialogHead"><h2 id="propDialogTitle">Board properties</h2><button id="propDialogClose" class="iconBtn" type="button">×</button></header>
+    <div id="propList" class="propList"></div>
+    <form id="addPropForm" class="addPropForm">
+      <h3>Add property</h3>
+      <label>Name<input id="newPropName" type="text" required maxlength="48" placeholder="e.g. Owner, Estimate, Category"></label>
+      <label>Type
+        <select id="newPropType">
+          <option value="select">Select (single)</option>
+          <option value="multi_select">Multi-select (tags)</option>
+          <option value="date">Date</option>
+          <option value="text">Text</option>
+          <option value="checkbox">Checkbox</option>
+        </select>
+      </label>
+      <label id="newPropOptsRow">Options (comma-separated)<input id="newPropOpts" type="text" placeholder="Option A, Option B, Option C"></label>
+      <div class="wsDialogActions"><button type="submit" class="primaryBtn">Add property</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="stickyPickerDialog" class="wsDialog" aria-labelledby="stickyPickerTitle">
+    <header class="wsDialogHead"><h2 id="stickyPickerTitle">Add Sticky Note to Workspace</h2><button id="stickyPickerClose" class="iconBtn" type="button">×</button></header>
+    <p class="wsDialogDesc">Attach an existing sticky note without duplicating it—edits stay synced across both windows.</p>
+    <div class="pickerTargetRow">
+      <label>Destination
+        <select id="pickerDestSelect"></select>
+      </label>
+    </div>
+    <div id="stickyPickerList" class="stickyPickerList"></div>
+  </dialog>
+
+  <dialog id="promptDialog" class="wsDialog" aria-labelledby="promptTitle">
+    <header class="wsDialogHead"><h2 id="promptTitle">New</h2><button id="promptClose" class="iconBtn" type="button">×</button></header>
+    <form id="promptForm" class="addPropForm">
+      <label id="promptLabel">Name<input id="promptInput" type="text" required maxlength="80" autocomplete="off"></label>
+      <div class="wsDialogActions"><button type="button" id="promptCancel" class="pillBtn">Cancel</button><button type="submit" class="primaryBtn">Create</button></div>
+    </form>
+  </dialog>
+
+  <script src="dist/workspace.js"></script>
+</body>
+</html>

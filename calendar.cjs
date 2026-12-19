@@ -1,7 +1,37 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, randomBytes, createCipheriv, createDecipheriv, hkdfSync } = require('node:crypto');
 const { GoogleCalendar, CalendarError, connect, parseClient } = require('./google-calendar.cjs');
+
+function deriveSyncKey(secretKey) {
+  return Buffer.from(hkdfSync('sha256', Buffer.from(String(secretKey), 'utf8'), Buffer.from('mulanotes-calendar-v1', 'utf8'), Buffer.from('client-box', 'utf8'), 32));
+}
+function encryptClientBox(client, secretKey) {
+  if (!client || !secretKey) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', deriveSyncKey(secretKey), iv);
+  const plaintext = Buffer.from(JSON.stringify(client), 'utf8');
+  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  return {
+    alg: 'aes-256-gcm',
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    data: encrypted.toString('base64'),
+  };
+}
+function decryptClientBox(box, secretKey) {
+  if (!box || box.alg !== 'aes-256-gcm' || !secretKey) return null;
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', deriveSyncKey(secretKey), Buffer.from(box.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(box.tag, 'base64'));
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(box.data, 'base64')), decipher.final()]);
+    const parsed = JSON.parse(decrypted.toString('utf8'));
+    if (parsed && typeof parsed.id === 'string' && typeof parsed.secret === 'string') return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 const fail = message => { throw new CalendarError(message); };
 const same = (a, b) => a?.title === b?.title && a?.start === b?.start && a?.end === b?.end;
@@ -54,8 +84,8 @@ function vault(root, safeStorage) {
   };
 }
 class Calendar {
-  constructor({ storage, active, exists = () => true, changed, google = account => new GoogleCalendar(account), login = connect }) {
-    this.storage = storage; this.active = active; this.exists = exists; this.changed = changed;
+  constructor({ storage, active, exists = () => true, changed, onSyncDirty = () => {}, google = account => new GoogleCalendar(account), login = connect }) {
+    this.storage = storage; this.active = active; this.exists = exists; this.changed = changed; this.onSyncDirty = onSyncDirty;
     this.google = google; this.login = login; this.queue = Promise.resolve();
     this.errors = new Map();
     try { this.data = storage.read(); }
@@ -77,11 +107,19 @@ class Calendar {
   }
   put(id, link) {
     const links = { ...this.data.links };
-    if (link) links[id] = { ...link, version: randomUUID() };
-    else delete links[id];
-    this.commit({ ...this.data, links });
+    const tombstones = { ...(this.data.tombstones || {}) };
+    const now = Date.now();
+    if (link) {
+      links[id] = { ...link, version: randomUUID(), updatedAt: link.updatedAt || now };
+      delete tombstones[id];
+    } else {
+      delete links[id];
+      tombstones[id] = now;
+    }
+    this.commit({ ...this.data, links, tombstones });
     this.errors.delete(id);
     this.changed();
+    this.onSyncDirty();
   }
   status(id) {
     const link = this.data.links[id];
@@ -103,9 +141,11 @@ class Calendar {
       const account = await this.login(client, open, signal);
       await this.run(() => {
         if (signal.aborted) fail('Sign-in cancelled.');
-        this.commit({ ...this.data, client, account });
+        const clientChanged = this.data.client?.id !== client.id || this.data.client?.secret !== client.secret;
+        this.commit({ ...this.data, client, ...(clientChanged ? { clientBox: null } : {}), account });
         this.api = this.google(account);
         this.errors.clear(); this.changed();
+        if (clientChanged) this.onSyncDirty();
       });
       this.poll();
     } finally { this.authorizing = null; }
@@ -256,7 +296,80 @@ class Calendar {
     } catch { /* Next interval retries / 下一轮重试 */ }
     finally { this.polling = false; }
   }
+  exportCloudState(secretKey) {
+    if (this.locked) return null;
+    const links = {};
+    for (const [id, link] of Object.entries(this.data.links || {})) {
+      if (!link || !link.eventId) continue;
+      links[id] = {
+        eventId: link.eventId,
+        owner: link.owner,
+        email: link.email,
+        value: link.value,
+        base: link.base,
+        htmlLink: link.htmlLink,
+        updatedAt: link.updatedAt || 1,
+      };
+    }
+    const tombstones = this.data.tombstones || {};
+    let clientBox = this.data.clientBox || null;
+    if (this.data.client && secretKey && !clientBox) {
+      clientBox = encryptClientBox(this.data.client, secretKey);
+      try { this.commit({ ...this.data, clientBox }); } catch {}
+    }
+    if (!clientBox && !Object.keys(links).length && !Object.keys(tombstones).length) return null;
+    return JSON.stringify({ schema: 1, clientBox, links, tombstones }, null, 2) + '\n';
+  }
+  importCloudState(rawText, secretKey) {
+    if (this.locked || !rawText) return false;
+    let remote;
+    try { remote = JSON.parse(rawText); } catch { return false; }
+    if (!remote || typeof remote !== 'object') return false;
+    let changed = false;
+    let nextClient = this.data.client || null;
+    let nextClientBox = this.data.clientBox || null;
+    if (!nextClient && remote.clientBox && secretKey) {
+      const decrypted = decryptClientBox(remote.clientBox, secretKey);
+      if (decrypted) {
+        nextClient = decrypted;
+        nextClientBox = remote.clientBox;
+        changed = true;
+      }
+    }
+    const links = { ...(this.data.links || {}) };
+    const tombstones = { ...(this.data.tombstones || {}) };
+    const remoteLinks = remote.links && typeof remote.links === 'object' ? remote.links : {};
+    const remoteTombs = remote.tombstones && typeof remote.tombstones === 'object' ? remote.tombstones : {};
+
+    for (const [id, ts] of Object.entries(remoteTombs)) {
+      if (!Number.isFinite(ts)) continue;
+      const localTs = links[id]?.updatedAt || 0;
+      const localTomb = tombstones[id] || 0;
+      if (ts > localTs && ts > localTomb) {
+        delete links[id];
+        tombstones[id] = ts;
+        changed = true;
+      }
+    }
+    for (const [id, rLink] of Object.entries(remoteLinks)) {
+      if (!rLink || !rLink.eventId || !rLink.value) continue;
+      const rTs = Number.isFinite(rLink.updatedAt) ? rLink.updatedAt : 1;
+      const localTomb = tombstones[id] || 0;
+      if (localTomb >= rTs) continue;
+      const local = links[id];
+      const localTs = local?.updatedAt || 0;
+      if (!local || rTs > localTs) {
+        links[id] = { ...rLink, version: randomUUID(), updatedAt: rTs };
+        delete tombstones[id];
+        changed = true;
+      }
+    }
+    if (!changed) return false;
+    this.commit({ ...this.data, client: nextClient, clientBox: nextClientBox, links, tombstones });
+    this.changed();
+    return true;
+  }
   start() { this.poll(); this.timer = setInterval(() => this.poll(), 60000); this.timer.unref(); }
   stop() { this.stopped = true; clearInterval(this.timer); this.authorizing?.abort(); }
 }
-module.exports = { Calendar, schedule, vault, fromGoogle };
+module.exports = { Calendar, schedule, vault, fromGoogle, encryptClientBox, decryptClientBox };

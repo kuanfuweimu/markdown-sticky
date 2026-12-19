@@ -1,0 +1,281 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { NoteStore } from '../store.cjs';
+import { WorkspaceStore } from '../workspace-store.cjs';
+import { Calendar, encryptClientBox, decryptClientBox } from '../calendar.cjs';
+import { DesktopAdapter } from '../cloud-desktop.cjs';
+import { GitHubClient, GitHubSyncEngine } from '../src/github-sync.js';
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const sha1 = data => createHash('sha1').update(data).digest('hex');
+
+function makeTempRoot(t, prefix) {
+  fs.mkdirSync('work/test-workspace', { recursive: true });
+  const root = fs.mkdtempSync(path.resolve(`work/test-workspace/${prefix}-`));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function memoryVault(initial = { links: {} }) {
+  let state = JSON.parse(JSON.stringify(initial));
+  return {
+    read: () => JSON.parse(JSON.stringify(state)),
+    write: next => { state = JSON.parse(JSON.stringify(next)); },
+  };
+}
+
+function createStrictMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', token = 'sync-token-1' } = {}) {
+  const blobs = new Map(), trees = new Map(), commits = new Map(), refs = new Map();
+  const storeBlob = buf => { const b = Buffer.from(buf); const id = sha1(b); blobs.set(id, b); return id; };
+  const storeTree = map => { const s = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])); const id = sha1(JSON.stringify(s)); trees.set(id, new Map(s)); return id; };
+  const storeCommit = ({ treeSha, parents, message }) => { const id = sha1(JSON.stringify({ treeSha, parents, message, seq: commits.size })); commits.set(id, { treeSha, parents, message }); return id; };
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } });
+
+  const fetchImpl = async (url, options = {}) => {
+    if (options.headers?.Authorization !== 'Bearer ' + token) return json({ message: 'Unauthorized' }, 401);
+    const p = new URL(url).pathname.slice(`/repos/${repo}`.length);
+    const m = (options.method || 'GET').toUpperCase();
+    if (p === '' && m === 'GET') return json({ full_name: repo, private: true, default_branch: branch, html_url: `https://github.com/${repo}` });
+    if (p === `/git/ref/heads/${branch}` && m === 'GET') return refs.has(branch) ? json({ object: { sha: refs.get(branch) } }) : json({ message: 'Empty' }, 409);
+    if (p === '/contents/sync-meta.json' && m === 'PUT') {
+      const body = JSON.parse(options.body);
+      const bSha = storeBlob(Buffer.from(body.content, 'base64'));
+      const tSha = storeTree(new Map([['sync-meta.json', bSha]]));
+      const cSha = storeCommit({ treeSha: tSha, parents: [], message: body.message });
+      refs.set(branch, cSha);
+      return json({ commit: { sha: cSha, tree: { sha: tSha } } }, 201);
+    }
+    if (m === 'POST' && refs.size === 0) return json({ message: 'Git Repository is empty.' }, 409);
+    if (p === '/git/blobs' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      return json({ sha: storeBlob(body.encoding === 'base64' ? Buffer.from(body.content, 'base64') : Buffer.from(body.content, 'utf8')) }, 201);
+    }
+    if (p === '/git/trees' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      const map = body.base_tree ? new Map(trees.get(body.base_tree)) : new Map();
+      for (const e of body.tree || []) { if (e.sha === null) map.delete(e.path); else map.set(e.path, e.sha); }
+      return json({ sha: storeTree(map) }, 201);
+    }
+    if (p === '/git/commits' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      return json({ sha: storeCommit({ treeSha: body.tree, parents: body.parents || [], message: body.message }) }, 201);
+    }
+    if (p === `/git/refs/heads/${branch}` && m === 'PATCH') {
+      const body = JSON.parse(options.body);
+      refs.set(branch, body.sha);
+      return json({ object: { sha: body.sha } });
+    }
+    let match;
+    if ((match = p.match(/^\/git\/commits\/([a-f0-9]+)$/)) && m === 'GET') return json({ sha: match[1], tree: { sha: commits.get(match[1]).treeSha } });
+    if ((match = p.match(/^\/git\/trees\/([a-f0-9]+)$/)) && m === 'GET') return json({ tree: [...trees.get(match[1]).entries()].map(([filePath, sha]) => ({ path: filePath, type: 'blob', sha })) });
+    if ((match = p.match(/^\/git\/blobs\/([a-f0-9]+)$/)) && m === 'GET') return json({ encoding: 'base64', content: blobs.get(match[1]).toString('base64') });
+    return json({ message: 'Not found' }, 404);
+  };
+  return { fetchImpl };
+}
+
+test('WorkspaceStore keeps sticky notes separate, manages Boards, columns, custom properties and nested Pages', t => {
+  const root = makeTempRoot(t, 'store');
+  const store = new NoteStore(root);
+  const ws = new WorkspaceStore(store);
+
+  // Plain sticky note stays unassigned and does not pollute boards or pages
+  const sticky = store.create('rich', '# Quick thought\n\n- [ ] Call back\n- [x] Send link');
+  let snap = ws.snapshot();
+  assert.equal(snap.boards.length, 1);
+  assert.equal(snap.pages.length, 0);
+  assert.equal(snap.unassignedNotes.length, 1);
+  assert.equal(snap.unassignedNotes[0].id, sticky.id);
+
+  // Create card on default board -> creates clean Markdown without YAML frontmatter
+  const boardId = snap.boards[0].id;
+  const { note: cardNote } = ws.createCard(boardId, { columnId: 'todo', title: 'Ship v1.18' });
+  assert.equal(store.read(cardNote.id).content, '# Ship v1.18\n\n');
+
+  // Attach existing sticky note to In progress column without duplicating .md
+  ws.attachNoteToBoard(sticky.id, boardId, 'doing');
+  snap = ws.snapshot();
+  assert.equal(snap.unassignedNotes.length, 0);
+  assert.equal(snap.items[sticky.id].todoDone, 1);
+  assert.equal(snap.items[sticky.id].todoTotal, 2);
+
+  // Move card to Done & add custom column and property
+  ws.moveCard(boardId, { noteId: cardNote.id, toColumnId: 'done', toIndex: 0 });
+  const reviewCol = ws.addColumn(boardId, { propId: 'status', name: 'Review' });
+  ws.renameColumn(boardId, { propId: 'status', optionId: reviewCol.id, name: 'QA Review' });
+  const ownerProp = ws.addProperty(boardId, { name: 'Owner', type: 'text' });
+  ws.updateItemProps(cardNote.id, { [ownerProp.id]: 'Kuanfu', priority: 'high', tags: ['Release'] });
+
+  // Switch groupBy to Priority and back to Status
+  ws.updateBoard(boardId, { groupBy: 'priority' });
+  snap = ws.snapshot();
+  assert.equal(snap.boards[0].groupBy, 'priority');
+  assert.ok(snap.boards[0].columns.find(c => c.id === 'high').cardIds.includes(cardNote.id));
+  ws.updateBoard(boardId, { groupBy: 'status' });
+
+  // Nested pages tree + cycle protection + reparent on remove
+  const { note: p1 } = ws.createPage({ title: 'Design Docs' });
+  const { note: p2 } = ws.createPage({ parentId: p1.id, title: 'Board Spec' });
+  const { note: p3 } = ws.createPage({ parentId: p2.id, title: 'Edge Cases' });
+  assert.throws(() => ws.movePage(p1.id, p3.id), /inside itself/);
+  ws.removeFromPages(p2.id);
+  snap = ws.snapshot();
+  assert.equal(snap.items[p3.id].parentId, p1.id);
+  // Underlying .md of p2 is still preserved as a note!
+  assert.match(store.read(p2.id).content, /Board Spec/);
+});
+
+test('Calendar encrypts OAuth client config and syncs client + links across devices via GitHub cloud sync', async t => {
+  const gh = createStrictMockGitHub();
+  const rootA = makeTempRoot(t, 'cal-a');
+  const rootB = makeTempRoot(t, 'cal-b');
+  const storeA = new NoteStore(rootA);
+  const storeB = new NoteStore(rootB);
+  const wsA = new WorkspaceStore(storeA);
+  const wsB = new WorkspaceStore(storeB);
+
+  const calA = new Calendar({
+    storage: memoryVault({ client: { id: 'client-123.apps.googleusercontent.com', secret: 'GOCSPX-synthetic-secret' }, links: {} }),
+    active: () => true,
+    changed: () => {},
+  });
+  const calB = new Calendar({
+    storage: memoryVault({ links: {} }),
+    active: () => true,
+    changed: () => {},
+  });
+
+  // Create a board card + calendar link on PC A
+  const boardId = wsA.snapshot().boards[0].id;
+  const { note } = wsA.createCard(boardId, { columnId: 'doing', title: 'Sync Meeting' });
+  calA.put(note.id, {
+    eventId: 'evt12345',
+    owner: 'sub-owner',
+    email: 'owner@example.com',
+    value: { title: 'Sync Meeting', start: '2026-12-20', end: '2026-12-21' },
+    base: { title: 'Sync Meeting', start: '2026-12-20', end: '2026-12-21' },
+  });
+
+  // Verify exported calendar JSON never contains plaintext client secret
+  const exported = calA.exportCloudState('sync-token-1');
+  assert.ok(exported && !exported.includes('GOCSPX-synthetic-secret'));
+  const box = JSON.parse(exported).clientBox;
+  assert.equal(decryptClientBox(box, 'wrong-token'), null);
+  assert.equal(decryptClientBox(box, 'sync-token-1').id, 'client-123.apps.googleusercontent.com');
+
+  const clientA = new GitHubClient({ repo: 'owner/mulanotes-cloud', branch: 'main', token: 'sync-token-1', fetchImpl: gh.fetchImpl });
+  const clientB = new GitHubClient({ repo: 'owner/mulanotes-cloud', branch: 'main', token: 'sync-token-1', fetchImpl: gh.fetchImpl });
+  const engineA = new GitHubSyncEngine({
+    adapter: new DesktopAdapter(storeA, () => {}, { workspace: wsA, calendar: calA, getSecretKey: () => 'sync-token-1' }),
+    client: clientA,
+    uuid: randomUUID,
+  });
+  const engineB = new GitHubSyncEngine({
+    adapter: new DesktopAdapter(storeB, () => {}, { workspace: wsB, calendar: calB, getSecretKey: () => 'sync-token-1' }),
+    client: clientB,
+    uuid: randomUUID,
+  });
+
+  // Push from PC A (bootstraps empty repo first!) -> Pull to PC B
+  await engineA.sync();
+  await engineB.sync();
+
+  // PC B automatically receives note, Board card, Calendar OAuth client AND Calendar event link!
+  assert.match(storeB.read(note.id).content, /Sync Meeting/);
+  assert.equal(wsB.snapshot().items[note.id].boardId, boardId);
+  assert.equal(calB.status(note.id).configured, true);
+  assert.equal(calB.status(note.id).link.value.title, 'Sync Meeting');
+});
+
+test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbering, expands to Page and pops out Sticky', async t => {
+  const root = makeTempRoot(t, 'ui');
+  const store = new NoteStore(root);
+  const ws = new WorkspaceStore(store);
+  const boardId = ws.snapshot().boards[0].id;
+  const { note } = ws.createCard(boardId, { columnId: 'todo', title: 'Launch Plan' });
+  store.save(note.id, '# Launch Plan\n\n- [ ] Step one\n  - Sub-item A\n- [x] Step two', note.revision);
+
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => {
+    if (!e.message.includes('HTMLCanvasElement')) errors.push(e.message);
+  });
+
+  const dom = new JSDOM(fs.readFileSync('workspace.html', 'utf8'), {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: 'http://localhost/workspace.html',
+    virtualConsole: vc,
+  });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+  w.HTMLDialogElement.prototype.close = function() { this.open = false; };
+
+  let poppedOut = null;
+  w.workspace = {
+    snapshot: async () => ws.snapshot(),
+    readNote: async id => store.read(id),
+    saveNote: async (id, content, rev) => { const s = store.save(id, content, rev); return { ok: true, id: s.id, revision: s.revision }; },
+    popoutSticky: async id => { poppedOut = id; return { ok: true }; },
+    createBoard: async p => ws.createBoard(p),
+    updateBoard: async (id, p) => ws.updateBoard(id, p),
+    deleteBoard: async id => ws.deleteBoard(id),
+    addColumn: async (id, p) => ws.addColumn(id, p),
+    renameColumn: async (id, p) => ws.renameColumn(id, p),
+    deleteColumn: async (id, p) => ws.deleteColumn(id, p),
+    addProperty: async (id, p) => ws.addProperty(id, p),
+    addPropertyOption: async (id, p) => ws.addPropertyOption(id, p),
+    deleteProperty: async (id, p) => ws.deleteProperty(id, p),
+    createCard: async (id, p) => ws.createCard(id, p),
+    attachToBoard: async (n, b, c) => ws.attachNoteToBoard(n, b, c),
+    detachFromBoard: async n => ws.detachFromBoard(n),
+    moveCard: async (b, p) => ws.moveCard(b, p),
+    createPage: async p => ws.createPage(p),
+    attachToPages: async (n, p) => ws.attachNoteToPages(n, p),
+    movePage: async (n, p) => ws.movePage(n, p),
+    removeFromPages: async n => ws.removeFromPages(n),
+    updateProps: async (n, p) => ws.updateItemProps(n, p),
+    deleteNote: async id => { store.delete(id); ws.onNoteDeleted(id); },
+    onChanged: () => () => {},
+    onOpenTarget: () => () => {},
+  };
+  t.after(() => { w.close(); assert.deepEqual(errors, []); });
+
+  w.eval(fs.readFileSync('dist/workspace.js', 'utf8'));
+  for (let i = 0; i < 40 && !d.querySelector('.kCard'); i++) await delay(20);
+
+  // Board renders columns & card with to-do progress badge
+  assert.equal(d.querySelectorAll('.kanbanCol').length, 3);
+  const card = d.querySelector(`.kCard[data-note-id="${note.id}"]`);
+  assert.ok(card);
+  assert.match(card.textContent, /1\/2/);
+
+  // Click card -> opens Side Peek with shared Tiptap & hierarchical numbering (1. / 1.1 / 2.)
+  card.click();
+  for (let i = 0; i < 40 && !d.querySelector('#peekRich .tiptap'); i++) await delay(20);
+  assert.equal(d.getElementById('peekDrawer').hidden, false);
+  const nums = [...d.querySelectorAll('#peekRich li[data-num]')].map(li => li.getAttribute('data-num'));
+  assert.deepEqual(nums, ['1.', '1.1', '2.']);
+
+  // Pop out to Sticky Note
+  d.getElementById('peekPopoutBtn').click();
+  await delay(30);
+  assert.equal(poppedOut, note.id);
+
+  // Expand to Full Page and switch to Mind Map
+  d.getElementById('peekExpandBtn').click();
+  for (let i = 0; i < 40 && !d.querySelector('#pageRich .tiptap'); i++) await delay(20);
+  assert.equal(d.getElementById('pageView').hidden, false);
+  assert.equal(d.getElementById('peekDrawer').hidden, true);
+  d.getElementById('fullViewToggle').click();
+  await delay(40);
+  assert.equal(d.getElementById('pageMindmap').hidden, false);
+  assert.equal(d.getElementById('pageRich').hidden, true);
+});

@@ -130,6 +130,7 @@ function createMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', isP
     }
 
     if (sub === '/git/blobs' && method === 'POST') {
+      if (refs.size === 0) return json({ message: 'Git Repository is empty.' }, 409);
       const body = JSON.parse(options.body);
       const buf = body.encoding === 'base64'
         ? Buffer.from(body.content, 'base64')
@@ -138,6 +139,7 @@ function createMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', isP
     }
 
     if (sub === '/git/trees' && method === 'POST') {
+      if (refs.size === 0) return json({ message: 'Git Repository is empty.' }, 409);
       const body = JSON.parse(options.body);
       const map = body.base_tree && trees.has(body.base_tree)
         ? new Map(trees.get(body.base_tree))
@@ -150,6 +152,7 @@ function createMockGitHub({ repo = 'owner/mulanotes-cloud', branch = 'main', isP
     }
 
     if (sub === '/git/commits' && method === 'POST') {
+      if (refs.size === 0) return json({ message: 'Git Repository is empty.' }, 409);
       const body = JSON.parse(options.body);
       const sha = storeCommit({ treeSha: body.tree, parents: body.parents || [], message: body.message });
       return json({ sha, tree: { sha: body.tree } }, 201);

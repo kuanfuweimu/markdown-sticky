@@ -9,6 +9,9 @@ api.onChanged = callback => {
 };
 api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
 api.showSchedule = () => ipcRenderer.invoke('schedule-open');
+api.showWorkspace = target => ipcRenderer.invoke('workspace-open', target);
+api.workspaceBoards = () => ipcRenderer.invoke('workspace-boards');
+api.workspaceAttach = payload => ipcRenderer.invoke('workspace-attach', payload);
 api.calendar = (id, action, payload) => ipcRenderer.invoke('calendar', id, action, payload);
 api.onCalendar = callback => {
   const listener = () => callback();

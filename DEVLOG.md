@@ -1,5 +1,16 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.0 · 独立 Board/Page 工作台、日历跨设备同步与空仓库同步修复 / Workspace Boards & Pages, Calendar sync & empty-repo fix
+
+- 修复实机验证中发现的空 GitHub 仓库首次同步缺陷：`GitHubSyncEngine` 原先在空仓库尚无 commit 时即调用 `POST /git/blobs` 触发真实 GitHub HTTP 409；现提取 `ensureRepoInitialized()` 在首次上传任意 blob 前先经 `PUT /contents/sync-meta.json` 建立初始提交，并将桌面端 `DesktopCloud` 默认 fetch 切换为 `electron.net.fetch` 以原生兼容 Windows 系统代理。同时扩展 `test/github-sync.test.mjs` 的 mock 服务器，对空仓库 `POST /git/*` 严格返回 409 防止回归。
+- 新增 `workspace-store.cjs`、`workspace-preload.cjs`、`workspace.html`、`workspace.css`、`src/workspace.js`：采用与日历一致的独立工作台窗口（`Ctrl+Alt+B`），实现多 Board 看板、自定义属性与分组、卡片拖拽排序、Side Peek 侧边抽屉、嵌套 Page 树、共享 Tiptap 大纲/思维导图及 Sticky ↔ Workspace 双向弹出与收编；正文保持纯净 `<UUID>.md`，结构数据存于 `workspace.json` 并按 `updatedAt` 合并接入 GitHub 原子同步。
+- 在 `calendar.cjs` 新增 `exportCloudState` / `importCloudState`，使用 HKDF-SHA256 + AES-256-GCM 将 Google Desktop OAuth 客户端配置密文与便签日程关联/解绑墓碑同步至私有仓库 `calendar-sync.json`，换机无需重复申请或导入 JSON。
+- 新增 `test/workspace.test.mjs` 覆盖看板/页面数据层、日历跨机同步加解密、严格空仓库联合同步与 JSDOM 看板/Side Peek/大纲层级编号/思维导图交互；全量 137 项自动化测试通过三轮独立验收，Windows x64 发布包已核验不含 `data/` 且包含 `MulaNotes.Update.exe` 与工作台资源。未通过桌面或浏览器 UI 自动化操作实机窗口。
+- Fixed empty-repository first-sync 409 in `src/github-sync.js` by bootstrapping the initial commit before any `POST /git/blobs` call, updated `cloud-desktop.cjs` to default to `electron.net.fetch` for Windows proxy support, and hardened the mock GitHub server in `test/github-sync.test.mjs` to return 409 on empty-repo Git Data POSTs.
+- Added an independent Notion-style Boards & Pages Workspace (`workspace-store.cjs`, `workspace-preload.cjs`, `workspace.html`, `workspace.css`, `src/workspace.js`) launched via `Ctrl+Alt+B` without altering lightweight sticky windows; shares pure `<UUID>.md` notes, Tiptap Outline (`1. / 1.1 / 1.1.1`) and Mind Map, supports drag-and-drop columns, custom properties, Side Peek, nested Pages, Pop out Sticky, and atomic `workspace.json` GitHub sync.
+- Added `calendar.cjs` cross-device cloud sync (`calendar-sync.json`) with HKDF-SHA256 + AES-256-GCM encryption for the Desktop OAuth client box plus note↔event links and unlink tombstones.
+- Added `test/workspace.test.mjs`; all 137 tests passed three consecutive acceptance passes (`npm run verify`), and the Windows x64 archive was verified for required files, absence of `data/`, and SHA-256. No desktop or browser UI automation was used.
+
 ## 2026-12-19 · v1.17.0 · GitHub 私有仓库全自动云同步与取消手动备份 / Fully automatic GitHub private-repo sync & manual backup removal
 
 - 新增 `src/github-sync.js`（`GitHubClient` + `GitHubSyncEngine`）并重构 `cloud-desktop.cjs`，以 GitHub Git Data API（Trees / Blobs / Commits / `PATCH /git/refs` 非强制快进 CAS）实现私有仓库全自动双向同步：便签以可读 `notes/<uuid>.md`、图片以 `notes/assets/<uuid>.<ext>`、元数据与删除墓碑以 `sync-meta.json` 原子提交，空闲时仅比对远端 commit SHA 即可跳过树与文件读取；连接前强制校验 `private === true`，凭据仅在主进程使用 Windows DPAPI 加密。

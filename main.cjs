@@ -18,9 +18,50 @@ const APP_ID = 'studio.weimu.markdownsticky';
 app.setAppUserModelId(APP_ID);
 const { Calendar, vault } = require('./calendar.cjs');
 const { CalendarError } = require('./google-calendar.cjs');
-let store, stopWatching, updater, cloud, share, calendar;
+const { WorkspaceStore } = require('./workspace-store.cjs');
+let store, stopWatching, updater, cloud, share, calendar, workspace;
 const windows = new Map();
-let scheduleWindow;
+let scheduleWindow, workspaceWindow;
+function showWorkspace(from, target = null) {
+  if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+    if (workspaceWindow.isMinimized()) workspaceWindow.restore();
+    workspaceWindow.show(); workspaceWindow.focus();
+    if (target) workspaceWindow.webContents.send('workspace-open-target', target);
+    return;
+  }
+  const area = from && !from.isDestroyed()
+    ? screen.getDisplayMatching(from.getBounds()).workArea
+    : screen.getPrimaryDisplay().workArea;
+  const dark = from && from.noteId ? (store.meta[from.noteId]?.tone ?? 100) > 55 : true;
+  const width = Math.min(1280, area.width), height = Math.min(860, area.height);
+  const win = workspaceWindow = new BrowserWindow({
+    width, height, minWidth: 720, minHeight: 500, show: false, autoHideMenuBar: true,
+    x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
+    backgroundColor: dark ? '#141414' : '#f6f6f6', title: 'Workspace · MulaNotes',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'workspace-preload.cjs'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false,
+    },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
+  win.once('closed', () => { if (workspaceWindow === win) workspaceWindow = null; });
+  win.on('focus', () => {
+    try { refreshNotes(); } catch {}
+    cloud?.syncOnFocus();
+  });
+  const query = { theme: dark ? 'dark' : 'light' };
+  if (target?.noteId) query.noteId = target.noteId;
+  if (target?.boardId) query.boardId = target.boardId;
+  win.loadFile('workspace.html', { query });
+}
+function notifyWorkspaceChanged() {
+  if (workspaceWindow && !workspaceWindow.isDestroyed()) {
+    workspaceWindow.webContents.send('workspace-changed');
+  }
+}
 function showSchedule(from) {
   if (scheduleWindow && !scheduleWindow.isDestroyed()) {
     if (scheduleWindow.isMinimized()) scheduleWindow.restore();
@@ -45,6 +86,7 @@ function showSchedule(from) {
 }
 function notifyNotesChanged() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
+  notifyWorkspaceChanged();
 }
 function notifyUpdateState(state) {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('update-state', state);
@@ -184,6 +226,7 @@ else {
       storage: vault(root, safeStorage),
       exists: id => store.present.has(id) && !store.meta[id]?.cloudDeleted,
       active: id => store.present.has(id) && !store.meta[id]?.archived && !store.meta[id]?.cloudDeleted,
+      onSyncDirty: () => cloud?.scheduleSync(),
       changed: () => {
         for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('calendar-changed');
         if (scheduleWindow && !scheduleWindow.isDestroyed()) {
@@ -191,6 +234,12 @@ else {
           scheduleWindow.rangeVersion = (scheduleWindow.rangeVersion || 0) + 1;
           scheduleWindow.webContents.send('schedule-changed');
         }
+      },
+    });
+    workspace = new WorkspaceStore(store, {
+      onChange: () => {
+        notifyWorkspaceChanged();
+        cloud?.scheduleSync();
       },
     });
     ipcMain.handle('calendar', async (e, id, action, payload = {}) => {
@@ -247,9 +296,102 @@ else {
       }
     });
     calendar.start();
-    cloud = new DesktopCloud({ store, safeStorage, onChange: notifyNotesChanged, onStatus: state => {
+    cloud = new DesktopCloud({ store, safeStorage, workspace, calendar, onChange: notifyNotesChanged, onStatus: state => {
       for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
     } });
+    const wsSender = e => {
+      if (!workspaceWindow || workspaceWindow.isDestroyed() || workspaceWindow.webContents !== e.sender) {
+        throw new Error('Invalid workspace window');
+      }
+      return workspaceWindow;
+    };
+    ipcMain.handle('workspace-open', (e, target) => showWorkspace(sender(e), target || null));
+    ipcMain.handle('workspace-boards', e => {
+      const w = sender(e);
+      const s = workspace.snapshot();
+      return { boards: s.boards, currentItem: s.items[w.noteId] || null };
+    });
+    ipcMain.handle('workspace-attach', (e, payload = {}) => {
+      const w = sender(e);
+      if (payload.mode === 'page') {
+        workspace.attachNoteToPages(w.noteId, payload.parentId || null);
+      } else if (payload.mode === 'board' && payload.boardId) {
+        workspace.attachNoteToBoard(w.noteId, payload.boardId, payload.columnId);
+      } else {
+        throw new Error('Choose a Board or Pages destination');
+      }
+      if (payload.open) showWorkspace(w, { noteId: w.noteId });
+      return { ok: true };
+    });
+    ipcMain.handle('ws-snapshot', e => { wsSender(e); refreshNotes(); return workspace.snapshot(); });
+    ipcMain.handle('ws-read-note', (e, id) => { wsSender(e); refreshNotes(); return store.read(id); });
+    ipcMain.handle('ws-save-note', (e, id, content, revision) => {
+      wsSender(e);
+      try {
+        const saved = store.save(id, content, revision);
+        notifyNotesChanged();
+        cloud?.scheduleSync();
+        share?.scheduleAutoUpdate(saved.id);
+        return { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== id };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
+    });
+    ipcMain.handle('ws-save-image', (e, payload) => {
+      wsSender(e);
+      const saved = store.saveImage(payload?.bytes, { mime: payload?.mime, name: payload?.name });
+      return { src: saved.src };
+    });
+    ipcMain.handle('ws-pick-image', async e => {
+      const w = wsSender(e);
+      const result = await dialog.showOpenDialog(w, {
+        title: 'Insert Image',
+        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'] }],
+        properties: ['openFile', 'multiSelections'],
+      });
+      if (result.canceled || !result.filePaths.length) return [];
+      return result.filePaths.map(file => {
+        if (fs.statSync(file).size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MB');
+        const saved = store.saveImage(fs.readFileSync(file), { name: path.basename(file) });
+        return { src: saved.src, alt: '' };
+      });
+    });
+    ipcMain.handle('ws-popout-sticky', (e, id) => { wsSender(e); refreshNotes(); openNote(id); return { ok: true }; });
+    ipcMain.handle('ws-delete-note', async (e, id) => {
+      wsSender(e);
+      refreshNotes();
+      const file = store.file(id);
+      await trashNoteFile(file);
+      store.delete(id);
+      workspace.onNoteDeleted(id);
+      const other = windows.get(id);
+      if (other) {
+        windows.delete(id);
+        if (!other.isDestroyed()) other.destroy();
+      }
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return { ok: true };
+    });
+    ipcMain.handle('ws-create-board', (e, payload) => { wsSender(e); return workspace.createBoard(payload); });
+    ipcMain.handle('ws-update-board', (e, boardId, patch) => { wsSender(e); return workspace.updateBoard(boardId, patch); });
+    ipcMain.handle('ws-delete-board', (e, boardId) => { wsSender(e); return workspace.deleteBoard(boardId); });
+    ipcMain.handle('ws-add-column', (e, boardId, payload) => { wsSender(e); return workspace.addColumn(boardId, payload); });
+    ipcMain.handle('ws-rename-column', (e, boardId, payload) => { wsSender(e); return workspace.renameColumn(boardId, payload); });
+    ipcMain.handle('ws-delete-column', (e, boardId, payload) => { wsSender(e); return workspace.deleteColumn(boardId, payload); });
+    ipcMain.handle('ws-add-property', (e, boardId, payload) => { wsSender(e); return workspace.addProperty(boardId, payload); });
+    ipcMain.handle('ws-add-property-option', (e, boardId, payload) => { wsSender(e); return workspace.addPropertyOption(boardId, payload); });
+    ipcMain.handle('ws-delete-property', (e, boardId, propId) => { wsSender(e); return workspace.deleteProperty(boardId, propId); });
+    ipcMain.handle('ws-create-card', (e, boardId, payload) => { wsSender(e); const res = workspace.createCard(boardId, payload); notifyNotesChanged(); return res; });
+    ipcMain.handle('ws-attach-board', (e, noteId, boardId, colId) => { wsSender(e); return workspace.attachNoteToBoard(noteId, boardId, colId); });
+    ipcMain.handle('ws-detach-board', (e, noteId) => { wsSender(e); return workspace.detachFromBoard(noteId); });
+    ipcMain.handle('ws-move-card', (e, boardId, payload) => { wsSender(e); return workspace.moveCard(boardId, payload); });
+    ipcMain.handle('ws-create-page', (e, payload) => { wsSender(e); const res = workspace.createPage(payload); notifyNotesChanged(); return res; });
+    ipcMain.handle('ws-attach-pages', (e, noteId, parentId) => { wsSender(e); return workspace.attachNoteToPages(noteId, parentId); });
+    ipcMain.handle('ws-move-page', (e, noteId, parentId) => { wsSender(e); return workspace.movePage(noteId, parentId); });
+    ipcMain.handle('ws-remove-pages', (e, noteId) => { wsSender(e); return workspace.removeFromPages(noteId); });
+    ipcMain.handle('ws-update-props', (e, noteId, patch) => { wsSender(e); return workspace.updateItemProps(noteId, patch); });
+    ipcMain.handle('ws-external', (e, url) => { wsSender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
     share = new DesktopShare({ store, safeStorage });
     ipcMain.handle('share-status', e => { sender(e); return share.status(); });
     ipcMain.handle('share-configure', (e, payload) => { sender(e); return share.configure(payload || {}); });
@@ -370,6 +512,7 @@ else {
       const file = store.file(id);
       const trashed = await trashNoteFile(file);
       store.delete(id);
+      workspace?.onNoteDeleted(id);
       const other = windows.get(id);
       if (other && other !== w) {
         windows.delete(id);
@@ -396,6 +539,7 @@ else {
       updater.verifyUpdateHost();
       updater.requestRestartToUpdate();
       scheduleWindow?.close();
+      workspaceWindow?.close();
       for (const win of [...windows.values()]) {
         if (!win.isDestroyed()) {
           win.allowClose = true;

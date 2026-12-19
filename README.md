@@ -40,6 +40,14 @@ Every note is a foldable outline, in the spirit of outliner apps. Headings fold 
 
 The map button next to ⋯ (or Ctrl+Shift+M) switches the same note to a mind map: the opening H1 is the root, headings branch by level and list items by indentation. The map is fully editable: click to select, **Tab** adds a child, **Enter** a sibling, double-click or **F2** renames, **Delete** removes a branch, **Space** folds, arrow keys move the selection. Drag a node onto another to make it a child, or onto its top/bottom edge to reorder; heading sections move whole and take the new level. Drag the background to pan, Ctrl+wheel to zoom, Ctrl+Z to undo. Map edits save to the same Markdown file and show up in the outline at once. Folding is shared by both views and never changes the file. Each note remembers which view it was last in.
 
+## Workspace (Boards & Pages)
+
+Click the board icon in the title bar or press **Ctrl+Alt+B** to open the independent Workspace window, keeping lightweight sticky windows uncluttered.
+
+- **Boards**: Organize cards in Kanban columns grouped by any Select property (default `Status` or `Priority`), drag and drop across columns or reorder, add/rename/delete columns, define custom properties (`Select`, `Multi-select`, `Date`, `Text`, `Checkbox`), filter cards, and track live to-do progress (`2/5` / `✓`).
+- **Pages & Side Peek**: Click any card to inspect and edit in Notion-style **Side Peek**, expand to **Full Page**, or click **Pop out Sticky** to open that exact `.md` note in a floating sticky window. Build nested page hierarchies in the sidebar. Every page reuses MulaNotes' Tiptap Outline (`1. / 1.1 / 1.1.1`) and Mind Map with zero YAML frontmatter clutter.
+- **Sticky note isolation**: Plain sticky notes created with `Ctrl+N` stay out of your boards until you explicitly attach them via **⋯ → Add to Board / Pages** or **Add from Sticky Notes** in Workspace. All workspace structure (`workspace.json`) and Google Calendar links/OAuth client config (`calendar-sync.json`, encrypted) sync automatically with your private GitHub repository.
+
 ## Google Calendar on Windows
 
 Click the calendar icon in the title bar or press **Ctrl+Alt+C**. After sign-in you can also choose **⋯ → Google Calendar → View calendar**. The separate window follows the light or dark theme of the note that opened it. Its day, three-day and Monday-based week views display the primary calendar, including invitations and recurring events. The visible window checks for changes about once a minute.
@@ -133,6 +141,14 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 每张便签都是可折叠大纲，类似幕布。标题折叠整个章节，带子项的列表项折叠其子列表，点击左侧出现的箭头即可；折叠后显示 … 标记。**H** 按钮自动决定标题大小：第一个标题为主标题（H1），之后的标题跟随上方章节层级；在标题上按 Tab / Shift+Tab 降级或升级。
 
 ⋯ 左边的导图按钮（或 Ctrl+Shift+M）把同一张便签切换成思维导图：开头的 H1 为中心，标题按层级分支，列表按缩进分支。导图可以直接编辑：单击选中，**Tab** 加子节点，**Enter** 加同级，双击或 **F2** 改名，**Delete** 删除整枝，**空格** 折叠，方向键移动选择。把节点拖到另一个节点上成为它的子节点，拖到上/下边缘则调整顺序；标题会连同整个章节移动并自动调整层级。拖空白处平移，Ctrl+滚轮缩放，Ctrl+Z 撤销。导图里的修改保存到同一个 Markdown 文件，大纲同步显示。折叠状态两种视图共享，不会修改文件。每张便签记住上次使用的视图。
+
+### Workspace 工作台（Boards 看板 & Pages 页面）
+
+点击标题栏看板图标或按 **Ctrl+Alt+B** 打开独立工作台大窗，与轻便签窗口彻底分离、互不干扰。
+
+- **Boards 看板**：支持多看板、按任意单选属性分组（默认 `Status` / `Priority`）、卡片拖拽跨列与排序、新增/重命名/删除列、自定义属性（单选、多选标签、日期、文本、复选框）、搜索筛选与实时待办进度角标（`2/5` / `✓`）。
+- **Pages 嵌套页面与 Side Peek**：点击看板卡片以 Notion 式侧边抽屉打开，一键展开全页或 **Pop out Sticky** 弹出为桌面置顶便签；左侧栏支持无限嵌套子页面。所有页面复用 MulaNotes 的 Tiptap 大纲（完整保留 `1. / 1.1 / 1.1.1` 层级编号）与思维导图，底层仍是纯净 `.md` 文件。
+- **与便签零冲突**：随手 `Ctrl+N` 建的普通便签不会挤占看板；需要时可通过便签 `⋯ → Add to Board / Pages` 或工作台「Add from Sticky Notes」一键双向关联。工作台结构（`workspace.json`）与日历关联/加密 OAuth 客户端配置（`calendar-sync.json`）随 GitHub 私有仓库全自动云同步。
 
 ### Windows 版 Google Calendar
 

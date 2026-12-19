@@ -1,5 +1,20 @@
 # 更新日志
 
+## 1.18.0 — 2026-12-19
+
+- 新增独立 **Workspace 工作台窗口（Notion 式 Database Board 看板 + 嵌套 Page 页面）**，与轻便签窗口彻底隔离、互不干扰：
+  - 点击标题栏看板图标或按 **Ctrl+Alt+B** 打开独立大窗，左侧折叠导航管理多个 **Boards** 与可无限嵌套的 **Pages** 树。
+  - **Board 看板**：支持按任意单选属性分组（默认 `Status`：To do / In progress / Done，可切换按 `Priority` 或自定义属性分组）、拖拽卡片跨列与排序、新增/重命名/删除列、自定义属性（Select、Multi-select 标签、Date、Text、Checkbox）、筛选搜索及实时待办进度角标（如 `1/2` / `✓`）。
+  - **Side Peek 侧滑抽屉 & Full Page 页面**：点击卡片以侧边抽屉打开，一键展开为全页或 **Pop out Sticky（弹出为桌面置顶便签）**；底层复用共享的 `<UUID>.md` 文件、Tiptap 大纲（完整保留 `1. / 1.1 / 1.1.1` 层级编号与折叠）与思维导图，无 YAML frontmatter 污染；普通 `Ctrl+N` 便签不会挤占看板，需要时可在便签 `⋯ → Add to Board / Pages` 或工作台「Add from Sticky Notes」一键双向关联。
+- **Google Calendar 跨设备云同步**：通过私有 GitHub 仓库自动同步日程关联与本地加密的 Desktop OAuth 客户端配置（`calendar-sync.json`，使用 AES-256-GCM 密文存储，绝不明文上云），换电脑同步后无需重复申请或导入 JSON，直接点 Sign in 即可恢复所有关联。
+- **修复 GitHub 空仓库首次同步报错（HTTP 409）与系统代理兼容**：在全新空仓库首次推送前先自动初始化首个 commit 再上传 blob，桌面端优先使用 Electron `net.fetch` 自动遵循 Windows 系统代理；`workspace.json` 与 `calendar-sync.json` 同步纳入原子提交。
+- Added an independent **Workspace window (Notion-style Database Boards & nested Pages)** cleanly separated from lightweight Sticky Note windows:
+  - Open via the title-bar board icon or **Ctrl+Alt+B**; manage multiple Boards and nested Pages in a collapsible sidebar.
+  - **Boards**: group by any Select property (default `Status` or `Priority`), drag-and-drop cards across columns and reorder, add/rename/delete columns, define custom properties (`select`, `multi_select`, `date`, `text`, `checkbox`), filter cards, and display live to-do progress badges.
+  - **Side Peek & Full Page**: click any card for Side Peek, expand to Full Page, or **Pop out Sticky** to open the exact same `.md` file as a floating sticky window; reuses Tiptap Outline (`1. / 1.1 / 1.1.1` hierarchical numbering) and Mind Map with zero YAML frontmatter clutter; plain sticky notes stay out of boards until explicitly attached.
+- **Cross-device Google Calendar sync**: automatically syncs note↔event links and an AES-256-GCM encrypted OAuth Desktop client box (`calendar-sync.json`) through your private GitHub sync repo so switching computers does not require re-creating or re-importing OAuth JSON.
+- **Fixed empty GitHub repo first-sync 409 error & system proxy support**: bootstraps the initial commit before creating Git blobs on empty repositories and defaults desktop cloud requests to Electron `net.fetch` for Windows system proxy compatibility; `workspace.json` and `calendar-sync.json` commit atomically alongside notes.
+
 ## 1.17.0 — 2026-12-19
 
 - 新增 **GitHub 私有仓库全自动云同步**（`src/github-sync.js`）：在 `⋯ → Cloud sync` 填写私有仓库与访问令牌（通过 Windows DPAPI 本地加密保存，拒绝公开仓库防泄漏）即可全程自动同步所有 `.md` 便签与图片附件。应用启动、编辑保存、色调/归档/删除变更、外部文件修改、切回窗口、后台轮询（每 30 秒）及退出前均自动同步；支持单次原子提交、空仓库自动初始化、远端无改动快速跳过、网页端直接修改自动拉取，以及并发冲突保留双版本副本。

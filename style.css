@@ -3,7 +3,8 @@
 @font-face{font-family:"Sk-Modernist Mono";src:url("assets/fonts/Sk-Modernist-Mono.otf") format("opentype");font-weight:400;font-style:normal;font-display:swap}
 :root{font-family:"Sk-Modernist","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:14px;font-synthesis:none}
 .cloudActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cloudActions button{padding:8px 12px;background:var(--hover);color:var(--ink);border:1px solid var(--line);font-size:12.5px}.cloudActions button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}.cloudActions button.dangerBtn{margin-left:auto}.cloudActions button.dangerBtn:hover{background:var(--ink);color:var(--paper)}#cloudSettings{display:flex;justify-content:space-between;gap:12px}#cloudLabel{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cloudNotice:empty{display:none}#cloudNotice{margin:0 0 10px;padding:7px 10px;border-radius:6px;background:var(--hover);font-size:12px;color:var(--ink)}#cloudNotice.error{border:1px solid var(--ink)}#cloudDetail{margin:0 0 12px;font-size:12.5px;font-weight:500;color:var(--ink)}
-#shareDialog{width:420px;margin:auto;padding:18px;line-height:1.5;overflow:auto}
+#shareDialog,#workspaceDialog{width:420px;margin:auto;padding:18px;line-height:1.5;overflow:auto}
+.shareField select{display:block;width:100%;margin-top:4px;padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:13px}
 .shareDialogHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .shareDialogHead h2{margin:0;font-size:18px}
 .shareDialogHead .icon{background:none;color:var(--ink);padding:0}

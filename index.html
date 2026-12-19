@@ -7,6 +7,7 @@
     <input id="docTitle" placeholder="Untitled" aria-label="Note title" title="Note title · click to rename" spellcheck="false" maxlength="200"><span class="titleDrag"></span>
     <button id="theme" class="icon" title="Dark mode · Ctrl+Shift+L" aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg></button>
     <button id="pin" class="icon" title="Keep on top" aria-label="Keep on top"><svg viewBox="0 0 24 24"><path d="m8 3 8 0-1 6 3 3v2H6v-2l3-3-1-6ZM12 14v7"/></svg></button>
+    <button id="workspaceOpen" class="icon" hidden title="Boards &amp; Pages · Ctrl+Alt+B" aria-label="Workspace boards and pages"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="11" rx="1.2"/><rect x="17" y="4" width="4" height="14" rx="1.2"/></svg></button>
     <button id="scheduleOpen" class="icon" hidden title="Calendar · Ctrl+Alt+C" aria-label="Calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M7 3v4m10-4v4M3 10h18M7.5 14h2m2.5 0h2m-6.5 3.5h2"/></svg></button>
     <button id="library" class="icon" title="All notes" aria-label="All notes"><svg viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12M3 5h1M3 12h1M3 19h1"/></svg></button>
     <button id="minimize" class="icon" title="Minimize" aria-label="Minimize">−</button>
@@ -32,6 +33,7 @@
       <input id="tone" type="range" min="0" max="100" step="1" value="0" aria-label="Note tone, white to black">
       <div class="presets" aria-label="Tone presets"><button data-tone="0" title="White"></button><button data-tone="6" title="Mist"></button><button data-tone="18" title="Silver"></button><button data-tone="82" title="Graphite"></button><button data-tone="100" title="Black"></button></div>
     </div>
+    <button id="workspaceAttach" hidden>Add to Board / Pages</button>
     <button id="calendarSettings" hidden>Google Calendar</button>
     <button id="shareSettings" hidden>Share link</button>
     <button id="cloudSettings">Cloud sync <span id="cloudLabel" class="menuMeta">Not configured</span></button>
@@ -60,6 +62,7 @@
         <li>Set up <button id="calBrand">Branding</button>. For a personal account, choose External and add yourself under <button id="calAudience">Audience → Test users</button>.</li>
         <li>In <button id="calClients">Clients</button>, create a Desktop app and download its JSON.</li>
       </ol>
+      <p class="shareDesc">Already created on another computer? Reuse the exact same Desktop JSON—no need to recreate it in Google Cloud. With GitHub cloud sync enabled, your OAuth config and event links sync automatically across devices.</p>
     </section>
     <div id="calNotice" role="status"></div>
     <section id="calChoose" hidden>
@@ -84,6 +87,12 @@
     </section>
     <div class="calActions" id="calLinked" hidden><button id="calSync">Sync now</button><button id="calOpen">Open in Google</button><button id="calUnlink">Unlink</button></div>
     <div class="calActions" id="calAccess"><button id="calImport">Import JSON</button><button id="calConnect" class="primary">Sign in</button><button id="calDisconnect">Disconnect</button></div>
+  </dialog>
+  <dialog id="workspaceDialog" aria-labelledby="workspaceDialogTitle">
+    <header class="shareDialogHead"><h2 id="workspaceDialogTitle">Add to Workspace</h2><button id="workspaceDialogClose" class="icon" type="button" aria-label="Close workspace dialog">×</button></header>
+    <p id="workspaceDialogDesc" class="shareDesc">Attach this sticky note to a Board or Pages without duplicating the file.</p>
+    <label class="shareField">Destination<select id="workspaceDestSelect"></select></label>
+    <div class="shareDialogActions"><button id="workspaceAttachConfirm" class="primary" type="button">Add &amp; open</button><button id="workspaceOpenDirect" type="button">Open Workspace</button></div>
   </dialog>
   <dialog id="shareDialog" aria-labelledby="shareDialogTitle">
     <header class="shareDialogHead"><h2 id="shareDialogTitle">Share link</h2><button id="shareClose" class="icon" type="button" aria-label="Close share dialog">×</button></header>

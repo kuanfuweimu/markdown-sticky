@@ -3,6 +3,7 @@ import { payload, same, assetsIn, validateNote, UUID, MAX_SYNC_BYTES } from './c
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
 const NOTE_PATH_RE = /^notes\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.md$/;
+const SAFE_EXTRA_PATH_RE = /^[a-z0-9][a-z0-9._-]{0,63}\.json$/;
 
 function toBase64(bytes) {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
@@ -234,6 +235,16 @@ export class GitHubSyncEngine {
     this.running = null;
   }
 
+  hasExtraPending() {
+    const extras = this.adapter.extraFiles?.() || {};
+    const extraBases = this.adapter.extraBases?.() || {};
+    for (const [name, text] of Object.entries(extras)) {
+      if (!SAFE_EXTRA_PATH_RE.test(name) || typeof text !== 'string') continue;
+      if (extraBases[name]?.text !== text) return true;
+    }
+    return false;
+  }
+
   hasLocalPending() {
     const snapshot = this.adapter.snapshot();
     const bases = this.adapter.bases();
@@ -244,7 +255,7 @@ export class GitHubSyncEngine {
       if (!base && local && !local.deleted && !local.content && !local.archived) continue;
       if (local && (!base || !same(local, base.note))) return true;
     }
-    return false;
+    return this.hasExtraPending();
   }
 
   sync() {
@@ -342,6 +353,17 @@ export class GitHubSyncEngine {
         }
 
         const { baseTreeSha, remoteTree, remoteMeta, records } = await this.loadRemoteState(head);
+        let commitParentSha = head?.commitSha || null;
+        let commitBaseTreeSha = baseTreeSha;
+        // Real GitHub rejects POST /git/blobs on an empty repository (HTTP 409) until at least one commit exists.
+        const ensureRepoInitialized = async () => {
+          if (commitParentSha) return;
+          const init = await this.client.bootstrapEmptyRepo({ schema: 1, notes: {} });
+          commitParentSha = init.commitSha;
+          commitBaseTreeSha = init.treeSha || (await this.client.getCommitTree(commitParentSha)).treeSha;
+          head = { commitSha: commitParentSha };
+        };
+
         const bases = this.adapter.bases();
         const snapshot = this.adapter.snapshot();
         const ids = new Set([...Object.keys(snapshot), ...Object.keys(bases), ...records.keys()]);
@@ -349,6 +371,7 @@ export class GitHubSyncEngine {
         const treeEntries = [];
         const nextMetaNotes = { ...remoteMeta.notes };
         const pushed = [];
+        const pushedExtras = [];
         const queuedAssets = new Set();
 
         for (const id of ids) {
@@ -409,6 +432,7 @@ export class GitHubSyncEngine {
 
           const nextVersion = Math.max(remote?.version || 0, base?.version || 0) + 1;
           if (!sent.deleted) {
+            await ensureRepoInitialized();
             for (const assetName of assetsIn(sent)) {
               const repoAssetPath = 'notes/' + assetName;
               if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
@@ -450,25 +474,64 @@ export class GitHubSyncEngine {
           }
         }
 
-        if (pushed.length > 0) {
-          let parentSha = head?.commitSha || null;
-          let commitBaseTreeSha = baseTreeSha;
-          if (!parentSha) {
-            const init = await this.client.bootstrapEmptyRepo({ schema: 1, notes: {} });
-            parentSha = init.commitSha;
-            commitBaseTreeSha = init.treeSha || (await this.client.getCommitTree(parentSha)).treeSha;
+        // Reconcile optional extra JSON files (e.g. workspace.json, calendar-sync.json)
+        if (this.adapter.extraFiles) {
+          const localExtras = this.adapter.extraFiles() || {};
+          const extraBases = this.adapter.extraBases?.() || {};
+          const extraNames = new Set(Object.keys(localExtras).filter(n => SAFE_EXTRA_PATH_RE.test(n)));
+          for (const candidate of ['workspace.json', 'calendar-sync.json']) {
+            if (remoteTree.has(candidate)) extraNames.add(candidate);
+          }
+          for (const name of extraNames) {
+            const remoteEntry = remoteTree.get(name) || null;
+            const base = extraBases[name] || null;
+            let remoteText = null;
+            const remoteChanged = !!(remoteEntry && (!base || remoteEntry.sha !== base.blobSha));
+            if (remoteChanged) {
+              remoteText = await this.client.getBlobText(remoteEntry.sha);
+              const changed = await this.adapter.applyExtraFile?.(name, remoteText);
+              if (changed) pulledAny = true;
+            }
+            const currentExtras = this.adapter.extraFiles() || {};
+            const localText = typeof currentExtras[name] === 'string' ? currentExtras[name] : null;
+            if (localText === null) continue;
+            if (remoteEntry && remoteText !== null && localText === remoteText) {
+              this.adapter.setExtraBase?.(name, { blobSha: remoteEntry.sha, text: localText });
+              continue;
+            }
+            if (!remoteEntry || remoteChanged || !base || base.text !== localText) {
+              if (remoteEntry && !remoteChanged && base && base.text === localText) continue;
+              if (remoteText !== null && localText === remoteText) continue;
+              await ensureRepoInitialized();
+              const sha = await this.client.createBlobText(localText);
+              treeEntries.push({ path: name, mode: '100644', type: 'blob', sha });
+              pushedExtras.push({ name, blobSha: sha, text: localText });
+            }
+          }
+        }
+
+        if (pushed.length > 0 || pushedExtras.length > 0) {
+          await ensureRepoInitialized();
+
+          if (pushed.length > 0) {
+            const metaText = JSON.stringify({ schema: 1, notes: nextMetaNotes }, null, 2) + '\n';
+            const metaSha = await this.client.createBlobText(metaText);
+            treeEntries.push({ path: 'sync-meta.json', mode: '100644', type: 'blob', sha: metaSha });
           }
 
-          const metaText = JSON.stringify({ schema: 1, notes: nextMetaNotes }, null, 2) + '\n';
-          const metaSha = await this.client.createBlobText(metaText);
-          treeEntries.push({ path: 'sync-meta.json', mode: '100644', type: 'blob', sha: metaSha });
-
-          const message = pushed.length === 1
-            ? `sync: ${pushed[0].note.deleted ? 'delete' : 'update'} ${pushed[0].id.slice(0, 8)}`
-            : `sync: update ${pushed.length} notes`;
+          const parts = [];
+          if (pushed.length === 1) {
+            parts.push(`${pushed[0].note.deleted ? 'delete' : 'update'} ${pushed[0].id.slice(0, 8)}`);
+          } else if (pushed.length > 1) {
+            parts.push(`update ${pushed.length} notes`);
+          }
+          if (pushedExtras.length > 0) {
+            parts.push(pushedExtras.map(e => e.name.replace(/\.json$/, '')).join(', '));
+          }
+          const message = `sync: ${parts.join(' + ')}`;
 
           const committed = await this.client.commitTree({
-            parentSha,
+            parentSha: commitParentSha,
             baseTreeSha: commitBaseTreeSha,
             entries: treeEntries,
             message,
@@ -477,6 +540,9 @@ export class GitHubSyncEngine {
 
           for (const item of pushed) {
             this.adapter.setBase(item.id, { note: item.note, version: item.version, blobSha: item.blobSha });
+          }
+          for (const extra of pushedExtras) {
+            this.adapter.setExtraBase?.(extra.name, { blobSha: extra.blobSha, text: extra.text });
           }
           this.adapter.setLastCommit?.(committed.commitSha);
         } else if (head) {

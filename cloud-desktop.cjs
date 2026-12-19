@@ -1,12 +1,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+
 class DesktopAdapter {
   constructor(store, onChange) {
-    this.store = store; this.notify = onChange;
+    this.store = store;
+    this.notify = onChange;
     this.file = path.join(store.root, 'runtime', 'cloud-state.json');
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    this.state = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : { bases: {}, uploaded: {} };
+    this.state = fs.existsSync(this.file)
+      ? JSON.parse(fs.readFileSync(this.file, 'utf8'))
+      : { bases: {}, uploaded: {}, lastCommit: null };
+    if (!this.state.bases || typeof this.state.bases !== 'object') this.state.bases = {};
+    if (!this.state.uploaded || typeof this.state.uploaded !== 'object') this.state.uploaded = {};
   }
   persist() { this.store.atomic(this.file, JSON.stringify(this.state)); }
   snapshot() {
@@ -15,7 +21,22 @@ class DesktopAdapter {
     return notes;
   }
   bases() { return this.state.bases; }
-  setBase(id, record) { const previous = this.state.bases[id]; this.state.bases[id] = record; try { this.persist(); } catch (e) { this.state.bases[id] = previous; throw e; } }
+  setBase(id, record) {
+    const previous = this.state.bases[id];
+    this.state.bases[id] = record;
+    try { this.persist(); } catch (e) { this.state.bases[id] = previous; throw e; }
+  }
+  lastCommit() { return this.state.lastCommit || null; }
+  setLastCommit(sha) {
+    if (this.state.lastCommit === sha) return;
+    const previous = this.state.lastCommit;
+    this.state.lastCommit = sha || null;
+    try { this.persist(); } catch (e) { this.state.lastCommit = previous; throw e; }
+  }
+  reset() {
+    this.state = { bases: {}, uploaded: {}, lastCommit: null };
+    this.persist();
+  }
   apply(note) {
     const s = this.store;
     if (note.deleted) {
@@ -25,63 +46,270 @@ class DesktopAdapter {
     }
     if (!s.meta[note.id]) s.meta[note.id] = { id: note.id, mode: 'rich', pinned: false };
     const file = s.file(note.id);
-    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') !== note.content) fs.copyFileSync(file, file + '.bak');
     s.atomic(file, note.content);
-    Object.assign(s.meta[note.id], { tone: note.tone, archived: note.archived, updated: note.updated, conflictOf: note.conflictOf, cloudDeleted: false });
-    s.commit(); s.sync();
+    Object.assign(s.meta[note.id], {
+      tone: note.tone,
+      archived: note.archived,
+      updated: note.updated,
+      conflictOf: note.conflictOf,
+      cloudDeleted: false,
+    });
+    s.commit();
+    s.sync();
     // sync() may notice the changed file and assign mtime; use server metadata to avoid another upload.
-    s.meta[note.id].updated = note.updated; s.commit();
+    s.meta[note.id].updated = note.updated;
+    s.commit();
   }
-  asset(name) { const a = this.store.resolveAsset(name); return a ? new Uint8Array(fs.readFileSync(a.filePath)) : null; }
+  asset(name) {
+    const a = this.store.resolveAsset(name);
+    return a ? new Uint8Array(fs.readFileSync(a.filePath)) : null;
+  }
   storeAsset(name, bytes) {
     if (!/^assets\/[a-f0-9-]{36}\.(png|jpg|jpeg|gif|webp|bmp|avif)$/.test(name)) throw Error('Invalid image path');
-    const file = path.join(this.store.root, 'notes', name); fs.mkdirSync(path.dirname(file), { recursive: true }); this.store.atomicBinary(file, Buffer.from(bytes));
+    const file = path.join(this.store.root, 'notes', name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.store.atomicBinary(file, Buffer.from(bytes));
   }
   uploaded(name) { return !!this.state.uploaded[name]; }
   markUploaded(name) { this.state.uploaded[name] = true; this.persist(); }
 }
+
 class DesktopCloud {
-  constructor({ store, safeStorage, onChange, onStatus }) {
-    Object.assign(this, { store, safeStorage, onChange, onStatus }); this.state = { state: 'disabled', message: 'Local only' };
+  constructor({ store, safeStorage, onChange, onStatus, fetchImpl, apiBase }) {
+    Object.assign(this, { store, safeStorage, onChange, onStatus, fetchImpl, apiBase });
+    this.state = { state: 'disabled', message: 'Not configured' };
     this.configPath = path.join(store.root, 'runtime', 'cloud-config.json');
+    this.debounceTimer = null;
+    this.pendingResync = false;
+    this.lastFocusCheck = 0;
   }
-  config() { return fs.existsSync(this.configPath) ? JSON.parse(fs.readFileSync(this.configPath, 'utf8')) : null; }
-  status() { const c = this.config(); return { ...this.state, enabled: !!c?.enabled, configured: !!c, url: c?.url || '' }; }
-  async client() {
-    const config = this.config(); if (!config) throw Error('Cloud is not configured for this installation');
-    const { CloudClient } = await import('./src/cloud-sync.js');
+
+  config() {
+    if (!fs.existsSync(this.configPath)) return null;
+    try { return JSON.parse(fs.readFileSync(this.configPath, 'utf8')); }
+    catch { return null; }
+  }
+
+  isGitHubConfig(cfg) {
+    return !!(cfg && (cfg.provider === 'github' || cfg.repo));
+  }
+
+  status() {
+    const c = this.config();
+    const configured = !!(c && c.protected && (c.repo || c.url));
+    const provider = configured ? (this.isGitHubConfig(c) ? 'github' : 'worker') : null;
+    const url = configured
+      ? (provider === 'github' ? `https://github.com/${c.repo}` : (c.url || ''))
+      : '';
+    return {
+      ...this.state,
+      provider,
+      repo: c?.repo || '',
+      branch: c?.branch || 'main',
+      enabled: configured,
+      configured,
+      url,
+    };
+  }
+
+  decryptSecret(config) {
     if (!this.safeStorage.isEncryptionAvailable()) throw Error('Windows credential encryption unavailable');
-    const secret = JSON.parse(this.safeStorage.decryptString(Buffer.from(config.protected, 'base64')));
-    return new CloudClient({ url: config.url, headers: { ...(secret.serviceToken ? { 'OAI-Sites-Authorization': 'Bearer ' + secret.serviceToken } : {}), 'X-Sticky-Device-Key': secret.deviceKey } });
+    return JSON.parse(this.safeStorage.decryptString(Buffer.from(config.protected, 'base64')));
   }
+
+  async client() {
+    const config = this.config();
+    if (!config) throw Error('Cloud is not configured for this installation');
+    const secret = this.decryptSecret(config);
+    if (this.isGitHubConfig(config)) {
+      const { GitHubClient } = await import('./src/github-sync.js');
+      return new GitHubClient({
+        repo: config.repo,
+        branch: config.branch || 'main',
+        token: secret.token,
+        ...(this.apiBase ? { apiBase: this.apiBase } : {}),
+        ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+      });
+    }
+    const { CloudClient } = await import('./src/cloud-sync.js');
+    return new CloudClient({
+      url: config.url,
+      headers: {
+        ...(secret.serviceToken ? { 'OAI-Sites-Authorization': 'Bearer ' + secret.serviceToken } : {}),
+        'X-Sticky-Device-Key': secret.deviceKey,
+      },
+      ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+    });
+  }
+
+  async configure({ repo, branch = 'main', token }) {
+    const { GitHubClient, normalizeRepo, normalizeBranch } = await import('./src/github-sync.js');
+    const cleanRepo = normalizeRepo(repo);
+    const cleanBranch = normalizeBranch(branch);
+    const existing = this.config();
+    let finalToken = typeof token === 'string' && token.trim() ? token.trim() : '';
+    if (!finalToken && existing && this.isGitHubConfig(existing) && existing.protected) {
+      finalToken = this.decryptSecret(existing).token || '';
+    }
+    if (!finalToken) throw Error('Enter a GitHub access token');
+
+    const probe = new GitHubClient({
+      repo: cleanRepo,
+      branch: cleanBranch,
+      token: finalToken,
+      ...(this.apiBase ? { apiBase: this.apiBase } : {}),
+      ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+    });
+    const verified = await probe.verifyRepo();
+
+    if (!this.safeStorage.isEncryptionAvailable()) throw Error('Windows credential encryption unavailable');
+    const encrypted = this.safeStorage.encryptString(JSON.stringify({ token: finalToken })).toString('base64');
+
+    const targetChanged = !existing || !this.isGitHubConfig(existing)
+      || existing.repo !== verified.repo || (existing.branch || 'main') !== cleanBranch;
+    this.stop();
+    if (targetChanged) {
+      new DesktopAdapter(this.store, this.onChange).reset();
+    }
+    fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
+    this.store.atomic(this.configPath, JSON.stringify({
+      provider: 'github',
+      repo: verified.repo,
+      branch: cleanBranch,
+      url: verified.htmlUrl,
+      protected: encrypted,
+      enabled: true,
+    }));
+    await this.start();
+    return this.status();
+  }
+
+  async disconnect() {
+    this.stop();
+    if (fs.existsSync(this.configPath)) {
+      fs.rmSync(this.configPath, { force: true });
+    }
+    this.state = { state: 'disabled', message: 'Not configured' };
+    this.onStatus?.(this.status());
+    return this.status();
+  }
+
   async pair() {
-    const client = await this.client(), res = await client.request('/api/pair', { method: 'POST' });
+    const config = this.config();
+    if (this.isGitHubConfig(config)) throw Error('Device pairing is only used with private Worker sync');
+    const client = await this.client();
+    const res = await client.request('/api/pair', { method: 'POST' });
     const { code, expires } = await res.json();
-    return { code, expires, url: this.config().url.replace(/\/$/, '') + '/#pair=' + code };
+    return { code, expires, url: config.url.replace(/\/$/, '') + '/#pair=' + code };
   }
-  async devices() { return (await (await this.client()).request('/api/devices')).json(); }
+
+  async devices() {
+    const config = this.config();
+    if (this.isGitHubConfig(config)) return { devices: [] };
+    return (await (await this.client()).request('/api/devices')).json();
+  }
+
   async revoke(id) {
     if (!/^[a-f0-9-]{36}$/.test(id)) throw Error('Invalid device');
     return (await (await this.client()).request('/api/devices/' + id, { method: 'DELETE' })).json();
   }
+
   async start() {
     if (this.engine) return this.sync();
-    const config = this.config(); if (!config?.enabled) return this.status();
-    const { SyncEngine } = await import('./src/cloud-sync.js');
-    this.engine = new SyncEngine({ adapter: new DesktopAdapter(this.store, this.onChange), uuid: randomUUID,
-      client: await this.client(),
-      onStatus: s => { this.state = s; this.onStatus(this.status()); } });
+    const config = this.config();
+    if (!config || !config.protected) {
+      this.state = { state: 'disabled', message: 'Not configured' };
+      this.onStatus?.(this.status());
+      return this.status();
+    }
+    const adapter = new DesktopAdapter(this.store, this.onChange);
+    const client = await this.client();
+    const onStatus = s => {
+      this.state = s;
+      this.onStatus?.(this.status());
+    };
+    if (this.isGitHubConfig(config)) {
+      const { GitHubSyncEngine } = await import('./src/github-sync.js');
+      this.engine = new GitHubSyncEngine({ adapter, client, uuid: randomUUID, onStatus });
+    } else {
+      const { SyncEngine } = await import('./src/cloud-sync.js');
+      this.engine = new SyncEngine({ adapter, client, uuid: randomUUID, onStatus });
+    }
     clearInterval(this.timer);
-    this.timer = setInterval(() => this.sync().catch(() => {}), 15000); this.timer.unref();
+    const intervalMs = this.isGitHubConfig(config) ? 30000 : 15000;
+    this.timer = setInterval(() => {
+      this.sync().catch(() => {});
+    }, intervalMs);
+    this.timer.unref();
     return this.sync();
   }
-  sync() { if (!this.engine) return Promise.resolve(this.status()); return this.engine.sync(); }
-  async enable(value) {
-    const config = this.config(); if (!config) throw Error('Cloud is not configured for this installation');
-    config.enabled = !!value; this.store.atomic(this.configPath, JSON.stringify(config));
-    if (value) return this.start();
-    this.stop(); this.state = { state: 'disabled', message: 'Sync paused · local notes kept' }; this.onStatus(this.status()); return this.status();
+
+  async sync() {
+    if (!this.engine) {
+      const cfg = this.config();
+      if (cfg && cfg.protected) return this.start();
+      return this.status();
+    }
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = null;
+    const result = await this.engine.sync();
+    if (this.pendingResync || result?.state === 'pending') {
+      this.pendingResync = false;
+      this.scheduleSync(600);
+    }
+    return result;
   }
-  stop() { clearInterval(this.timer); this.engine = null; }
+
+  scheduleSync(delayMs = 2500) {
+    const cfg = this.config();
+    if (!cfg || !cfg.protected) return;
+    if (this.engine?.running) {
+      this.pendingResync = true;
+      return;
+    }
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = null;
+      this.sync().catch(() => {});
+    }, delayMs);
+    this.debounceTimer.unref?.();
+  }
+
+  syncOnFocus() {
+    const cfg = this.config();
+    if (!cfg || !cfg.protected) return;
+    const now = Date.now();
+    if (now - this.lastFocusCheck < 15000) return;
+    this.lastFocusCheck = now;
+    this.sync().catch(() => {});
+  }
+
+  async flushBeforeQuit(timeoutMs = 4000) {
+    const cfg = this.config();
+    if (!cfg || !cfg.protected) return;
+    const needsPush = !!(this.debounceTimer || this.pendingResync || this.engine?.hasLocalPending?.());
+    clearTimeout(this.debounceTimer);
+    this.debounceTimer = null;
+    if (!needsPush && !this.engine?.running) return;
+    try {
+      await Promise.race([
+        this.sync(),
+        new Promise(resolve => {
+          const t = setTimeout(resolve, timeoutMs);
+          t.unref?.();
+        }),
+      ]);
+    } catch {}
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    clearTimeout(this.debounceTimer);
+    this.timer = null;
+    this.debounceTimer = null;
+    this.pendingResync = false;
+    this.engine = null;
+  }
 }
+
 module.exports = { DesktopAdapter, DesktopCloud };

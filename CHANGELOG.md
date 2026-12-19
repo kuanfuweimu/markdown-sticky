@@ -1,5 +1,20 @@
 # 更新日志
 
+## 1.17.0 — 2026-12-19
+
+- 新增 **GitHub 私有仓库全自动云同步**（`src/github-sync.js`）：在 `⋯ → Cloud sync` 填写私有仓库与访问令牌（通过 Windows DPAPI 本地加密保存，拒绝公开仓库防泄漏）即可全程自动同步所有 `.md` 便签与图片附件。应用启动、编辑保存、色调/归档/删除变更、外部文件修改、切回窗口、后台轮询（每 30 秒）及退出前均自动同步；支持单次原子提交、空仓库自动初始化、远端无改动快速跳过、网页端直接修改自动拉取，以及并发冲突保留双版本副本。
+- 全面取消手动备份入口与冗余操作：
+  - 移除 Cloud sync 对话框中的手动开关（`Enable cloud sync` / `Pause sync`）与 `Sync now` 按钮，连接后全程自动同步。
+  - 移除 `⋯` 菜单中的 `Import .md file` 与 `Export .md file` 手动导入/导出项。
+  - 停止每次保存生成本地 `.md.bak` 备份文件，由原子写盘与 GitHub 版本历史替代。
+  - 公开分享页取消手动 `Update snapshot` 按钮与脏标提示，已分享便签在本地编辑或改色调后自动同步更新到原链接。
+- Added **fully automatic GitHub private-repository cloud sync** (`src/github-sync.js`): connect a private repository and personal access token under `⋯ → Cloud sync` (encrypted locally via Windows DPAPI; public repositories are rejected) to automatically sync all `.md` notes and image attachments on launch, edits, tone/archive/delete changes, external disk updates, focus, background polling (every 30s), and before quit. Uses atomic Git commits, empty-repo bootstrapping, idle commit-SHA fast-path, direct GitHub web-edit pull detection, and 3-way conflict preservation.
+- Removed all manual backup workflows:
+  - Removed the manual Cloud sync toggle (`Enable cloud sync` / `Pause sync`) and `Sync now` button; syncing runs automatically whenever connected.
+  - Removed `Import .md file` and `Export .md file` from the `⋯` menu.
+  - Stopped writing local `.md.bak` files on save, relying on atomic disk writes and GitHub commit history.
+  - Removed the manual `Update snapshot` button and dirty hint in the Share dialog; edits to shared notes now auto-sync to the existing share link.
+
 ## 1.16.5 — 2026-12-17
 
 - 仅应用图标使用深紫底色 `#170034`，保留原有的白色 m 和书脊。桌面编辑器、列表、菜单和日历恢复 1.16.2 的黑灰深色主题。各条便签的亮度设置不变。

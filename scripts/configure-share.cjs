@@ -23,7 +23,6 @@ channel.on('end', async () => {
     if (!/^https:\/\//.test(url) || !config.adminKey) throw Error('Incomplete share configuration');
     const protectedValue = safeStorage.encryptString(JSON.stringify({ adminKey: config.adminKey })).toString('base64');
     const file = path.join(runtime, 'share-config.json');
-    if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
     fs.writeFileSync(file + '.tmp', JSON.stringify({ url, protected: protectedValue }));
     fs.renameSync(file + '.tmp', file);
     if (JSON.parse(safeStorage.decryptString(Buffer.from(protectedValue, 'base64'))).adminKey !== config.adminKey) {

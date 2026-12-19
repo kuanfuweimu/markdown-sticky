@@ -481,8 +481,6 @@ bind('more', () => { closeCardMenu(); isOpen($('menu')) ? dismiss($('menu')) : r
 bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
 bind('drawerClose', () => { closeCardMenu(); dismiss($('drawer')); });
 bind('folder', () => api.folder());
-bind('import', async () => { if (!prepareClose()) return; const data = await api.import(); if (data?.id) showNote(data); });
-bind('export', async () => { if (flush() && await api.export()) status('Exported .md file'); });
 bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
 bind('deleteNote', () => note && deleteNote(note.id));
 bind('cardOpenWindow', () => cardMenuTarget && openInNewWindow(cardMenuTarget.id));
@@ -590,7 +588,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
-  if ($('calendarDialog').open || $('shareDialog')?.open) return;
+  if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
     if (isOpen($('cardMenu'))) { closeCardMenu(); return; }
@@ -632,31 +630,114 @@ api.load().then(data => {
   synchronize();
 }).catch(report);
 
-// Both platforms use the same cloud controls; credentials stay in the desktop main process.
+// Both platforms use automatic cloud sync; credentials stay encrypted in the desktop main process.
 const cloudButton = $('cloudSettings');
 if (cloudButton && api.cloudStatus) {
-  let cloudStatus, pairExpiryTimer;
+  let cloudStatus = { configured: false, enabled: false, state: 'disabled', message: 'Not configured' };
+  let pairExpiryTimer, editingCloudRepo = false, cloudBusy = false;
+
+  const setCloudNotice = (msg = '', error = false) => {
+    const el = $('cloudNotice');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle('error', !!error);
+  };
+
+  const formatCloudTime = ts => {
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  };
+
   const displayCloud = state => {
     cloudStatus = { ...cloudStatus, ...state };
-    $('cloudLabel').textContent = cloudStatus.message || 'Local only';
-    $('cloudDetail').textContent = cloudStatus.message || 'Local only';
-    $('cloudToggle').textContent = cloudStatus.enabled ? 'Pause sync' : 'Enable cloud sync';
-    $('cloudToggle').disabled = !cloudStatus.configured;
-    $('cloudNow').disabled = !cloudStatus.enabled || cloudStatus.state === 'syncing';
-    $('cloudOpen').hidden = api.platform === 'web' || !cloudStatus.url;
-    if ($('cloudPairStart')) $('cloudPairStart').hidden = !api.cloudPair || !cloudStatus.configured;
+    const isWeb = api.platform === 'web';
+    const isGitHub = cloudStatus.provider === 'github';
+    const showSetup = !isWeb && !!api.cloudConfigure && (editingCloudRepo || !cloudStatus.configured);
+    const when = formatCloudTime(cloudStatus.at);
+    const shortLabel = cloudStatus.configured
+      ? (cloudStatus.state === 'syncing' ? 'Syncing…' : cloudStatus.state === 'error' ? 'Sync issue' : 'Auto-synced')
+      : 'Not configured';
+    const detailText = cloudStatus.configured
+      ? (isGitHub
+        ? `${cloudStatus.message || 'Auto-synced'}${when && cloudStatus.state === 'synced' ? ` · ${when}` : ''} · ${cloudStatus.repo} (${cloudStatus.branch || 'main'})`
+        : `${cloudStatus.message || 'Auto-synced'}${when && cloudStatus.state === 'synced' ? ` · ${when}` : ''}`)
+      : (cloudStatus.message || 'Not configured');
+
+    $('cloudLabel').textContent = shortLabel;
+    $('cloudDetail').textContent = detailText;
+    if ($('cloudSetup')) $('cloudSetup').hidden = !showSetup;
+    if ($('cloudConfigCancel')) $('cloudConfigCancel').hidden = !cloudStatus.configured;
+    if ($('cloudConnectedActions')) $('cloudConnectedActions').hidden = showSetup;
+    if (showSetup) {
+      if (!$('cloudRepo').value && cloudStatus.repo) $('cloudRepo').value = cloudStatus.repo;
+      if (!$('cloudBranch').value) $('cloudBranch').value = cloudStatus.branch || 'main';
+    }
+    if ($('cloudOpen')) {
+      $('cloudOpen').hidden = isWeb || !cloudStatus.url;
+      $('cloudOpen').textContent = isGitHub ? 'Open on GitHub' : 'Open on mobile';
+    }
+    if ($('cloudEditRepo')) $('cloudEditRepo').hidden = isWeb || !api.cloudConfigure || !cloudStatus.configured;
+    if ($('cloudPairStart')) $('cloudPairStart').hidden = !api.cloudPair || !cloudStatus.configured || isGitHub;
     if ($('cloudPairInput')) $('cloudPairInput').hidden = !api.cloudPairDevice || cloudStatus.configured;
     if ($('cloudDisconnect')) $('cloudDisconnect').hidden = !api.cloudDisconnect || !cloudStatus.configured;
-    if ($('cloudDevices')) $('cloudDevices').hidden = !api.cloudDevices || !cloudStatus.configured;
+    if ($('cloudDevices')) $('cloudDevices').hidden = !api.cloudDevices || !cloudStatus.configured || isGitHub;
+    if ($('cloudConfigSave')) $('cloudConfigSave').disabled = cloudBusy;
+
     $('cloudDescription').textContent = cloudStatus.configured
-      ? 'Your notes stay on this device. Enabling sync sends notes and images to your private cloud. Conflicting edits are kept as separate notes.'
-      : api.platform === 'web' ? 'Pair with your computer to sync. Open Cloud sync on the computer and choose Pair phone. No account sign-in is needed.' : 'Cloud has not been connected to this installation. Local notes continue to work.';
+      ? (isGitHub
+        ? 'Notes and images sync automatically to your private GitHub repository whenever you edit. Conflicting edits are preserved as separate copies.'
+        : 'Notes and images sync automatically to your private cloud whenever you edit. Conflicting edits are kept as separate notes.')
+      : isWeb
+        ? 'Pair with your computer to sync automatically. Open Cloud sync on the computer and choose Pair phone. No account sign-in is needed.'
+        : 'Connect a private GitHub repository to automatically sync all notes and images across sessions with full version history.';
   };
-  bind('cloudSettings', async () => { dismiss($('menu')); displayCloud(await api.cloudStatus()); $('cloudDialog').showModal(); });
+
+  bind('cloudSettings', async () => {
+    dismiss($('menu'));
+    editingCloudRepo = false;
+    setCloudNotice('');
+    displayCloud(await api.cloudStatus());
+    $('cloudDialog').showModal();
+  });
   bind('cloudClose', () => closeDialog($('cloudDialog')));
-  bind('cloudToggle', async () => { if (!prepareClose()) return; await api.cloudEnable(!cloudStatus.enabled); displayCloud(await api.cloudStatus()); });
-  bind('cloudNow', async () => { if (prepareClose()) await api.cloudSync(); });
+  $('cloudDialog').addEventListener('cancel', e => { e.preventDefault(); closeDialog($('cloudDialog')); });
+  $('cloudDialog').addEventListener('click', e => { if (e.target === $('cloudDialog')) closeDialog($('cloudDialog')); });
   bind('cloudOpen', () => api.cloudOpen());
+  if ($('cloudEditRepo')) bind('cloudEditRepo', () => {
+    editingCloudRepo = true;
+    $('cloudRepo').value = cloudStatus.repo || '';
+    $('cloudBranch').value = cloudStatus.branch || 'main';
+    $('cloudToken').value = '';
+    setCloudNotice('');
+    displayCloud(cloudStatus);
+  });
+  if ($('cloudConfigCancel')) bind('cloudConfigCancel', () => {
+    editingCloudRepo = false;
+    setCloudNotice('');
+    displayCloud(cloudStatus);
+  });
+  if ($('cloudConfigSave') && api.cloudConfigure) bind('cloudConfigSave', async () => {
+    if (cloudBusy || !prepareClose()) return;
+    cloudBusy = true;
+    setCloudNotice('Connecting and syncing…');
+    displayCloud(cloudStatus);
+    try {
+      const next = await api.cloudConfigure({
+        repo: $('cloudRepo').value,
+        branch: $('cloudBranch').value || 'main',
+        token: $('cloudToken').value,
+      });
+      $('cloudToken').value = '';
+      editingCloudRepo = false;
+      setCloudNotice('Connected · automatic cloud sync is active');
+      displayCloud(next);
+    } catch (error) {
+      setCloudNotice(error.message || String(error), true);
+    } finally {
+      cloudBusy = false;
+      displayCloud(cloudStatus);
+    }
+  });
   if ($('cloudPairStart')) bind('cloudPairStart', async () => {
     $('cloudPairStart').disabled = true;
     try {
@@ -671,7 +752,13 @@ if (cloudButton && api.cloudStatus) {
     if (!prepareClose()) return; $('cloudPairSubmit').disabled = true;
     try { await api.cloudPairDevice($('cloudPairCode').value); $('cloudPairCode').value = ''; } finally { displayCloud(await api.cloudStatus()); $('cloudPairSubmit').disabled = false; }
   });
-  if ($('cloudDisconnect')) bind('cloudDisconnect', async () => { if (!prepareClose()) return; await api.cloudDisconnect(); displayCloud(await api.cloudStatus()); });
+  if ($('cloudDisconnect')) bind('cloudDisconnect', async () => {
+    if (!prepareClose()) return;
+    setCloudNotice('');
+    await api.cloudDisconnect();
+    editingCloudRepo = false;
+    displayCloud(await api.cloudStatus());
+  });
   if ($('cloudDevices')) bind('cloudDevices', async () => {
     const result = await api.cloudDevices(); $('cloudDeviceList').replaceChildren();
     for (const device of result.devices.filter(d => !d.revoked)) {
@@ -715,11 +802,10 @@ if (shareDialog && api.shareStatus) {
       $('shareUrlInput').value = shareState.share.url || '';
       const when = formatShareTime(shareState.share.publishedAt || shareState.share.updated);
       $('shareSnapshotMeta').textContent = when
-        ? `Public read-only snapshot · Updated ${when}. Local edits stay private until you click Update snapshot.`
-        : 'Public read-only snapshot. Local edits stay private until you click Update snapshot.';
-      $('shareDirtyHint').hidden = !shareState.dirty;
+        ? `Public read-only link · Auto-synced ${when}. Edits update automatically on this link.`
+        : 'Public read-only link · Edits update automatically on this link.';
     }
-    for (const id of ['sharePublish', 'shareUpdate', 'shareRevoke', 'shareConfigSave']) {
+    for (const id of ['sharePublish', 'shareRevoke', 'shareConfigSave']) {
       const el = $(id); if (el) el.disabled = shareBusy;
     }
   };
@@ -801,17 +887,10 @@ if (shareDialog && api.shareStatus) {
 
   bind('sharePublish', () => runShareAction(async () => {
     if (!note || !prepareClose()) return;
-    setShareNotice('Publishing snapshot…');
+    setShareNotice('Creating link…');
     shareState = await api.sharePublish(note.id);
     const copied = await copyShareUrl(shareState.share?.url);
     setShareNotice(copied ? 'Share link created and copied to clipboard' : 'Share link created');
-  }));
-
-  bind('shareUpdate', () => runShareAction(async () => {
-    if (!note || !prepareClose()) return;
-    setShareNotice('Updating snapshot…');
-    shareState = await api.sharePublish(note.id);
-    setShareNotice('Snapshot updated · same link');
   }));
 
   bind('shareCopyLink', async () => {

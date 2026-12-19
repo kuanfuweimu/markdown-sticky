@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NoteStore } from '../store.cjs';
 const root = path.resolve('test-data-' + process.pid);
-test('save, backup, restart, metadata, archive and restore', () => {
+test('save, restart, metadata, archive and restore without .md.bak files', () => {
   const store = new NoteStore(root); const note = store.create('rich','# 中文\n\n1. 第一');
   assert.equal(note.tone,100,'new notes start dark');
   store.save(note.id, '# 更新\n\n- [x] 完成');
-  assert.equal(fs.readFileSync(store.file(note.id)+'.bak','utf8'),'# 中文\n\n1. 第一');
+  assert.equal(fs.existsSync(store.file(note.id)+'.bak'),false,'saving should not create .md.bak manual backup files');
   store.update(note.id,{tone:140,pinned:true,archived:true,view:'mindmap'});
   store.update(note.id,{view:'bogus'});
   const restart = new NoteStore(root);
@@ -25,13 +25,14 @@ test('corrupt index can recover Markdown files without removing content', () => 
   fs.writeFileSync(path.join(root,'index.json'),'{bad');
   const restart = new NoteStore(root); assert.equal(restart.list().length,1); assert.match(restart.read(restart.list()[0].id).content,/# 更新/);
 });
-test('delete removes note, backup and index entry, and rejects invalid ids', () => {
+test('delete removes note, legacy backup and index entry, and rejects invalid ids', () => {
   const store = new NoteStore(root);
   const doomed = store.create('rich', '# 待删\n\n内容');
   store.save(doomed.id, '# 待删更新');
   const mdPath = store.file(doomed.id);
   assert.equal(fs.existsSync(mdPath), true);
-  assert.equal(fs.existsSync(mdPath + '.bak'), true);
+  assert.equal(fs.existsSync(mdPath + '.bak'), false);
+  fs.writeFileSync(mdPath + '.bak', '# Legacy backup');
   store.delete(doomed.id);
   assert.equal(fs.existsSync(mdPath), false);
   assert.equal(fs.existsSync(mdPath + '.bak'), false);
@@ -41,6 +42,7 @@ test('delete removes note, backup and index entry, and rejects invalid ids', () 
   const trashed = restart.create('rich', '# 回收站');
   restart.save(trashed.id, '# 回收站2');
   const trashedPath = restart.file(trashed.id);
+  fs.writeFileSync(trashedPath + '.bak', '# Legacy');
   fs.unlinkSync(trashedPath);
   restart.delete(trashed.id);
   assert.equal(fs.existsSync(trashedPath + '.bak'), false);

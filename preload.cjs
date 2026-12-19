@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
-const methods = ['load','meta','list','new','open','switch','minimize','close','folder','export','import','archive','delete','external'];
+const methods = ['load','meta','list','new','open','switch','minimize','close','folder','archive','delete','external'];
 const api = Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name, ...args)]));
 api.save = (content, revision) => ipcRenderer.sendSync('save', content, revision);
 api.onChanged = callback => {
@@ -16,8 +16,8 @@ api.onCalendar = callback => {
   return () => ipcRenderer.removeListener('calendar-changed', listener);
 };
 api.cloudStatus = () => ipcRenderer.invoke('cloud-status');
-api.cloudEnable = enabled => ipcRenderer.invoke('cloud-enable', enabled);
-api.cloudSync = () => ipcRenderer.invoke('cloud-sync');
+api.cloudConfigure = payload => ipcRenderer.invoke('cloud-configure', payload);
+api.cloudDisconnect = () => ipcRenderer.invoke('cloud-disconnect');
 api.cloudOpen = () => ipcRenderer.invoke('cloud-open');
 api.cloudPair = () => ipcRenderer.invoke('cloud-pair');
 api.cloudDevices = () => ipcRenderer.invoke('cloud-devices');

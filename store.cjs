@@ -193,7 +193,6 @@ class NoteStore {
       return this.read(copy.id);
     }
     if (previous !== content) {
-      fs.copyFileSync(file, file + '.bak');
       this.atomic(file, content);
     }
     this.revisions.set(id, revisionOf(content)); this.present.add(id);

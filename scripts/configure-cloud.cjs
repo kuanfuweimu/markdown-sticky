@@ -13,14 +13,32 @@ channel.on('end', async () => {
     const config = JSON.parse(input); input = '';
     await app.whenReady();
     if (!safeStorage.isEncryptionAvailable()) throw Error('Windows encryption unavailable');
+    const file = path.join(runtime, 'cloud-config.json');
+    if (config.provider === 'github' || config.repo) {
+      const repo = String(config.repo || '').trim();
+      const branch = String(config.branch || 'main').trim() || 'main';
+      if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo) || !config.token) throw Error('Incomplete GitHub configuration');
+      const protectedValue = safeStorage.encryptString(JSON.stringify({ token: config.token })).toString('base64');
+      fs.writeFileSync(file + '.tmp', JSON.stringify({
+        provider: 'github',
+        repo,
+        branch,
+        url: `https://github.com/${repo}`,
+        protected: protectedValue,
+        enabled: true,
+      }));
+      fs.renameSync(file + '.tmp', file);
+      if (JSON.parse(safeStorage.decryptString(Buffer.from(protectedValue, 'base64'))).token !== config.token) throw Error('Credential verification failed');
+      console.log(`GitHub auto-sync configured with Windows encryption (${repo}@${branch}).`);
+      app.quit();
+      return;
+    }
     if (!/^https:\/\//.test(config.url) || !config.deviceKey) throw Error('Incomplete configuration');
     const protectedValue = safeStorage.encryptString(JSON.stringify({ serviceToken: config.serviceToken, deviceKey: config.deviceKey })).toString('base64');
-    const file = path.join(runtime, 'cloud-config.json');
-    if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ url: config.url, protected: protectedValue, enabled: false }));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ url: config.url, protected: protectedValue, enabled: true }));
     fs.renameSync(file + '.tmp', file);
-    // Verify DPAPI round-trip without printing any secret.
     if (JSON.parse(safeStorage.decryptString(Buffer.from(protectedValue, 'base64'))).deviceKey !== config.deviceKey) throw Error('Credential verification failed');
-    console.log('Cloud connection saved with Windows encryption. Sync is disabled until enabled in the app.'); app.quit();
+    console.log('Cloud auto-sync configured with Windows encryption.');
+    app.quit();
   } catch (error) { console.error(error.message); app.exit(1); }
 });

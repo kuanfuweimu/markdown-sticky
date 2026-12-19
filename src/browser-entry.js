@@ -5,20 +5,48 @@ import { normalizeBaseUrl } from './share-protocol.js';
 const store = new BrowserStore(localStorage), assets = new BrowserAssets(indexedDB);
 let active, engine, timer, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
 const statusListeners = new Set();
+const shareAutoTimers = new Map();
 const state = s => { cloudState = { ...s, configured: !!deviceToken(), enabled: enabled() }; statusListeners.forEach(fn => fn(cloudState)); };
 const deviceToken = () => localStorage.getItem('markdown-sticky:device-token');
-const enabled = () => !!deviceToken() && localStorage.getItem('markdown-sticky:cloud-enabled') !== '0';
+const enabled = () => !!deviceToken();
 function schedule() { clearTimeout(timer); if (enabled()) timer = setTimeout(() => engine.sync().catch(() => {}), 1200); }
+function readSharedNotes() {
+  try { return JSON.parse(localStorage.getItem('markdown-sticky:shared-notes') || '{}') || {}; }
+  catch { return {}; }
+}
+function markSharedNote(id, isShared) {
+  const map = readSharedNotes();
+  if (isShared) map[id] = true; else delete map[id];
+  try { localStorage.setItem('markdown-sticky:shared-notes', JSON.stringify(map)); } catch {}
+}
+function getShareClient() {
+  const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
+  const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
+  const token = deviceToken();
+  if (customUrl && customKey) return { url: customUrl, client: new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } }) };
+  if (token) return { url: location.origin, client: new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } }) };
+  return null;
+}
+function scheduleShareAutoUpdate(id) {
+  if (!id || !readSharedNotes()[id]) return;
+  const ctx = getShareClient();
+  if (!ctx) return;
+  clearTimeout(shareAutoTimers.get(id));
+  const t = setTimeout(async () => {
+    shareAutoTimers.delete(id);
+    if (!readSharedNotes()[id]) return;
+    const n = store.read(id);
+    if (!n || n.deleted) return;
+    try { await ctx.client.publish(n, { readAsset: rel => assets.get(rel) }); } catch {}
+  }, 2000);
+  shareAutoTimers.set(id, t);
+}
 const current = () => {
   const n = store.read(active); if (n && !n.deleted) return n;
   active = store.list().find(n => !n.archived)?.id || store.create().id;
   return store.read(active);
 };
 function select(id) { active = id; localStorage.setItem('markdown-sticky:active', id); return current(); }
-function saveFile(name, data, type) {
-  const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a');
-  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 function pick(accept, multiple = false) {
   return new Promise(resolve => {
     const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.multiple = multiple;
@@ -45,7 +73,8 @@ async function start() {
     if (!res.ok) throw Error(res.status === 410 ? 'Pairing code expired or used. Create a new code on your computer.' : 'Could not pair this device');
     const data = await res.json(); if (!/^[a-f0-9]{64}$/.test(data.token || '')) throw Error('Invalid device response');
     localStorage.setItem('markdown-sticky:device-token', data.token);
-    localStorage.setItem('markdown-sticky:cloud-enabled', '1'); configureEngine();
+    navigator.storage?.persist?.().catch(() => {});
+    configureEngine();
     state({ state: 'pending', message: 'Paired · syncing your notes' }); await engine.sync();
   };
   const incomingPair = new URLSearchParams(location.hash.slice(1)).get('pair');
@@ -58,29 +87,24 @@ async function start() {
   window.notes = {
     platform: 'web', resolveImage: name => assets.urls.get(name) || '',
     load: async () => current(), list: async () => store.list(),
-    save: (content, revision) => { try { const r = store.save(active, content, revision); active = r.id; schedule(); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Export this note before closing.' : e.message }; } },
-    meta: async patch => { const n = store.update(active, patch); schedule(); return n; },
+    save: (content, revision) => { try { const r = store.save(active, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
+    meta: async patch => { const n = store.update(active, patch); schedule(); if (patch && 'tone' in patch) scheduleShareAutoUpdate(active); return n; },
     new: async () => { const n = store.create(); select(n.id); schedule(); return n; },
     switch: async id => { if (store.read(id)?.archived) store.update(id, { archived: false }); schedule(); return select(id); },
     onChanged: fn => store.onChanged(fn),
     archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select(store.list().find(n => !n.archived)?.id || store.create().id) : null; schedule(); return { next }; },
     delete: async (id = active) => { store.remove(id); const next = id === active ? current() : null; schedule(); return { next }; },
-    export: async () => { const n = current(); saveFile((store.list().find(x => x.id === n.id)?.title || 'Note').replace(/[<>:"/\\|?*]/g, '_') + '.md', n.content, 'text/markdown'); return true; },
-    import: async () => { const files = await pick('.md,.markdown,.txt'); if (!files.length) return; if (files[0].size > 5_000_000) throw Error('Choose a file smaller than 5 MB'); const n = store.create(await files[0].text()); select(n.id); schedule(); return n; },
     saveImage: image, pickImage: async () => Promise.all((await pick('image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif', true)).map(async f => image({ bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type }))),
     external: async url => { if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer'); },
     cloudStatus: async () => ({ ...cloudState, enabled: enabled(), url: location.origin, configured: !!deviceToken() }),
-    cloudEnable: async value => { if (value && !deviceToken()) throw Error('Pair with your computer first'); localStorage.setItem('markdown-sticky:cloud-enabled', value ? '1' : '0'); if (value) { navigator.storage?.persist?.().catch(() => {}); return engine.sync(); } clearTimeout(timer); state({ state: 'disabled', message: 'Sync paused · local notes kept' }); },
-    cloudSync: () => { if (!deviceToken()) throw Error('Pair with your computer first'); return engine.sync(); }, cloudOpen: async () => {},
+    cloudOpen: async () => {},
     cloudPairDevice: pairDevice,
-    cloudDisconnect: async () => { localStorage.setItem('markdown-sticky:cloud-enabled', '0'); clearTimeout(timer); if (engine.running) await engine.running.catch(() => {}); localStorage.removeItem('markdown-sticky:device-token'); configureEngine(); state({ state: 'disabled', message: 'Disconnected · local notes kept' }); },
+    cloudDisconnect: async () => { clearTimeout(timer); if (engine.running) await engine.running.catch(() => {}); localStorage.removeItem('markdown-sticky:device-token'); configureEngine(); state({ state: 'disabled', message: 'Disconnected · local notes kept' }); },
     onCloud: fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     shareStatus: async () => {
+      const ctx = getShareClient();
       const url = localStorage.getItem('markdown-sticky:share-url') || '';
-      const key = localStorage.getItem('markdown-sticky:share-key') || '';
-      if (url && key) return { configured: true, url };
-      if (deviceToken()) return { configured: true, url: location.origin };
-      return { configured: false, url };
+      return ctx ? { configured: true, url: ctx.url } : { configured: false, url };
     },
     shareConfigure: async ({ url, adminKey }) => {
       const clean = normalizeBaseUrl(url);
@@ -93,38 +117,28 @@ async function start() {
       return { configured: true, url: clean };
     },
     shareGet: async (id = active) => {
-      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
-      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
-      const token = deviceToken();
-      if (!(customUrl && customKey) && !token) return { configured: false, url: customUrl, share: null, dirty: false };
-      const client = customUrl && customKey
-        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
-        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
-      const remote = await client.get(id);
-      return { configured: true, url: customUrl || location.origin, share: remote, dirty: false };
+      const ctx = getShareClient();
+      if (!ctx) return { configured: false, url: localStorage.getItem('markdown-sticky:share-url') || '', share: null, dirty: false };
+      const remote = await ctx.client.get(id);
+      markSharedNote(id, !!remote);
+      return { configured: true, url: ctx.url, share: remote, dirty: false };
     },
     sharePublish: async (id = active, options = {}) => {
-      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
-      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
-      const token = deviceToken();
-      if (!(customUrl && customKey) && !token) throw Error('Share service is not configured yet');
-      const client = customUrl && customKey
-        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
-        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
+      const ctx = getShareClient();
+      if (!ctx) throw Error('Share service is not configured yet');
       const n = store.read(id) || current();
-      const share = await client.publish(n, { ...options, readAsset: rel => assets.get(rel) });
-      return { configured: true, url: customUrl || location.origin, share, dirty: false };
+      const share = await ctx.client.publish(n, { ...options, readAsset: rel => assets.get(rel) });
+      markSharedNote(id, true);
+      return { configured: true, url: ctx.url, share, dirty: false };
     },
     shareRevoke: async (id = active) => {
-      const customUrl = localStorage.getItem('markdown-sticky:share-url') || '';
-      const customKey = localStorage.getItem('markdown-sticky:share-key') || '';
-      const token = deviceToken();
-      if (!(customUrl && customKey) && !token) throw Error('Share service is not configured yet');
-      const client = customUrl && customKey
-        ? new ShareClient({ url: customUrl, headers: { 'X-Mula-Share-Key': customKey } })
-        : new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } });
-      await client.revoke(id);
-      return { configured: true, url: customUrl || location.origin, share: null, dirty: false };
+      const ctx = getShareClient();
+      if (!ctx) throw Error('Share service is not configured yet');
+      clearTimeout(shareAutoTimers.get(id));
+      shareAutoTimers.delete(id);
+      await ctx.client.revoke(id);
+      markSharedNote(id, false);
+      return { configured: true, url: ctx.url, share: null, dirty: false };
     },
   };
   window.addEventListener('storage', event => { if (event.key?.startsWith('markdown-sticky:note:')) { store.notify(); schedule(); } });

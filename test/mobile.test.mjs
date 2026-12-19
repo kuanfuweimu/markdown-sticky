@@ -58,11 +58,14 @@ test('mobile pairing uses a device bearer, rejects foreign links and disconnect 
     return new Response(JSON.stringify({ records: [], next: null }));
   };
   await assert.rejects(w.notes.cloudPairDevice('https://foreign.test/#pair=' + code), /for this site/);
-  await assert.rejects(w.notes.cloudEnable(true), /Pair with your computer first/);
+  assert.equal(w.document.getElementById('cloudToggle'), null);
+  assert.equal(w.document.getElementById('cloudNow'), null);
+  assert.equal(w.document.getElementById('import'), null);
+  assert.equal(w.document.getElementById('export'), null);
   await w.notes.cloudPairDevice('https://mobile.test/#pair=' + code);
   assert.equal(authorization, 'Bearer ' + token); assert.equal((await w.notes.cloudStatus()).configured, true);
+  assert.equal((await w.notes.cloudStatus()).enabled, true);
   assert.equal(w.document.getElementById('cloudPairInput').hidden, true);
-  assert.equal(w.document.getElementById('cloudToggle').disabled, false);
   const before = await w.notes.list(); await w.notes.cloudDisconnect();
   assert.equal((await w.notes.cloudStatus()).configured, false); assert.deepEqual(await w.notes.list(), before);
   assert.equal(w.document.getElementById('cloudPairInput').hidden, false);

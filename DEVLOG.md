@@ -1,5 +1,14 @@
 # 开发日志
 
+## 2026-12-19 · v1.17.0 · GitHub 私有仓库全自动云同步与取消手动备份 / Fully automatic GitHub private-repo sync & manual backup removal
+
+- 新增 `src/github-sync.js`（`GitHubClient` + `GitHubSyncEngine`）并重构 `cloud-desktop.cjs`，以 GitHub Git Data API（Trees / Blobs / Commits / `PATCH /git/refs` 非强制快进 CAS）实现私有仓库全自动双向同步：便签以可读 `notes/<uuid>.md`、图片以 `notes/assets/<uuid>.<ext>`、元数据与删除墓碑以 `sync-meta.json` 原子提交，空闲时仅比对远端 commit SHA 即可跳过树与文件读取；连接前强制校验 `private === true`，凭据仅在主进程使用 Windows DPAPI 加密。
+- 全链路取消手动备份：`index.html` / `src/renderer.js` / `preload.cjs` / `main.cjs` / `src/browser-entry.js` 移除 `cloudToggle`、`cloudNow`、`import`、`export`、`shareUpdate`、`shareDirtyHint`；`store.cjs`、`cloud-desktop.cjs` 与配置脚本不再生成 `.bak` 文件；`share-desktop.cjs` 与 `main.cjs` 在保存、改色调与外部磁盘变更时为已分享便签自动防抖更新公开链接，且退出应用前对未推送的云端变更执行有界冲刷（最多 4 秒）。
+- 新增 `test/github-sync.test.mjs`（7 项全链路模拟 GitHub API、冲突重试、网页编辑回拉、加密配置与 UI 回归测试），更新 `store`、`live-sync`、`mobile`、`share` 测试；全量 134 项自动化测试通过三轮独立验收，Windows x64 发布包已验证包含 `src/github-sync.js` 与 `MulaNotes.Update.exe`、不含 `data/` 目录并核验 SHA-256。未通过桌面或浏览器 UI 自动化操作实机窗口。
+- Added `src/github-sync.js` (`GitHubClient` + `GitHubSyncEngine`) and refactored `cloud-desktop.cjs` for fully automatic two-way sync to a private GitHub repository via Git Data API atomic commits (`notes/<uuid>.md`, `notes/assets/<uuid>.<ext>`, `sync-meta.json`) with non-fast-forward `422` CAS conflict retry, idle commit-SHA fast-path, direct web-edit detection, private-repo enforcement, and DPAPI-encrypted local credentials.
+- Removed all manual backup flows across desktop and mobile: removed `cloudToggle`, `cloudNow`, `import`, `export`, `shareUpdate`, and `shareDirtyHint`; removed `.bak` generation in `store.cjs`, `cloud-desktop.cjs`, and setup scripts; added automatic debounced share republishing in `share-desktop.cjs` and bounded pre-quit cloud sync flushing in `main.cjs`.
+- Added 7 isolated tests in `test/github-sync.test.mjs` and updated `store`, `live-sync`, `mobile`, and `share` suites; all 134 tests passed three consecutive acceptance runs (`npm run verify`), and the Windows x64 package was verified for required modules, absence of `data/`, and SHA-256. No desktop or browser UI automation was used.
+
 ## 2026-12-17 · v1.16.5 · 深紫图标与黑灰界面 / Deep purple icon and neutral dark UI
 
 - 图标构建改用品牌标准和小尺寸两份 SVG，恢复 1.16.2 的界面色调和窗口背景。127 项测试通过。已检查图标预览、Windows 可执行文件内的 9 个尺寸、发布包数据排除和 SHA-256。未目视验收 Windows 图标缓存和运行中的窗口。

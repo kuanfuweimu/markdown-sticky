@@ -243,23 +243,26 @@ test('DesktopShare encrypts credentials, publishes manual snapshots with images,
   assert.ok(pub1.share.token);
   assert.equal(pub1.dirty, false);
 
-  // Local edit does NOT alter live snapshot until manual update, and marks dirty: true
+  // Local edit triggers automatic debounced share update keeping the same link
   const current = store.read(note.id);
   store.save(note.id, '# Project Plan Updated\n\n- Alpha\n  - Beta\n  - Gamma', current.revision);
-  const check = await desktopShare.get(note.id);
-  assert.equal(check.dirty, true);
-  const remoteStillV1 = await (await fetchImpl(`https://notes.kuanfuweimu.com/api/share/${pub1.share.token}`)).json();
-  assert.equal(remoteStillV1.title, 'Project Plan');
-
-  // Manual snapshot update keeps same token and updates remote
-  const pub2 = await desktopShare.publish(note.id);
-  assert.equal(pub2.share.token, pub1.share.token);
-  assert.equal(pub2.dirty, false);
+  assert.equal(desktopShare.scheduleAutoUpdate(note.id, 30), true);
+  await delay(120);
   const remoteNowV2 = await (await fetchImpl(`https://notes.kuanfuweimu.com/api/share/${pub1.share.token}`)).json();
   assert.equal(remoteNowV2.title, 'Project Plan Updated');
 
+  // If edited while offline, reopening get() also auto-syncs the latest content without manual action
+  const v2 = store.read(note.id);
+  store.save(note.id, '# Project Plan V3\n\n- Synced on check', v2.revision);
+  const syncedOnGet = await desktopShare.get(note.id);
+  assert.equal(syncedOnGet.share.token, pub1.share.token);
+  assert.equal(syncedOnGet.dirty, false);
+  const remoteNowV3 = await (await fetchImpl(`https://notes.kuanfuweimu.com/api/share/${pub1.share.token}`)).json();
+  assert.equal(remoteNowV3.title, 'Project Plan V3');
+
   // Revoke
   const rev = await desktopShare.revoke(note.id);
+  desktopShare.stop();
   assert.equal(rev.share, null);
   assert.equal((await fetchImpl(`https://notes.kuanfuweimu.com/api/share/${pub1.share.token}`)).status, 404);
 });
@@ -386,6 +389,8 @@ test('Renderer share dialog creates link, warns on local edits, updates snapshot
   await delay(60);
 
   assert.equal(d.getElementById('shareBtn').hidden, false);
+  assert.equal(d.getElementById('shareUpdate'), null);
+  assert.equal(d.getElementById('shareDirtyHint'), null);
   d.getElementById('shareBtn').click();
   await delay(40);
   assert.equal(d.getElementById('shareDialog').open, true);
@@ -398,17 +403,7 @@ test('Renderer share dialog creates link, warns on local edits, updates snapshot
   assert.equal(d.getElementById('sharePublished').hidden, false);
   assert.equal(d.getElementById('shareUrlInput').value, 'https://notes.kuanfuweimu.com/s/SameToken_1234567890');
   assert.equal(copied, 'https://notes.kuanfuweimu.com/s/SameToken_1234567890');
-
-  // Reopen with dirty hint -> click Update snapshot
-  d.getElementById('shareClose').click();
-  await delay(260);
-  d.getElementById('shareBtn').click();
-  await delay(40);
-  assert.equal(d.getElementById('shareDirtyHint').hidden, false);
-  d.getElementById('shareUpdate').click();
-  await delay(40);
-  assert.equal(publishCount, 2);
-  assert.equal(d.getElementById('shareDirtyHint').hidden, true);
+  assert.match(d.getElementById('shareSnapshotMeta').textContent, /Auto-synced/);
 
   // Stop sharing
   d.getElementById('shareRevoke').click();

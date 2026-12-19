@@ -49,7 +49,14 @@ function notifyNotesChanged() {
 function notifyUpdateState(state) {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('update-state', state);
 }
-function refreshNotes() { if (store.sync().length) notifyNotesChanged(); }
+function refreshNotes() {
+  const changed = store.sync();
+  if (changed.length) {
+    notifyNotesChanged();
+    cloud?.scheduleSync();
+    for (const id of changed) share?.scheduleAutoUpdate(id);
+  }
+}
 const welcome = () => `# MulaNotes\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
 const toneHex = tone => { const v = Math.round((100 - Math.max(0, Math.min(100, Number(tone) || 0))) * 2.55).toString(16).padStart(2, '0'); return '#' + v + v + v; };
 // Keeps a Start menu entry pointing at this copy of the app, with the AppUserModelID so pinned tiles and taskbar windows group together.
@@ -132,7 +139,10 @@ function openNote(id, fromWin = null) {
     try { store.update(win.noteId, { bounds: win.getBounds() }); } catch {}
   });
   win.on('closed', () => windows.delete(win.noteId));
-  win.on('focus', () => { try { refreshNotes(); } catch (error) { console.error('Note refresh failed:', error.message); } });
+  win.on('focus', () => {
+    try { refreshNotes(); } catch (error) { console.error('Note refresh failed:', error.message); }
+    cloud?.syncOnFocus();
+  });
 }
 function launch() {
   const notes = store.list().filter(n => !n.archived);
@@ -247,11 +257,11 @@ else {
     ipcMain.handle('share-publish', (e, id, options) => { const w = sender(e); return share.publish(id || w.noteId, options || {}); });
     ipcMain.handle('share-revoke', (e, id) => { const w = sender(e); return share.revoke(id || w.noteId); });
     ipcMain.handle('cloud-status', e => { sender(e); return cloud.status(); });
+    ipcMain.handle('cloud-configure', (e, payload) => { sender(e); return cloud.configure(payload || {}); });
+    ipcMain.handle('cloud-disconnect', e => { sender(e); return cloud.disconnect(); });
     ipcMain.handle('cloud-pair', e => { sender(e); return cloud.pair(); });
     ipcMain.handle('cloud-devices', e => { sender(e); return cloud.devices(); });
     ipcMain.handle('cloud-revoke', (e, id) => { sender(e); return cloud.revoke(id); });
-    ipcMain.handle('cloud-sync', e => { sender(e); return cloud.sync(); });
-    ipcMain.handle('cloud-enable', (e, enabled) => { sender(e); return cloud.enable(enabled); });
     ipcMain.handle('cloud-open', e => { sender(e); const url = cloud.status().url; if (url && /^https:\/\//.test(url)) return shell.openExternal(url); });
     ipcMain.handle('load', e => {
       const w = sender(e); refreshNotes();
@@ -269,18 +279,23 @@ else {
         if (saved.id !== previousId) { windows.delete(previousId); w.noteId = saved.id; windows.set(saved.id, w); }
         e.returnValue = { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== previousId };
         notifyNotesChanged();
+        cloud?.scheduleSync();
+        share?.scheduleAutoUpdate(saved.id);
       }
       catch (error) { e.returnValue = { ok: false, error: error.message }; }
     });
     ipcMain.handle('meta', (e, patch) => {
       const w = sender(e); const meta = store.update(w.noteId, patch);
-      w.setAlwaysOnTop(!!meta.pinned); notifyNotesChanged(); return meta;
+      w.setAlwaysOnTop(!!meta.pinned); notifyNotesChanged();
+      if (patch && ('tone' in patch || 'archived' in patch)) cloud?.scheduleSync();
+      if (patch && 'tone' in patch) share?.scheduleAutoUpdate(w.noteId);
+      return meta;
     });
     ipcMain.handle('list', e => { sender(e); refreshNotes(); return store.list(); });
     ipcMain.handle('new', e => { const w = sender(e); openNote(store.create('rich').id, w); notifyNotesChanged(); });
     ipcMain.handle('open', (e, id) => {
       const w = sender(e); refreshNotes();
-      if (store.list().find(n => n.id === id)?.archived) store.update(id, { archived: false });
+      if (store.list().find(n => n.id === id)?.archived) { store.update(id, { archived: false }); cloud?.scheduleSync(); }
       openNote(id, w); notifyNotesChanged();
     });
     // Opening from All notes shows the note in this same window. If it is already open elsewhere, that window is
@@ -292,7 +307,7 @@ else {
       if (other && other !== w) { if (other.isMinimized()) other.restore(); other.show(); other.focus(); return null; }
       store.read(id);
       try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
-      if (store.list().find(n => n.id === id)?.archived) store.update(id, { archived: false });
+      if (store.list().find(n => n.id === id)?.archived) { store.update(id, { archived: false }); cloud?.scheduleSync(); }
       windows.delete(w.noteId); w.noteId = id; windows.set(id, w);
       const note = store.read(id);
       w.setAlwaysOnTop(!!note.pinned); w.setBackgroundColor(toneHex(note.tone));
@@ -302,16 +317,6 @@ else {
     ipcMain.handle('minimize', e => sender(e).minimize());
     ipcMain.handle('close', e => sender(e).close());
     ipcMain.handle('folder', e => { sender(e); return shell.openPath(path.join(root, 'notes')); });
-    ipcMain.handle('export', async e => {
-      const w = sender(e); const n = store.read(w.noteId);
-      const title = store.list().find(n => n.id === w.noteId).title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 60);
-      const result = await dialog.showSaveDialog(w, { title: 'Export Markdown', defaultPath: path.join(root, title + '.md'), filters: [{ name: 'Markdown', extensions: ['md'] }] });
-      if (!result.canceled) { fs.writeFileSync(result.filePath, n.content, 'utf8'); return true; } return false;
-    });
-    ipcMain.handle('import', async e => {
-      const w = sender(e); const result = await dialog.showOpenDialog(w, { title: 'Import Markdown', defaultPath: root, filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }], properties: ['openFile'] });
-      if (!result.canceled) { const file = result.filePaths[0]; if (fs.statSync(file).size > 5000000) throw new Error('Choose a file smaller than 5 MB'); openNote(store.create('rich', fs.readFileSync(file, 'utf8')).id, w); notifyNotesChanged(); }
-    });
     ipcMain.handle('save-image', (e, payload) => {
       sender(e);
       const saved = store.saveImage(payload?.bytes, { mime: payload?.mime, name: payload?.name });
@@ -337,6 +342,7 @@ else {
         store.update(w.noteId, { archived: true });
         w.close();
         notifyNotesChanged();
+        cloud?.scheduleSync();
         return { id: w.noteId, archived: true, next: null };
       }
       refreshNotes();
@@ -354,6 +360,7 @@ else {
         }
       }
       notifyNotesChanged();
+      cloud?.scheduleSync();
       return { id: targetId, archived: nextArchived, next };
     });
     ipcMain.handle('delete', async (e, targetId) => {
@@ -375,6 +382,7 @@ else {
         next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
       }
       notifyNotesChanged();
+      cloud?.scheduleSync();
       return { id, trashed, next };
     });
     ipcMain.handle('external', (e, url) => { sender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
@@ -405,10 +413,21 @@ else {
     });
     launch();
     cloud.start().catch(error => console.error('Cloud sync unavailable:', error.message));
-    stopWatching = store.watch(notifyNotesChanged, { onError: error => console.error('Note refresh failed:', error.message) });
+    stopWatching = store.watch(changed => {
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      for (const id of changed) share?.scheduleAutoUpdate(id);
+    }, { onError: error => console.error('Note refresh failed:', error.message) });
     updater.start();
     ensureStartMenuShortcut();
   }).catch(error => { dialog.showErrorBox('MulaNotes could not start', error.message); app.quit(); });
 }
+let quitFlushed = false;
+app.on('before-quit', event => {
+  if (quitFlushed || !cloud?.status?.().configured) return;
+  quitFlushed = true;
+  event.preventDefault();
+  cloud.flushBeforeQuit(4000).finally(() => app.quit());
+});
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { stopWatching?.(); calendar?.stop(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });
+app.on('will-quit', () => { stopWatching?.(); calendar?.stop(); share?.stop(); cloud?.stop(); updater?.stop(); updater?.launchApplierIfScheduled(); });

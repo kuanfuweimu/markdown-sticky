@@ -1,0 +1,512 @@
+import { payload, same, assetsIn, validateNote, UUID, MAX_SYNC_BYTES } from './cloud-sync.js';
+
+const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
+const NOTE_PATH_RE = /^notes\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.md$/;
+
+function toBase64(bytes) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
+  let binary = '';
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < view.length; i++) binary += String.fromCharCode(view[i]);
+  return btoa(binary);
+}
+
+function fromBase64(b64) {
+  const cleaned = String(b64 || '').replace(/\s+/g, '');
+  if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(cleaned, 'base64'));
+  const binary = atob(cleaned);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+function extractTitle(content) {
+  const lines = String(content || '').split(/\r?\n/);
+  const first = lines.find(line => line.trim());
+  return first ? first.replace(/^#+\s*/, '').slice(0, 70) || 'Untitled' : 'Untitled';
+}
+
+export function normalizeRepo(raw) {
+  let value = String(raw || '').trim();
+  if (!value) throw new Error('Enter a GitHub repository (owner/repo)');
+  value = value
+    .replace(/^https?:\/\/(?:www\.)?github\.com\//i, '')
+    .replace(/^git@github\.com:/i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  if (!REPO_RE.test(value) || value.includes('..')) {
+    throw new Error('Use owner/repo format (for example, name/mulanotes-cloud)');
+  }
+  return value;
+}
+
+export function normalizeBranch(raw) {
+  const value = String(raw || 'main').trim() || 'main';
+  if (!BRANCH_RE.test(value) || value.startsWith('/') || value.endsWith('/') || value.includes('..')) {
+    throw new Error('Invalid branch name');
+  }
+  return value;
+}
+
+export class GitHubClient {
+  constructor({ repo, branch = 'main', token, apiBase = 'https://api.github.com', fetchImpl = globalThis.fetch }) {
+    this.repo = normalizeRepo(repo);
+    this.branch = normalizeBranch(branch);
+    this.token = String(token || '').trim();
+    if (!this.token) throw new Error('Enter a GitHub access token');
+    this.apiBase = String(apiBase || 'https://api.github.com').replace(/\/+$/, '');
+    const parsed = new URL(this.apiBase);
+    if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+      throw new Error('GitHub API requires HTTPS');
+    }
+    this.fetch = fetchImpl;
+  }
+
+  repoUrl() {
+    return `https://github.com/${this.repo}`;
+  }
+
+  async request(route, { allowStatuses = [], ...options } = {}) {
+    const res = await this.fetch(this.apiBase + route, {
+      ...options,
+      redirect: 'error',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + this.token,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'MulaNotes-CloudSync',
+        ...options.headers,
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok && !allowStatuses.includes(res.status)) {
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('GitHub token is invalid or lacks repository access');
+      }
+      if (res.status === 404) {
+        throw new Error(`GitHub repository ${this.repo} or branch ${this.branch} not found`);
+      }
+      throw new Error(`GitHub sync failed (${res.status})`);
+    }
+    return res;
+  }
+
+  async verifyRepo() {
+    const res = await this.request(`/repos/${this.repo}`);
+    const data = await res.json();
+    if (data.private !== true) {
+      throw new Error('Please use a private GitHub repository for note sync');
+    }
+    return {
+      repo: data.full_name || this.repo,
+      defaultBranch: data.default_branch || this.branch,
+      htmlUrl: data.html_url || this.repoUrl(),
+      private: true,
+    };
+  }
+
+  async getBranchHead() {
+    const encoded = this.branch.split('/').map(encodeURIComponent).join('/');
+    const res = await this.request(`/repos/${this.repo}/git/ref/heads/${encoded}`, {
+      allowStatuses: [404, 409],
+    });
+    if (res.status === 404 || res.status === 409) return null;
+    const data = await res.json();
+    const sha = data?.object?.sha;
+    if (!sha) throw new Error('Invalid GitHub branch reference');
+    return { commitSha: sha };
+  }
+
+  async getCommitTree(commitSha) {
+    const res = await this.request(`/repos/${this.repo}/git/commits/${encodeURIComponent(commitSha)}`);
+    const data = await res.json();
+    if (!data?.tree?.sha) throw new Error('Invalid GitHub commit response');
+    return { commitSha, treeSha: data.tree.sha };
+  }
+
+  async getTree(treeSha) {
+    const res = await this.request(`/repos/${this.repo}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
+    const data = await res.json();
+    if (!Array.isArray(data?.tree)) throw new Error('Invalid GitHub tree response');
+    const entries = new Map();
+    for (const item of data.tree) {
+      if (item && item.type === 'blob' && typeof item.path === 'string' && typeof item.sha === 'string') {
+        entries.set(item.path, { sha: item.sha, size: item.size || 0 });
+      }
+    }
+    return entries;
+  }
+
+  async getBlobBytes(blobSha) {
+    const res = await this.request(`/repos/${this.repo}/git/blobs/${encodeURIComponent(blobSha)}`);
+    const data = await res.json();
+    if (data?.encoding === 'base64') return fromBase64(data.content);
+    if (typeof data?.content === 'string') return new TextEncoder().encode(data.content);
+    throw new Error('Invalid GitHub blob response');
+  }
+
+  async getBlobText(blobSha) {
+    const bytes = await this.getBlobBytes(blobSha);
+    return new TextDecoder().decode(bytes);
+  }
+
+  async createBlobBytes(bytes) {
+    const res = await this.request(`/repos/${this.repo}/git/blobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: toBase64(bytes), encoding: 'base64' }),
+    });
+    const data = await res.json();
+    if (!data?.sha) throw new Error('Failed to upload binary blob to GitHub');
+    return data.sha;
+  }
+
+  async createBlobText(text) {
+    const res = await this.request(`/repos/${this.repo}/git/blobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: String(text ?? ''), encoding: 'utf-8' }),
+    });
+    const data = await res.json();
+    if (!data?.sha) throw new Error('Failed to upload text blob to GitHub');
+    return data.sha;
+  }
+
+  async bootstrapEmptyRepo(initialMeta) {
+    const jsonText = JSON.stringify(initialMeta, null, 2) + '\n';
+    const res = await this.request(`/repos/${this.repo}/contents/sync-meta.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'chore: initialize MulaNotes cloud sync',
+        content: toBase64(new TextEncoder().encode(jsonText)),
+        branch: this.branch,
+      }),
+    });
+    const data = await res.json();
+    const commitSha = data?.commit?.sha;
+    if (!commitSha) throw new Error('Failed to initialize GitHub sync repository');
+    return { commitSha, treeSha: data?.commit?.tree?.sha || null };
+  }
+
+  async commitTree({ parentSha, baseTreeSha, entries, message }) {
+    const treeRes = await this.request(`/repos/${this.repo}/git/trees`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(baseTreeSha ? { base_tree: baseTreeSha } : {}),
+        tree: entries,
+      }),
+    });
+    const treeData = await treeRes.json();
+    if (!treeData?.sha) throw new Error('Failed to create GitHub tree');
+
+    const commitRes = await this.request(`/repos/${this.repo}/git/commits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message,
+        tree: treeData.sha,
+        parents: [parentSha],
+      }),
+    });
+    const commitData = await commitRes.json();
+    if (!commitData?.sha) throw new Error('Failed to create GitHub commit');
+
+    const encoded = this.branch.split('/').map(encodeURIComponent).join('/');
+    const refRes = await this.request(`/repos/${this.repo}/git/refs/heads/${encoded}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: commitData.sha, force: false }),
+      allowStatuses: [422],
+    });
+    if (refRes.status === 422) {
+      return { conflict: true };
+    }
+    return { conflict: false, commitSha: commitData.sha, treeSha: treeData.sha };
+  }
+}
+
+export class GitHubSyncEngine {
+  constructor({ adapter, client, onStatus = () => {}, uuid = () => crypto.randomUUID() }) {
+    Object.assign(this, { adapter, client, onStatus, uuid });
+    this.running = null;
+  }
+
+  hasLocalPending() {
+    const snapshot = this.adapter.snapshot();
+    const bases = this.adapter.bases();
+    const ids = new Set([...Object.keys(snapshot), ...Object.keys(bases)]);
+    for (const id of ids) {
+      const base = bases[id] || null;
+      const local = snapshot[id] || (base ? { id, deleted: true } : null);
+      if (!base && local && !local.deleted && !local.content && !local.archived) continue;
+      if (local && (!base || !same(local, base.note))) return true;
+    }
+    return false;
+  }
+
+  sync() {
+    if (this.running) return this.running;
+    this.running = this.run().finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  async loadRemoteState(head) {
+    if (!head) {
+      return { baseTreeSha: null, remoteTree: new Map(), remoteMeta: { schema: 1, notes: {} }, records: new Map() };
+    }
+    const { treeSha } = await this.client.getCommitTree(head.commitSha);
+    const remoteTree = await this.client.getTree(treeSha);
+
+    let remoteMeta = { schema: 1, notes: {} };
+    const metaEntry = remoteTree.get('sync-meta.json');
+    if (metaEntry) {
+      const raw = await this.client.getBlobText(metaEntry.sha);
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && parsed.notes && typeof parsed.notes === 'object') {
+        remoteMeta = { schema: 1, notes: parsed.notes };
+      }
+    }
+
+    const bases = this.adapter.bases();
+    const records = new Map();
+    const discoveredIds = new Set(Object.keys(remoteMeta.notes).filter(id => UUID.test(id)));
+    for (const filePath of remoteTree.keys()) {
+      const match = filePath.match(NOTE_PATH_RE);
+      if (match) discoveredIds.add(match[1]);
+    }
+
+    for (const id of discoveredIds) {
+      const meta = remoteMeta.notes[id] || null;
+      const blobEntry = remoteTree.get(`notes/${id}.md`) || null;
+
+      if (meta?.deleted) {
+        const version = Number.isSafeInteger(meta.version) && meta.version >= 1 ? meta.version : 1;
+        records.set(id, {
+          note: validateNote({ id, deleted: true }, id),
+          version,
+          blobSha: null,
+        });
+        continue;
+      }
+
+      if (!blobEntry && !meta) continue;
+      const base = bases[id];
+      let content = '';
+      if (blobEntry) {
+        if (base?.blobSha && base.blobSha === blobEntry.sha && base.note && !base.note.deleted) {
+          content = base.note.content || '';
+        } else {
+          content = await this.client.getBlobText(blobEntry.sha);
+        }
+      }
+
+      const rawVersion = Number.isSafeInteger(meta?.version) && meta.version >= 1 ? meta.version : 1;
+      const editedDirectlyOnGitHub = !!(blobEntry && meta?.contentSha && blobEntry.sha !== meta.contentSha);
+      const version = editedDirectlyOnGitHub ? rawVersion + 1 : rawVersion;
+      const note = validateNote({
+        id,
+        content,
+        tone: Number.isFinite(meta?.tone) ? meta.tone : 100,
+        archived: !!meta?.archived,
+        conflictOf: meta?.conflictOf || null,
+        updated: Number.isFinite(meta?.updated) ? meta.updated : Date.now(),
+      }, id);
+
+      records.set(id, {
+        note,
+        version,
+        blobSha: blobEntry ? blobEntry.sha : null,
+      });
+    }
+
+    return { baseTreeSha: treeSha, remoteTree, remoteMeta, records };
+  }
+
+  async run() {
+    this.onStatus({ state: 'syncing', message: 'Syncing…' });
+    let conflicts = 0;
+    let pulledAny = false;
+
+    try {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let head = await this.client.getBranchHead();
+        const lastCommit = this.adapter.lastCommit?.() || null;
+
+        if (head && lastCommit && head.commitSha === lastCommit && !this.hasLocalPending()) {
+          const result = { state: 'synced', message: 'Auto-synced', conflicts: 0, at: Date.now() };
+          this.onStatus(result);
+          return result;
+        }
+
+        const { baseTreeSha, remoteTree, remoteMeta, records } = await this.loadRemoteState(head);
+        const bases = this.adapter.bases();
+        const snapshot = this.adapter.snapshot();
+        const ids = new Set([...Object.keys(snapshot), ...Object.keys(bases), ...records.keys()]);
+
+        const treeEntries = [];
+        const nextMetaNotes = { ...remoteMeta.notes };
+        const pushed = [];
+        const queuedAssets = new Set();
+
+        for (const id of ids) {
+          const base = this.adapter.bases()[id] || null;
+          const remote = records.get(id) || null;
+          let local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
+
+          if (!base && !remote && local && !local.deleted && !local.content && !local.archived) continue;
+          if (!remote && base) {
+            // Never interpret missing server history as deletion when a sync base already exists.
+            throw new Error('Cloud history is missing; local notes are kept');
+          }
+
+          if (remote && local && same(local, remote.note)) {
+            this.adapter.setBase(id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha });
+            continue;
+          }
+
+          const localChanged = !!(local && (!base || !same(local, base.note)));
+          const remoteChanged = !!(remote && (
+            !base
+            || remote.version !== base.version
+            || (remote.blobSha && remote.blobSha !== base.blobSha)
+            || !same(remote.note, base.note)
+          ));
+
+          if (remoteChanged) {
+            if (!remote.note.deleted) {
+              for (const assetName of assetsIn(remote.note)) {
+                if (!await this.adapter.asset(assetName)) {
+                  const assetEntry = remoteTree.get('notes/' + assetName);
+                  if (!assetEntry) throw new Error(`Cloud image missing (${assetName})`);
+                  const bytes = await this.client.getBlobBytes(assetEntry.sha);
+                  await this.adapter.storeAsset(assetName, bytes);
+                }
+              }
+            }
+            // Re-read local state after async downloads so concurrent typing is never lost.
+            local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
+            if (local && !same(local, remote.note) && (!base || !same(local, base.note)) && !local.deleted) {
+              const copy = { ...payload(local), id: this.uuid(), conflictOf: id, updated: Date.now() };
+              this.adapter.apply(copy);
+              ids.add(copy.id);
+              conflicts++;
+            }
+            this.adapter.apply(remote.note);
+            this.adapter.setBase(id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha });
+            pulledAny = true;
+            continue;
+          }
+
+          if (!local || !localChanged) continue;
+
+          const sent = validateNote(payload(local), id);
+          if (new TextEncoder().encode(JSON.stringify(sent)).length > MAX_SYNC_BYTES) {
+            throw new Error('Note exceeds cloud limit (900 KB); local copy is safe');
+          }
+
+          const nextVersion = Math.max(remote?.version || 0, base?.version || 0) + 1;
+          if (!sent.deleted) {
+            for (const assetName of assetsIn(sent)) {
+              const repoAssetPath = 'notes/' + assetName;
+              if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
+                this.adapter.markUploaded(assetName);
+                continue;
+              }
+              const bytes = await this.adapter.asset(assetName);
+              if (!bytes) throw new Error('Image missing locally; note is kept pending');
+              const assetSha = await this.client.createBlobBytes(bytes);
+              treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
+              queuedAssets.add(repoAssetPath);
+              this.adapter.markUploaded(assetName);
+            }
+            const mdSha = await this.client.createBlobText(sent.content);
+            treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: mdSha });
+            nextMetaNotes[id] = {
+              id,
+              title: extractTitle(sent.content),
+              tone: sent.tone,
+              archived: sent.archived,
+              conflictOf: sent.conflictOf,
+              updated: sent.updated,
+              deleted: false,
+              version: nextVersion,
+              contentSha: mdSha,
+            };
+            pushed.push({ id, note: sent, version: nextVersion, blobSha: mdSha });
+          } else {
+            if (remoteTree.has(`notes/${id}.md`)) {
+              treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: null });
+            }
+            nextMetaNotes[id] = {
+              id,
+              deleted: true,
+              version: nextVersion,
+              updated: Date.now(),
+            };
+            pushed.push({ id, note: sent, version: nextVersion, blobSha: null });
+          }
+        }
+
+        if (pushed.length > 0) {
+          let parentSha = head?.commitSha || null;
+          let commitBaseTreeSha = baseTreeSha;
+          if (!parentSha) {
+            const init = await this.client.bootstrapEmptyRepo({ schema: 1, notes: {} });
+            parentSha = init.commitSha;
+            commitBaseTreeSha = init.treeSha || (await this.client.getCommitTree(parentSha)).treeSha;
+          }
+
+          const metaText = JSON.stringify({ schema: 1, notes: nextMetaNotes }, null, 2) + '\n';
+          const metaSha = await this.client.createBlobText(metaText);
+          treeEntries.push({ path: 'sync-meta.json', mode: '100644', type: 'blob', sha: metaSha });
+
+          const message = pushed.length === 1
+            ? `sync: ${pushed[0].note.deleted ? 'delete' : 'update'} ${pushed[0].id.slice(0, 8)}`
+            : `sync: update ${pushed.length} notes`;
+
+          const committed = await this.client.commitTree({
+            parentSha,
+            baseTreeSha: commitBaseTreeSha,
+            entries: treeEntries,
+            message,
+          });
+          if (committed.conflict) continue;
+
+          for (const item of pushed) {
+            this.adapter.setBase(item.id, { note: item.note, version: item.version, blobSha: item.blobSha });
+          }
+          this.adapter.setLastCommit?.(committed.commitSha);
+        } else if (head) {
+          this.adapter.setLastCommit?.(head.commitSha);
+        }
+
+        const pending = this.hasLocalPending();
+        const result = {
+          state: pending ? 'pending' : 'synced',
+          message: pending
+            ? 'Syncing local changes…'
+            : conflicts
+              ? `Auto-synced · ${conflicts} conflict copies kept`
+              : 'Auto-synced',
+          conflicts,
+          at: Date.now(),
+        };
+        this.onStatus(result);
+        if (pulledAny || conflicts > 0) this.adapter.notify?.();
+        return result;
+      }
+
+      throw new Error('Cloud sync busy; will retry automatically');
+    } catch (error) {
+      const result = {
+        state: 'error',
+        message: error.message || 'Offline · changes saved locally, will auto-sync',
+      };
+      this.onStatus(result);
+      throw error;
+    }
+  }
+}

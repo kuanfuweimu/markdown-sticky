@@ -22,12 +22,15 @@ function normalizeHttpsUrl(raw) {
 }
 
 class DesktopShare {
-  constructor({ store, safeStorage, fetchImpl }) {
+  constructor({ store, safeStorage, fetchImpl, onUpdate = () => {} }) {
     this.store = store;
     this.safeStorage = safeStorage;
     this.fetchImpl = fetchImpl;
+    this.onUpdate = onUpdate;
     this.configPath = path.join(store.root, 'runtime', 'share-config.json');
     this.statePath = path.join(store.root, 'runtime', 'share-state.json');
+    this.autoTimers = new Map();
+    this.inFlight = new Map();
     fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
   }
 
@@ -56,6 +59,12 @@ class DesktopShare {
       configured: !!(cfg && cfg.url && cfg.protected),
       url: cfg?.url || '',
     };
+  }
+
+  isShared(noteId) {
+    if (!this.status().configured || !noteId) return false;
+    const state = this.readState();
+    return !!state.shares[noteId]?.token;
   }
 
   configure({ url, adminKey }) {
@@ -109,10 +118,18 @@ class DesktopShare {
       };
       state.shares[noteId] = merged;
       this.writeState(state);
+      // If local content drifted while offline, automatically sync it now.
+      if (merged.contentHash && merged.contentHash !== currentHash) {
+        try {
+          return await this.publish(noteId);
+        } catch (error) {
+          return { ...status, share: remote, dirty: true, warning: error.message };
+        }
+      }
       return {
         ...status,
         share: remote,
-        dirty: merged.contentHash ? merged.contentHash !== currentHash : false,
+        dirty: false,
       };
     } catch (error) {
       if (cached) {
@@ -129,22 +146,65 @@ class DesktopShare {
   }
 
   async publish(noteId, { rotate = false } = {}) {
-    const note = this.store.read(noteId);
-    const client = await this.client();
-    const share = await client.publish(note, {
-      rotate,
-      readAsset: rel => {
-        const asset = this.store.resolveAsset(rel);
-        return asset ? new Uint8Array(fs.readFileSync(asset.filePath)) : null;
-      },
+    const existing = this.inFlight.get(noteId);
+    if (existing) return existing;
+    const task = (async () => {
+      const note = this.store.read(noteId);
+      const client = await this.client();
+      const share = await client.publish(note, {
+        rotate,
+        readAsset: rel => {
+          const asset = this.store.resolveAsset(rel);
+          return asset ? new Uint8Array(fs.readFileSync(asset.filePath)) : null;
+        },
+      });
+      const state = this.readState();
+      state.shares[noteId] = { ...share, contentHash: snapshotHash(note) };
+      this.writeState(state);
+      const result = { ...this.status(), share, dirty: false };
+      this.onUpdate(noteId, result);
+      return result;
+    })().finally(() => {
+      this.inFlight.delete(noteId);
     });
-    const state = this.readState();
-    state.shares[noteId] = { ...share, contentHash: snapshotHash(note) };
-    this.writeState(state);
-    return { ...this.status(), share, dirty: false };
+    this.inFlight.set(noteId, task);
+    return task;
+  }
+
+  scheduleAutoUpdate(noteId, delayMs = 2000) {
+    if (!this.isShared(noteId)) return false;
+    const prev = this.autoTimers.get(noteId);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(async () => {
+      this.autoTimers.delete(noteId);
+      if (!this.isShared(noteId)) return;
+      let note;
+      try { note = this.store.read(noteId); } catch { return; }
+      const state = this.readState();
+      const cached = state.shares[noteId];
+      if (!cached) return;
+      const hash = snapshotHash(note);
+      if (cached.contentHash && cached.contentHash === hash) return;
+      try {
+        await this.publish(noteId);
+        // If edits happened during the publish request, schedule one more pass.
+        try {
+          const latest = this.store.read(noteId);
+          if (snapshotHash(latest) !== hash) this.scheduleAutoUpdate(noteId, 600);
+        } catch {}
+      } catch {}
+    }, delayMs);
+    timer.unref?.();
+    this.autoTimers.set(noteId, timer);
+    return true;
   }
 
   async revoke(noteId) {
+    const prev = this.autoTimers.get(noteId);
+    if (prev) {
+      clearTimeout(prev);
+      this.autoTimers.delete(noteId);
+    }
     const client = await this.client();
     await client.revoke(noteId);
     const state = this.readState();
@@ -153,6 +213,11 @@ class DesktopShare {
       this.writeState(state);
     }
     return { ...this.status(), share: null, dirty: false };
+  }
+
+  stop() {
+    for (const timer of this.autoTimers.values()) clearTimeout(timer);
+    this.autoTimers.clear();
   }
 }
 

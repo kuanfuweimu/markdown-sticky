@@ -60,17 +60,17 @@ Open **⋯ → Google Calendar**. For the first connection, [create or select a 
 
 The whole interface is grayscale. The sun/moon button in the title bar (Ctrl+Shift+L) flips a note between light and dark in one click and keeps a matching shade (Silver ↔ Graphite, Mist ↔ near-black). Open ⋯ and drag the **Tone** slider from white (0%) to black (100%), or pick a preset. New notes start dark (100%). Each note remembers its own tone; text switches to light ink on dark paper.
 
-## Data
+## Data & Automatic Cloud Sync
 
-Notes live in `win-unpacked/data/notes/`, one UTF-8 `.md` file each. `index.json` stores tone, window position and other settings; `.md.bak` keeps the previous version of each note.
+Notes live in `win-unpacked/data/notes/`, one UTF-8 `.md` file each, written atomically with no `.md.bak` clutter. `index.json` stores tone, window position and other settings.
+
+Connect a **private GitHub repository** under **⋯ → Cloud sync** to keep every note and image synced automatically. Once connected, MulaNotes syncs on launch, after edits, on tone/archive/delete changes, on window focus, every 30 seconds in the background, and before quitting—no manual backup, export, or sync button is required. Notes are stored as readable `notes/<UUID>.md` files and `notes/assets/` images with full Git commit history; conflicting concurrent edits are preserved as separate copies. Public repositories are rejected and access tokens are encrypted locally via Windows DPAPI.
 
 New and changed note files are discovered while the app runs, within about a second. All notes refreshes automatically, including when its list is already open. A clean open note updates from disk without saving the old text back over it. If an external edit conflicts with your unsaved typing, both are kept: the external file stays intact and your typing is saved to a separate note marked **Local copy**. An externally removed note disappears from the list; typing into its still-open window saves a separate copy.
 
-For code or AI tools writing directly to this folder, use UTF-8 and the app's `<UUID>.md` filename convention; write to a temporary file and rename it into place. No manual index edit or app restart is needed. Arbitrarily named Markdown files can still be added through Import.
+For code or AI tools writing directly to this folder, use UTF-8 and the app's `<UUID>.md` filename convention; write to a temporary file and rename it into place. No manual index edit or app restart is needed.
 
-All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it. Import creates a copy; export lets you choose a readable file name.
-
-To back up or move the app, quit every note window first, then copy the whole folder. Do not move the `.exe` on its own.
+All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it.
 
 ## Updates
 
@@ -154,17 +154,17 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 界面为灰度。标题栏的太阳/月亮按钮（Ctrl+Shift+L）一键切换浅色/深色，并保持对应深浅（Silver ↔ Graphite，Mist ↔ 近黑）。打开 ⋯，将 **Tone** 滑块从白色（0%）拖到黑色（100%），或选择预设。新便签默认深色（100%）。每张便签分别保存色调；深色纸面会使用浅色文字。
 
-### 数据
+### 数据与全自动云同步
 
-便签位于 `win-unpacked/data/notes/`，每张为一个 UTF-8 `.md` 文件。`index.json` 保存色调、窗口位置等设置，`.md.bak` 保存各便签的上一版本。
+便签位于 `win-unpacked/data/notes/`，每张为一个 UTF-8 `.md` 文件，采用原子写盘且不再生成 `.md.bak` 备份文件。`index.json` 保存色调、窗口位置等设置。
+
+在 **⋯ → Cloud sync** 连接**私有 GitHub 仓库**后，所有便签与图片会在启动、编辑、改色调/归档/删除、切回窗口、后台轮询（每 30 秒）及退出前全程自动同步，无需任何手动备份、导出或手动点击同步。云端以可读的 `notes/<UUID>.md` 与 `notes/assets/` 形式保存并自带完整 Git 版本历史；并发修改自动保留冲突副本，拒绝公开仓库，访问令牌使用 Windows DPAPI 本地加密。
 
 应用运行期间约一秒内发现新增及修改的文件；All notes 即使已打开也会刷新。没有本地编辑的便签从磁盘更新，不会把旧文字写回。外部修改与未保存输入冲突时保留两份：外部文件保持不变，本地输入保存为 **Local copy** 新便签。外部删除的文件从列表消失；在它仍打开的窗口输入，会保存独立副本。
 
-代码或 AI 工具直接写入该目录时，使用 UTF-8 和 `<UUID>.md` 文件名，先写临时文件，再重命名到目标位置。不必手改索引或重启。任意文件名的 Markdown 仍可通过 Import 导入。
+代码或 AI 工具直接写入该目录时，使用 UTF-8 和 `<UUID>.md` 文件名，先写临时文件，再重命名到目标位置。不必手改索引或重启。
 
-All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。Import 创建副本；Export 可指定易读文件名。
-
-备份或移动应用前，先退出全部便签窗口，再复制整个文件夹，不要只移动 `.exe`。
+All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。
 
 ### 自动更新
 

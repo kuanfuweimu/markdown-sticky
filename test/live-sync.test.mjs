@@ -70,7 +70,7 @@ test('matching revisions save normally and identical external content creates no
   const saved = store.save(original.id, '# Local change', original.revision);
   assert.equal(saved.id, original.id);
   assert.notEqual(saved.revision, original.revision);
-  assert.equal(fs.readFileSync(file(original.id) + '.bak', 'utf8'), '# Original');
+  assert.equal(fs.existsSync(file(original.id) + '.bak'), false);
   fs.writeFileSync(file(original.id), '# Identical');
   assert.equal(store.save(original.id, '# Identical', saved.revision).id, original.id);
   assert.equal(store.list().length, 1);

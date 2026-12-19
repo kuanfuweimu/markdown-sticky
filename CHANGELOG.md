@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.18.5 — 2026-12-19
+
+- 调亮应用图标的紫色底色至 `#4C1D95`（描边 `#6D28D9`），在 Windows 深色任务栏与开始菜单小尺寸下也能一眼辨识为清晰的紫色，界面仍保持黑灰极简主题不变。
+- Brightened the app icon purple background to `#4C1D95` (stroke `#6D28D9`) so it reads unmistakably purple at small sizes on a dark Windows taskbar while keeping the neutral dark UI unchanged.
+
 ## 1.18.4 — 2026-12-19
 
 - **彻底解决大批量便签同步触发 GitHub 403 二级限流的问题**：所有 `.md` 便签与 JSON 配置改为通过 GitHub `POST /git/trees` 内联 `content` 分块批量提交（每块 ≤150 条 / ≤3 MB），429 条便签从 430+ 次请求骤降至 3~5 次请求，不再触发二次限流；同时准确区分 HTTP 403 限流与 401 令牌失效提示。

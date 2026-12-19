@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.5 · 调亮应用图标紫色底色 / Brighter purple app icon
+
+- 将品牌图标母版底色由近黑的 `#170034` 调整为 `#4C1D95`（描边 `#6D28D9`，与 `#F6F5F1` 字标保持 >10:1 AAA 对比度），通过 `npm run icon` 重建全套 9 档 `icon.ico`、`icon.png` 及 PWA 图标；全量 138 项测试通过三轮独立验收并构建发布 Windows x64 包。
+- Updated brand icon SVGs from near-black `#170034` to `#4C1D95` (stroke `#6D28D9`, >10:1 AAA contrast with `#F6F5F1`), regenerated all 9-size `icon.ico`, `icon.png`, and PWA icons via `npm run icon`, verified 138 tests × 3 passes, and published the Windows x64 release.
+
 ## 2026-12-19 · v1.18.4 · GitHub 内联 Tree 批量提交与 403 限流区分 / Inline Git Tree batch commits & 403 rate-limit handling
 
 - 实机同步 429 条 Notion 便签时触发 GitHub `POST /git/blobs` 并发二级限流（HTTP 403）并被误报为 Token 无效。现改为在客户端本地计算标准 Git blob SHA-1（`sha1("blob " + len + "\0" + utf8)`），所有文本文件直接作为 `content` 内联提交进分块 `POST /git/trees`（≤150 文件 / ≤3 MB），仅二进制图片顺序调用 `POST /git/blobs`，并在 `GitHubClient.request` 区分 403 限流与 401/权限错误。全量 138 项测试通过三轮验收并构建发布 Windows x64 包。

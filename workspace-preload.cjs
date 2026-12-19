@@ -11,6 +11,8 @@ const api = {
   createBoard: payload => ipcRenderer.invoke('ws-create-board', payload),
   updateBoard: (boardId, patch) => ipcRenderer.invoke('ws-update-board', boardId, patch),
   deleteBoard: boardId => ipcRenderer.invoke('ws-delete-board', boardId),
+  reorderBoards: boardIds => ipcRenderer.invoke('ws-reorder-boards', boardIds),
+  reorderPages: (pageIds, parentId) => ipcRenderer.invoke('ws-reorder-pages', pageIds, parentId),
   addColumn: (boardId, payload) => ipcRenderer.invoke('ws-add-column', boardId, payload),
   renameColumn: (boardId, payload) => ipcRenderer.invoke('ws-rename-column', boardId, payload),
   deleteColumn: (boardId, payload) => ipcRenderer.invoke('ws-delete-column', boardId, payload),
@@ -26,6 +28,7 @@ const api = {
   movePage: (noteId, parentId) => ipcRenderer.invoke('ws-move-page', noteId, parentId),
   removeFromPages: noteId => ipcRenderer.invoke('ws-remove-pages', noteId),
   updateProps: (noteId, patch) => ipcRenderer.invoke('ws-update-props', noteId, patch),
+  setTheme: theme => ipcRenderer.invoke('ws-set-theme', theme),
   external: url => ipcRenderer.invoke('ws-external', url),
   onChanged: callback => {
     const listener = () => callback();

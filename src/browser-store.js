@@ -15,8 +15,22 @@ export class BrowserStore {
     return result;
   }
   snapshot() { return this.entries(PREFIX); }
+  readOne(id) { return this.read(id); }
   bases() { return this.entries(BASE); }
   setBase(id, record) { this.storage.setItem(BASE + id, JSON.stringify(record)); }
+  setBases(entries) { for (const [id, record] of entries || []) this.setBase(id, record); }
+  lastCommit() { return this.storage.getItem('markdown-sticky:gh-commit') || null; }
+  setLastCommit(sha) { if (sha) this.storage.setItem('markdown-sticky:gh-commit', sha); else this.storage.removeItem('markdown-sticky:gh-commit'); }
+  extraBases() { try { return JSON.parse(this.storage.getItem('markdown-sticky:gh-extra-bases') || '{}') || {}; } catch { return {}; } }
+  setExtraBase(name, record) { const all = this.extraBases(); all[name] = record; this.storage.setItem('markdown-sticky:gh-extra-bases', JSON.stringify(all)); }
+  resetSyncState() {
+    const keys = [];
+    for (let i = 0; i < this.storage.length; i++) {
+      const k = this.storage.key(i);
+      if (k && (k.startsWith(BASE) || k === 'markdown-sticky:gh-commit' || k === 'markdown-sticky:gh-extra-bases')) keys.push(k);
+    }
+    keys.forEach(k => this.storage.removeItem(k));
+  }
   apply(note) {
     const previous = this.read(note.id);
     if (previous && !previous.deleted && !sameContent(previous, note)) this.storage.setItem('markdown-sticky:recovery:' + note.id, JSON.stringify(previous));

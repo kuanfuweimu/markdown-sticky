@@ -15,6 +15,7 @@ test-updater-data/
 .env.*
 work/
 mobile-dist/
+gh-pages-dist/
 .openai/site-workflow*
 share-service/node_modules/
 share-service/.vercel/

@@ -26,7 +26,6 @@ export function calendarUI(api, current, prepare) {
   if (!api.calendar) return () => {};
   const dialog = $('calendarDialog'), notice = $('calNotice');
   let state, noteId, request = 0, busy = false, editing = false, creating = false;
-  $('calendarSettings').hidden = false;
   if (api.showSchedule) {
     $('scheduleOpen').hidden = false;
     $('scheduleOpen').onclick = async () => {
@@ -37,6 +36,7 @@ export function calendarUI(api, current, prepare) {
         await api.showSchedule();
       } catch { await open(); notice.textContent = 'Could not open the calendar.'; }
     };
+    $('scheduleOpen').oncontextmenu = e => { e.preventDefault(); open(); };
     $('calView').onclick = async () => {
       try { await api.showSchedule(); if (!editing && !creating) dialog.close(); }
       catch { notice.textContent = 'Could not open the calendar.'; }

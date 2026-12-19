@@ -71,7 +71,8 @@ export class GitHubClient {
     if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
       throw new Error('GitHub API requires HTTPS');
     }
-    this.fetch = fetchImpl;
+    const rawFetch = fetchImpl || globalThis.fetch;
+    this.fetch = (...args) => rawFetch.apply(globalThis, args);
   }
 
   repoUrl() {
@@ -86,7 +87,7 @@ export class GitHubClient {
         Accept: 'application/vnd.github+json',
         Authorization: 'Bearer ' + this.token,
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'MulaNotes-CloudSync',
+        ...(typeof window === 'undefined' ? { 'User-Agent': 'MulaNotes-CloudSync' } : {}),
         ...options.headers,
       },
       signal: AbortSignal.timeout(30000),
@@ -334,6 +335,36 @@ export class GitHubSyncEngine {
       if (match) discoveredIds.add(match[1]);
     }
 
+    const toFetch = [];
+    for (const id of discoveredIds) {
+      const meta = remoteMeta.notes[id] || null;
+      const blobEntry = remoteTree.get(`notes/${id}.md`) || null;
+      if (meta?.deleted || !blobEntry) continue;
+      const base = bases[id];
+      if (!(base?.blobSha && base.blobSha === blobEntry.sha && base.note && !base.note.deleted)) {
+        toFetch.push({ id, sha: blobEntry.sha });
+      }
+    }
+
+    const fetchedTexts = new Map();
+    if (toFetch.length) {
+      let cursor = 0;
+      let completed = 0;
+      const total = toFetch.length;
+      const workers = Array.from({ length: Math.min(12, total) }, async () => {
+        while (cursor < total) {
+          const item = toFetch[cursor++];
+          const text = await this.client.getBlobText(item.sha);
+          fetchedTexts.set(item.id, text);
+          completed++;
+          if (total > 10 && (completed === total || completed % 10 === 0)) {
+            this.onStatus({ state: 'syncing', message: `Downloading ${completed}/${total} notes…` });
+          }
+        }
+      });
+      await Promise.all(workers);
+    }
+
     for (const id of discoveredIds) {
       const meta = remoteMeta.notes[id] || null;
       const blobEntry = remoteTree.get(`notes/${id}.md`) || null;
@@ -355,7 +386,7 @@ export class GitHubSyncEngine {
         if (base?.blobSha && base.blobSha === blobEntry.sha && base.note && !base.note.deleted) {
           content = base.note.content || '';
         } else {
-          content = await this.client.getBlobText(blobEntry.sha);
+          content = fetchedTexts.get(id) ?? '';
         }
       }
 

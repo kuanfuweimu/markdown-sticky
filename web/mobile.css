@@ -1,10 +1,10 @@
 /* Same note, adapted to a hand-held viewport. No extra navigation chrome. */
-.mobile-app{font-family:"Sk-Modernist",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px}
-.mobile-app body{height:var(--app-height,100dvh);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.mobile-app{font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;font-optical-sizing:auto}
+.mobile-app body{height:var(--app-height,100dvh);background-color:var(--paper);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .mobile-app #pin,.mobile-app #close,.mobile-app #minimize,.mobile-app #folder,.mobile-app .menuToggle,.mobile-app #checkUpdate{display:none}
 .mobile-app .titlebar{min-height:56px;height:56px;-webkit-app-region:none;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
 .mobile-app .titlebar .icon{width:44px;height:44px}
-.mobile-app #docTitle{flex:1;max-width:none;font-size:16px;width:0;padding:8px}
+.mobile-app #docTitle{flex:1;max-width:none;font-size:16px;width:0;padding:8px;pointer-events:auto;cursor:text}
 .mobile-app .titleDrag{display:none}
 .mobile-app .toolbar{min-height:50px;overflow-x:auto;flex-shrink:0;padding:3px 8px;scrollbar-width:none}
 .mobile-app .toolbar button{min-width:44px;min-height:44px;font-size:15px}

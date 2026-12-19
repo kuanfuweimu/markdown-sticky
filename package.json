@@ -11,6 +11,7 @@
     "start": "npm run build && electron .",
     "test": "node --test test/*.test.mjs",
     "build:mobile": "node scripts/build-mobile.mjs",
+    "build:pages": "npm run build:mobile && node scripts/build-gh-pages.mjs",
     "build:share": "node scripts/build-share.mjs",
     "verify": "node scripts/acceptance-loop.mjs",
     "package": "npm run build && node scripts/build-update-host.mjs && electron-builder --win dir --x64"

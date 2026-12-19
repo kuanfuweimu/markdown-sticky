@@ -13,12 +13,15 @@ let activePageId = null;
 let activePeekId = null;
 let boardFilter = '';
 let dragCardId = null;
+let dragBoardId = null;
+let dragPageId = null;
 const collapsedPages = new Set();
 
 function applyTheme(theme) {
   const mode = theme === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = mode;
   try { localStorage.setItem('mulanotes:workspace-theme', mode); } catch {}
+  try { api?.setTheme?.(mode); } catch {}
 }
 
 function initTheme() {
@@ -26,6 +29,76 @@ function initTheme() {
   let saved = null;
   try { saved = localStorage.getItem('mulanotes:workspace-theme'); } catch {}
   applyTheme(saved || q || 'dark');
+}
+
+const SYNC_ICONS = {
+  synced: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 20 11a4 4 0 0 1-2.5 8Z"/><path d="m10 14 2 2 4-4"/></svg>',
+  saving: '<svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+  readonly: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>',
+};
+
+function statusTone(opt) {
+  const raw = `${opt?.id || ''} ${opt?.name || ''}`.toLowerCase();
+  if (/\b(done|complete|completed|finished)\b|已完成|完成/.test(raw)) return 'done';
+  if (/\b(doing|progress|in progress|active|working)\b|进行中/.test(raw)) return 'doing';
+  if (/\b(todo|not started|backlog|planned|open)\b|未开始|待办/.test(raw)) return 'todo';
+  return 'neutral';
+}
+
+function isStatusProp(prop) {
+  return !!prop && (prop.id === 'status' || String(prop.name || '').trim().toLowerCase() === 'status');
+}
+
+function makeStatusDot(opt) {
+  const dot = document.createElement('span');
+  dot.className = `statusDot status-${statusTone(opt)}`;
+  dot.setAttribute('aria-hidden', 'true');
+  return dot;
+}
+
+function closeAllStatusMenus(except = null) {
+  document.querySelectorAll('.statusMenu:not([hidden])').forEach(menu => {
+    if (menu !== except) {
+      menu.hidden = true;
+      menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+document.addEventListener('click', e => {
+  if (!e.target?.closest?.('.statusPicker')) closeAllStatusMenus();
+});
+
+function openConfirm({ title = 'Confirm', message = '', confirmLabel = 'Delete' }) {
+  return new Promise(resolve => {
+    const dlg = $('confirmDialog');
+    if (!dlg) return resolve(true);
+    $('confirmTitle').textContent = title;
+    $('confirmMessage').textContent = message;
+    $('confirmOk').textContent = confirmLabel;
+    const done = ok => {
+      cleanup();
+      if (dlg.open) dlg.close();
+      resolve(ok);
+    };
+    const onOk = () => done(true);
+    const onCancel = e => { if (e?.preventDefault) e.preventDefault(); done(false); };
+    const onBackdrop = e => { if (e.target === dlg) done(false); };
+    const cleanup = () => {
+      $('confirmOk').removeEventListener('click', onOk);
+      $('confirmCancel').removeEventListener('click', onCancel);
+      $('confirmClose').removeEventListener('click', onCancel);
+      dlg.removeEventListener('cancel', onCancel);
+      dlg.removeEventListener('click', onBackdrop);
+    };
+    $('confirmOk').addEventListener('click', onOk);
+    $('confirmCancel').addEventListener('click', onCancel);
+    $('confirmClose').addEventListener('click', onCancel);
+    dlg.addEventListener('cancel', onCancel);
+    dlg.addEventListener('click', onBackdrop);
+    dlg.showModal();
+  });
 }
 
 function openPrompt({ title, label, placeholder = '', defaultValue = '', confirmLabel = 'Create' }) {
@@ -89,10 +162,10 @@ function setLeadingH1(editor, rawTitle) {
 }
 
 class NoteEditorPanel {
-  constructor({ titleInput, propsHost, richHost, mindmapHost, statusEl, viewToggleBtn, insertImageBtn, formatSelector, subpagesHost = null, breadcrumbHost = null }) {
+  constructor({ titleInput, propsHost, richHost, mindmapHost, statusEl, viewToggleBtn, insertImageBtn, formatSelector, mapSelector = null, mapToolsEl = null, containerEl = null, subpagesHost = null, breadcrumbHost = null }) {
     Object.assign(this, {
       titleInput, propsHost, richHost, mindmapHost, statusEl,
-      viewToggleBtn, insertImageBtn, formatSelector, subpagesHost, breadcrumbHost,
+      viewToggleBtn, insertImageBtn, formatSelector, mapSelector, mapToolsEl, containerEl, subpagesHost, breadcrumbHost,
     });
     this.noteId = null;
     this.revision = null;
@@ -137,6 +210,18 @@ class NoteEditorPanel {
       btn.addEventListener('click', () => this.applyFormat(btn.dataset.format || btn.dataset.peekFormat));
     });
 
+    if (this.mapSelector) {
+      document.querySelectorAll(this.mapSelector).forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!this.mindmap) return;
+          const act = btn.dataset.pageMap || btn.dataset.peekMap;
+          if (act === 'child' || act === 'sibling') this.mindmap.add(act);
+          else if (act === 'edit') this.mindmap.startEdit(this.mindmap.current()?.n.pos);
+          else if (act === 'delete') this.mindmap.remove();
+        });
+      });
+    }
+
     this.richHost.addEventListener('paste', e => {
       if (this.readOnly || !this.editor) return;
       const files = [...(e.clipboardData?.files || [])].filter(f => f.type?.startsWith('image/'));
@@ -170,25 +255,44 @@ class NoteEditorPanel {
 
   setView(next) {
     this.view = next === 'mindmap' ? 'mindmap' : 'outline';
-    this.richHost.hidden = this.view === 'mindmap';
-    this.mindmapHost.hidden = this.view !== 'mindmap';
+    const isMap = this.view === 'mindmap';
+    this.richHost.hidden = isMap;
+    this.mindmapHost.hidden = !isMap;
+    this.containerEl?.classList.toggle('mindmap-mode', isMap);
+    const fmtWrap = this.mapToolsEl?.previousElementSibling;
+    if (fmtWrap?.classList.contains('wsFormatTools')) fmtWrap.hidden = isMap;
+    if (this.mapToolsEl) this.mapToolsEl.hidden = !isMap;
     if (this.viewToggleBtn) {
-      this.viewToggleBtn.textContent = this.view === 'mindmap' ? 'Outline' : 'Mind map';
+      this.viewToggleBtn.textContent = isMap ? 'Outline' : 'Mind map';
     }
-    if (this.view === 'mindmap' && this.editor) {
+    if (isMap && this.editor) {
       if (!this.mindmap) {
         this.mindmap = new MindmapView(this.mindmapHost, {
           editor: () => this.editor,
           readOnly: () => this.readOnly,
           onOpen: () => this.setView('outline'),
+          title: this.titleInput?.value?.trim() || 'Untitled',
         });
+      } else {
+        this.mindmap.title = this.titleInput?.value?.trim() || 'Untitled';
       }
       this.mindmap.render();
+      this.mindmapHost.focus({ preventScroll: true });
     }
   }
 
   setStatus(text) {
-    if (this.statusEl) this.statusEl.textContent = text;
+    if (!this.statusEl) return;
+    const raw = String(text || '');
+    const lower = raw.toLowerCase();
+    const kind = lower.startsWith('saving') ? 'saving'
+      : lower.startsWith('read-only') ? 'readonly'
+      : lower.includes('fail') || lower.includes('error') ? 'error'
+      : 'synced';
+    this.statusEl.dataset.state = kind;
+    this.statusEl.title = raw || 'Synced';
+    this.statusEl.setAttribute('aria-label', raw || 'Synced');
+    this.statusEl.innerHTML = SYNC_ICONS[kind];
   }
 
   markDirty() {
@@ -388,7 +492,64 @@ class NoteEditorPanel {
       valEl.className = 'propVal';
       const currentVal = item.props?.[prop.id];
 
-      if (prop.type === 'select') {
+      if (prop.type === 'select' && isStatusProp(prop)) {
+        const options = prop.options || [];
+        const activeOpt = options.find(o => o.id === currentVal) || options[0] || { id: '', name: '—' };
+        const picker = document.createElement('div');
+        picker.className = 'statusPicker';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'statusTrigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'statusLabel';
+        labelSpan.textContent = activeOpt.name;
+        const chev = document.createElement('span');
+        chev.className = 'statusChev';
+        chev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+        trigger.append(makeStatusDot(activeOpt), labelSpan, chev);
+
+        const menu = document.createElement('div');
+        menu.className = 'statusMenu';
+        menu.setAttribute('role', 'listbox');
+        menu.hidden = true;
+        for (const opt of options) {
+          const itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.className = 'statusOpt' + (opt.id === currentVal ? ' selected' : '');
+          itemBtn.setAttribute('role', 'option');
+          itemBtn.setAttribute('aria-selected', String(opt.id === currentVal));
+          const optText = document.createElement('span');
+          optText.textContent = opt.name;
+          itemBtn.append(makeStatusDot(opt), optText);
+          if (opt.id === currentVal) {
+            const chk = document.createElement('span');
+            chk.className = 'statusCheck';
+            chk.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>';
+            itemBtn.append(chk);
+          }
+          itemBtn.onclick = async e => {
+            e.stopPropagation();
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (opt.id !== currentVal) {
+              await api.updateProps(this.noteId, { [prop.id]: opt.id });
+              await reloadSnapshot();
+            }
+          };
+          menu.append(itemBtn);
+        }
+        trigger.onclick = e => {
+          e.stopPropagation();
+          const willOpen = menu.hidden;
+          closeAllStatusMenus(willOpen ? menu : null);
+          menu.hidden = !willOpen;
+          trigger.setAttribute('aria-expanded', String(willOpen));
+        };
+        picker.append(trigger, menu);
+        valEl.append(picker);
+      } else if (prop.type === 'select') {
         const sel = document.createElement('select');
         if (prop.id !== board.groupBy) {
           const empty = document.createElement('option'); empty.value = ''; empty.textContent = '—';
@@ -482,6 +643,9 @@ const fullPanel = new NoteEditorPanel({
   viewToggleBtn: $('fullViewToggle'),
   insertImageBtn: $('pageInsertImage'),
   formatSelector: '[data-format]',
+  mapSelector: '[data-page-map]',
+  mapToolsEl: $('pageMapTools'),
+  containerEl: $('pageView'),
   subpagesHost: $('pageSubpages'),
   breadcrumbHost: $('pageBreadcrumb'),
 });
@@ -495,6 +659,9 @@ const peekPanel = new NoteEditorPanel({
   viewToggleBtn: $('peekViewToggle'),
   insertImageBtn: $('peekInsertImage'),
   formatSelector: '[data-peek-format]',
+  mapSelector: '[data-peek-map]',
+  mapToolsEl: $('peekMapTools'),
+  containerEl: $('peekDrawer'),
 });
 
 function currentBoard() {
@@ -504,10 +671,43 @@ function currentBoard() {
 function renderSidebar() {
   const bNav = $('boardNav');
   bNav.replaceChildren();
+  const clearNavDrops = () => document.querySelectorAll('.navRow.dropBefore,.navRow.dropAfter,.navRow.dragging').forEach(el => el.classList.remove('dropBefore', 'dropAfter', 'dragging'));
   for (const b of snap.boards) {
     const row = document.createElement('div');
     row.className = 'navRow' + (activeMode === 'board' && b.id === currentBoard()?.id ? ' active' : '');
     row.dataset.boardId = b.id;
+    row.draggable = true;
+    row.addEventListener('dragstart', e => {
+      dragBoardId = b.id;
+      dragPageId = null;
+      row.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', b.id);
+    });
+    row.addEventListener('dragend', () => { dragBoardId = null; clearNavDrops(); });
+    row.addEventListener('dragover', e => {
+      if (!dragBoardId || dragBoardId === b.id) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      row.classList.toggle('dropBefore', !after);
+      row.classList.toggle('dropAfter', after);
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('dropBefore', 'dropAfter'));
+    row.addEventListener('drop', async e => {
+      if (!dragBoardId || dragBoardId === b.id) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      const moving = dragBoardId;
+      dragBoardId = null;
+      clearNavDrops();
+      const ids = snap.boards.map(x => x.id).filter(id => id !== moving);
+      const targetIdx = ids.indexOf(b.id);
+      ids.splice(after ? targetIdx + 1 : targetIdx, 0, moving);
+      await api.reorderBoards?.(ids);
+      await reloadSnapshot();
+    });
     const icon = document.createElement('span'); icon.textContent = b.icon || '▦';
     const label = document.createElement('span'); label.className = 'navLabel'; label.textContent = b.name;
     row.append(icon, label);
@@ -532,13 +732,48 @@ function renderSidebar() {
       row.className = 'navRow' + (activeMode === 'page' && activePageId === p.noteId ? ' active' : '');
       row.style.paddingLeft = `${8 + depth * 14}px`;
       row.dataset.pageId = p.noteId;
+      row.draggable = true;
+      row.addEventListener('dragstart', e => {
+        dragPageId = p.noteId;
+        dragBoardId = null;
+        row.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', p.noteId);
+      });
+      row.addEventListener('dragend', () => { dragPageId = null; clearNavDrops(); });
+      row.addEventListener('dragover', e => {
+        if (!dragPageId || dragPageId === p.noteId) return;
+        e.preventDefault();
+        const r = row.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        row.classList.toggle('dropBefore', !after);
+        row.classList.toggle('dropAfter', after);
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('dropBefore', 'dropAfter'));
+      row.addEventListener('drop', async e => {
+        if (!dragPageId || dragPageId === p.noteId) return;
+        e.preventDefault();
+        const r = row.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        const moving = dragPageId;
+        dragPageId = null;
+        clearNavDrops();
+        const targetParent = parentKey === '__root__' ? null : parentKey;
+        const siblings = (byParent.get(parentKey) || []).map(x => x.noteId).filter(id => id !== moving);
+        const targetIdx = siblings.indexOf(p.noteId);
+        siblings.splice(after ? targetIdx + 1 : targetIdx, 0, moving);
+        await api.reorderPages?.(siblings, targetParent);
+        await reloadSnapshot();
+      });
 
       const toggle = document.createElement('button');
       toggle.className = 'navToggle';
       toggle.type = 'button';
       if (kids.length) {
         const isCollapsed = collapsedPages.has(p.noteId);
-        toggle.textContent = isCollapsed ? '▸' : '▾';
+        toggle.classList.toggle('expanded', !isCollapsed);
+        toggle.setAttribute('aria-label', isCollapsed ? 'Expand subpages' : 'Collapse subpages');
+        toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
         toggle.onclick = e => {
           e.stopPropagation();
           if (collapsedPages.has(p.noteId)) collapsedPages.delete(p.noteId);
@@ -546,7 +781,8 @@ function renderSidebar() {
           renderSidebar();
         };
       } else {
-        toggle.textContent = '·';
+        toggle.classList.add('leaf');
+        toggle.innerHTML = '<span class="navLeafDot" aria-hidden="true"></span>';
         toggle.disabled = true;
       }
 
@@ -604,13 +840,9 @@ function renderBoard() {
   const titleIn = document.createElement('input');
   titleIn.className = 'boardTitleInput';
   titleIn.value = board.name;
+  titleIn.readOnly = true;
+  titleIn.tabIndex = -1;
   titleIn.setAttribute('aria-label', 'Board name');
-  titleIn.onchange = async () => {
-    const clean = titleIn.value.trim();
-    if (!clean) { titleIn.value = board.name; return; }
-    await api.updateBoard(board.id, { name: clean });
-    await reloadSnapshot();
-  };
   ctx.append(titleIn);
 
   const gSel = $('groupBySelect');
@@ -668,14 +900,25 @@ function renderBoard() {
     const delColBtn = document.createElement('button');
     delColBtn.className = 'iconBtn';
     delColBtn.type = 'button';
-    delColBtn.title = 'Delete column';
-    delColBtn.textContent = '×';
+    delColBtn.title = `Delete column "${col.name}"`;
+    delColBtn.setAttribute('aria-label', `Delete column ${col.name}`);
+    delColBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>';
     delColBtn.hidden = (board.columns || []).length <= 1;
     delColBtn.onclick = async () => {
+      const ok = await openConfirm({
+        title: `Delete column "${col.name}"?`,
+        message: 'Cards in this column will move to the first column (no notes will be deleted).',
+        confirmLabel: 'Delete column',
+      });
+      if (!ok) return;
       await api.deleteColumn(board.id, { propId: board.groupBy, optionId: col.id });
       await reloadSnapshot();
     };
 
+    const groupProp = (board.properties || []).find(p => p.id === board.groupBy);
+    if (isStatusProp(groupProp) || statusTone(col) !== 'neutral') {
+      head.append(makeStatusDot(col));
+    }
     head.append(nameIn, countEl, addTopBtn, delColBtn);
 
     const cardsEl = document.createElement('div');
@@ -980,6 +1223,12 @@ $('addColumnBtn').onclick = async () => {
 $('deleteBoardBtn').onclick = async () => {
   const board = currentBoard();
   if (!board) return;
+  const ok = await openConfirm({
+    title: `Delete board "${board.name}"?`,
+    message: 'This removes the board and detaches its cards from the board view. Your underlying Markdown notes stay intact.',
+    confirmLabel: 'Delete board',
+  });
+  if (!ok) return;
   await closePeek();
   await api.deleteBoard(board.id);
   activeBoardId = null;
@@ -1066,9 +1315,16 @@ $('fullDeleteBtn').onclick = async () => {
 
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && activePeekId && !document.querySelector('dialog[open]')) {
-    closePeek();
-    return;
+  if (e.key === 'Escape') {
+    const openMenu = document.querySelector('.statusMenu:not([hidden])');
+    if (openMenu) {
+      closeAllStatusMenus();
+      return;
+    }
+    if (activePeekId && !document.querySelector('dialog[open]')) {
+      closePeek();
+      return;
+    }
   }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
     if (activePeekId) { e.preventDefault(); peekPanel.setView(peekPanel.view === 'mindmap' ? 'outline' : 'mindmap'); }
@@ -1097,6 +1353,16 @@ async function handleOpenTarget(target) {
     await showBoard(target.boardId);
   }
 }
+
+// Subtle pointer-following caustic refraction on glass cards & columns
+document.addEventListener('pointermove', e => {
+  const el = e.target?.closest?.('.kCard, .kanbanCol, .pillBtn, .statusTrigger');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  el.style.setProperty('--mx', `${((e.clientX - r.left) / r.width * 100).toFixed(1)}%`);
+  el.style.setProperty('--my', `${((e.clientY - r.top) / r.height * 100).toFixed(1)}%`);
+}, { passive: true });
 
 initTheme();
 api.onChanged?.(() => reloadSnapshot());

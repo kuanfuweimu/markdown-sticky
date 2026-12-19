@@ -49,14 +49,15 @@
         <input id="boardSearch" type="search" placeholder="Filter cards…" aria-label="Filter cards">
         <button id="addColumnBtn" class="pillBtn" type="button">＋ Column</button>
         <button id="managePropsBtn" class="pillBtn" type="button">Properties</button>
-        <button id="deleteBoardBtn" class="iconBtn dangerText" title="Delete this board" aria-label="Delete this board">×</button>
+        <button id="deleteBoardBtn" class="iconBtn dangerText" title="Delete this board" aria-label="Delete this board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       </div>
       <div id="pageControls" class="topControls" hidden>
         <button id="fullViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
-        <button id="fullPopoutBtn" class="pillBtn" type="button" title="Open this note in a floating sticky window">↗ Pop out Sticky</button>
         <button id="fullAddSubpageBtn" class="pillBtn" type="button">＋ Subpage</button>
-        <button id="fullRemoveBtn" class="pillBtn" type="button" title="Remove from workspace (keeps sticky note)">Remove</button>
-        <button id="fullDeleteBtn" class="pillBtn dangerText" type="button" title="Move note to Recycle Bin">Delete</button>
+        <span class="headSep" aria-hidden="true"></span>
+        <button id="fullPopoutBtn" class="iconBtn" type="button" title="Open in floating Sticky window" aria-label="Pop out as sticky note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg></button>
+        <button id="fullRemoveBtn" class="iconBtn" type="button" title="Remove from workspace (keeps sticky note)" aria-label="Remove from workspace"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 2v3M2 8h3M16 19v3M19 16h3"/></svg></button>
+        <button id="fullDeleteBtn" class="iconBtn dangerText" type="button" title="Move note to Recycle Bin" aria-label="Delete note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       </div>
     </header>
 
@@ -71,11 +72,19 @@
         <div id="pageProps" class="propsGrid"></div>
         <div id="pageSubpages" class="subpagesBar" hidden></div>
         <div class="editorToolbar">
-          <button data-format="heading" title="Heading">H</button>
-          <button data-format="bullet" title="Bulleted list">• ≡</button>
-          <button data-format="ordered" title="Numbered list">1.</button>
-          <button data-format="task" title="To-do list">☑</button>
-          <button id="pageInsertImage" title="Insert image">Img</button>
+          <span class="wsFormatTools">
+            <button data-format="heading" title="Heading">H</button>
+            <button data-format="bullet" title="Bulleted list">• ≡</button>
+            <button data-format="ordered" title="Numbered list" hidden>1.</button>
+            <button data-format="task" title="To-do list">☑</button>
+            <button id="pageInsertImage" title="Insert image" hidden>Img</button>
+          </span>
+          <span id="pageMapTools" class="wsMapTools" hidden>
+            <button data-page-map="child" title="Add child · Tab">＋ Child</button>
+            <button data-page-map="sibling" title="Add sibling · Enter">＋ Sibling</button>
+            <button data-page-map="edit" title="Rename · F2 or double-click">Rename</button>
+            <button data-page-map="delete" class="iconBtn" title="Delete branch · Delete" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+          </span>
           <span class="toolbarSpacer"></span>
           <span id="pageSaveStatus" class="saveStatus" role="status"></span>
         </div>
@@ -90,25 +99,35 @@
   <aside id="peekDrawer" class="peekDrawer" hidden aria-label="Card side peek">
     <div class="peekHead">
       <div class="peekHeadLeft">
-        <button id="peekExpandBtn" class="pillBtn" type="button" title="Open as full page">⤢ Full page</button>
-        <button id="peekViewToggle" class="pillBtn" type="button" title="Outline / Mind map">Mind map</button>
-        <button id="peekPopoutBtn" class="pillBtn" type="button" title="Pop out as sticky note">↗ Sticky</button>
+        <button id="peekViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
       </div>
       <div class="peekHeadRight">
-        <button id="peekDetachBtn" class="pillBtn" type="button" title="Remove from board (keeps sticky note)">Remove</button>
-        <button id="peekDeleteBtn" class="pillBtn dangerText" type="button" title="Move note to Recycle Bin">Delete</button>
-        <button id="peekCloseBtn" class="iconBtn" type="button" aria-label="Close side peek">×</button>
+        <button id="peekExpandBtn" class="iconBtn" type="button" title="Open as full page" aria-label="Open as full page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg></button>
+        <button id="peekPopoutBtn" class="iconBtn" type="button" title="Pop out as sticky note" aria-label="Pop out as sticky note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg></button>
+        <span class="headSep" aria-hidden="true"></span>
+        <button id="peekDetachBtn" class="iconBtn" type="button" title="Remove from board (keeps sticky note)" aria-label="Remove from board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 2v3M2 8h3M16 19v3M19 16h3"/></svg></button>
+        <button id="peekDeleteBtn" class="iconBtn dangerText" type="button" title="Move note to Recycle Bin" aria-label="Delete note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+        <span class="headSep" aria-hidden="true"></span>
+        <button id="peekCloseBtn" class="iconBtn" type="button" title="Close (Esc)" aria-label="Close side peek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
     </div>
     <div class="peekBody">
       <input id="peekTitleInput" class="pageTitleInput peekTitle" placeholder="Untitled" spellcheck="false" maxlength="200">
       <div id="peekProps" class="propsGrid"></div>
       <div class="editorToolbar">
-        <button data-peek-format="heading" title="Heading">H</button>
-        <button data-peek-format="bullet" title="Bulleted list">• ≡</button>
-        <button data-peek-format="ordered" title="Numbered list">1.</button>
-        <button data-peek-format="task" title="To-do list">☑</button>
-        <button id="peekInsertImage" title="Insert image">Img</button>
+        <span class="wsFormatTools">
+          <button data-peek-format="heading" title="Heading">H</button>
+          <button data-peek-format="bullet" title="Bulleted list">• ≡</button>
+          <button data-peek-format="ordered" title="Numbered list" hidden>1.</button>
+          <button data-peek-format="task" title="To-do list">☑</button>
+          <button id="peekInsertImage" title="Insert image" hidden>Img</button>
+        </span>
+        <span id="peekMapTools" class="wsMapTools" hidden>
+          <button data-peek-map="child" title="Add child · Tab">＋ Child</button>
+          <button data-peek-map="sibling" title="Add sibling · Enter">＋ Sibling</button>
+          <button data-peek-map="edit" title="Rename · F2 or double-click">Rename</button>
+          <button data-peek-map="delete" class="iconBtn" title="Delete branch · Delete" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+        </span>
         <span class="toolbarSpacer"></span>
         <span id="peekSaveStatus" class="saveStatus" role="status"></span>
       </div>
@@ -156,6 +175,12 @@
       <label id="promptLabel">Name<input id="promptInput" type="text" required maxlength="80" autocomplete="off"></label>
       <div class="wsDialogActions"><button type="button" id="promptCancel" class="pillBtn">Cancel</button><button type="submit" class="primaryBtn">Create</button></div>
     </form>
+  </dialog>
+
+  <dialog id="confirmDialog" class="wsDialog" aria-labelledby="confirmTitle">
+    <header class="wsDialogHead"><h2 id="confirmTitle">Confirm</h2><button id="confirmClose" class="iconBtn" type="button">×</button></header>
+    <p id="confirmMessage" class="wsDialogDesc"></p>
+    <div class="wsDialogActions"><button type="button" id="confirmCancel" class="pillBtn">Cancel</button><button type="button" id="confirmOk" class="primaryBtn">Delete</button></div>
   </dialog>
 
   <script src="dist/workspace.js"></script>

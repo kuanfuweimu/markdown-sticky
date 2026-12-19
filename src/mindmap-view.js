@@ -5,7 +5,7 @@ import * as ops from './mindmap-edit.js';
 // Lays the outline out left to right. Nodes show their whole label: text is measured with the real font, and
 // labels wider than MAX_W wrap onto more lines, so each node's height follows its text.
 const ROW_GAP = 8, BRANCH_GAP = 22, TOP_BRANCH_GAP = 26, GAP_X = 52, PAD = 28, MAX_W = 300, MIN_W = 40, LINE = 19, PAD_Y = 4.5;
-const FONT = '"Sk-Modernist","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif';
+const FONT = '"Inter",-apple-system,"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif';
 let ctx;
 function measure(text, size, weight) {
   if (ctx === undefined) { try { ctx = (globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : globalThis.document?.createElement('canvas'))?.getContext?.('2d') || null; } catch { ctx = null; } }

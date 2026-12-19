@@ -303,7 +303,9 @@ function openCardMenu(target, card, clientX, clientY) {
   cardMenuTarget = target;
   const openBtn = $('cardOpenWindow'), archiveBtn = $('cardArchive'), menu = $('cardMenu');
   if (openBtn) openBtn.hidden = !api.open || api.platform === 'web' || !!(note && target.id === note.id && !target.archived);
-  archiveBtn.textContent = target.archived ? 'Restore' : 'Archive';
+  const archiveLabel = archiveBtn.querySelector('span');
+  if (archiveLabel) archiveLabel.textContent = target.archived ? 'Restore' : 'Archive';
+  else archiveBtn.textContent = target.archived ? 'Restore' : 'Archive';
   reveal(menu);
   const pad = 8, w = menu.offsetWidth || 198, h = menu.offsetHeight || 124;
   const vw = window.innerWidth || 450, vh = window.innerHeight || 590;
@@ -365,7 +367,7 @@ async function openInNewWindow(id) {
 }
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
-  const items = list.filter(n => !!n.archived === $('showArchived').checked && (n.title + ' ' + (n.preview || '')).toLowerCase().includes(term));
+  const items = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (n.title + ' ' + (n.preview || '')).toLowerCase().includes(term));
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
@@ -374,7 +376,7 @@ function drawList(animate = false) {
     const button = document.createElement('button');
     button.className = 'noteCard' + (note && n.id === note.id ? ' current' : '') + (cardMenuTarget && cardMenuTarget.id === n.id ? ' menu-target' : '');
     button.dataset.id = n.id;
-    applyTone(button, n.tone); button.style.setProperty('--i', i);
+    button.style.setProperty('--i', i);
     const title = document.createElement('strong'); title.textContent = n.title;
     const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview ? n.preview.split(' · ').join('\n') : 'Empty note';
     if (!n.preview) preview.classList.add('empty');
@@ -507,6 +509,16 @@ bind('updateAction', handleUpdatePrimaryAction);
 bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s)));
 $('helpDialog').addEventListener('cancel', e => { e.preventDefault(); closeHelp(); });
 $('search').oninput = () => drawList(); $('showArchived').onchange = () => refreshList(true).catch(report);
+const applyNotesLayout = mode => {
+  const isList = mode !== 'grid';
+  $('noteList')?.classList.toggle('list-view', isList);
+  $('layoutList')?.setAttribute('aria-pressed', String(isList));
+  $('layoutGrid')?.setAttribute('aria-pressed', String(!isList));
+  try { localStorage.setItem('mulanotes:notes-layout', isList ? 'list' : 'grid'); } catch {}
+};
+try { applyNotesLayout(localStorage.getItem('mulanotes:notes-layout') || 'list'); } catch { applyNotesLayout('list'); }
+if ($('layoutList')) $('layoutList').onclick = () => applyNotesLayout('list');
+if ($('layoutGrid')) $('layoutGrid').onclick = () => applyNotesLayout('grid');
 document.querySelectorAll('[data-format]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => format(b.dataset.format); });
 document.querySelectorAll('[data-map]').forEach(b => {
   b.onmousedown = e => e.preventDefault();
@@ -616,7 +628,7 @@ if (cloudButton && api.cloudStatus) {
     cloudStatus = { ...cloudStatus, ...state };
     const isWeb = api.platform === 'web';
     const isGitHub = cloudStatus.provider === 'github';
-    const showSetup = !isWeb && !!api.cloudConfigure && (editingCloudRepo || !cloudStatus.configured);
+    const showSetup = !!api.cloudConfigure && (editingCloudRepo || !cloudStatus.configured);
     const when = formatCloudTime(cloudStatus.at);
     const shortLabel = cloudStatus.configured
       ? (cloudStatus.state === 'syncing' ? 'Syncing…' : cloudStatus.state === 'error' ? 'Sync issue' : 'Auto-synced')
@@ -628,6 +640,23 @@ if (cloudButton && api.cloudStatus) {
       : (cloudStatus.message || 'Not configured');
 
     $('cloudLabel').textContent = shortLabel;
+    const cloudIcon = $('cloudStatusIcon');
+    if (cloudIcon) {
+      const iconKind = !cloudStatus.configured ? 'off'
+        : cloudStatus.state === 'syncing' ? 'syncing'
+        : cloudStatus.state === 'error' ? 'error'
+        : 'synced';
+      cloudIcon.dataset.state = iconKind;
+      cloudIcon.title = shortLabel;
+      cloudIcon.innerHTML = iconKind === 'synced'
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.4 2.4 4.8-5"/></svg>'
+        : iconKind === 'syncing'
+          ? '<svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>'
+          : iconKind === 'error'
+            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>'
+            : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 12h6"/></svg>';
+    }
+    if (cloudButton) cloudButton.title = detailText;
     $('cloudDetail').textContent = detailText;
     if ($('cloudSetup')) $('cloudSetup').hidden = !showSetup;
     if ($('cloudConfigCancel')) $('cloudConfigCancel').hidden = !cloudStatus.configured;
@@ -637,10 +666,10 @@ if (cloudButton && api.cloudStatus) {
       if (!$('cloudBranch').value) $('cloudBranch').value = cloudStatus.branch || 'main';
     }
     if ($('cloudOpen')) {
-      $('cloudOpen').hidden = isWeb || !cloudStatus.url;
+      $('cloudOpen').hidden = (isWeb && !isGitHub) || !cloudStatus.url;
       $('cloudOpen').textContent = isGitHub ? 'Open on GitHub' : 'Open on mobile';
     }
-    if ($('cloudEditRepo')) $('cloudEditRepo').hidden = isWeb || !api.cloudConfigure || !cloudStatus.configured;
+    if ($('cloudEditRepo')) $('cloudEditRepo').hidden = !api.cloudConfigure || !cloudStatus.configured;
     if ($('cloudPairStart')) $('cloudPairStart').hidden = !api.cloudPair || !cloudStatus.configured || isGitHub;
     if ($('cloudPairInput')) $('cloudPairInput').hidden = !api.cloudPairDevice || cloudStatus.configured;
     if ($('cloudDisconnect')) $('cloudDisconnect').hidden = !api.cloudDisconnect || !cloudStatus.configured;
@@ -652,7 +681,7 @@ if (cloudButton && api.cloudStatus) {
         ? 'Notes and images sync automatically to your private GitHub repository whenever you edit. Conflicting edits are preserved as separate copies.'
         : 'Notes and images sync automatically to your private cloud whenever you edit. Conflicting edits are kept as separate notes.')
       : isWeb
-        ? 'Pair with your computer to sync automatically. Open Cloud sync on the computer and choose Pair phone. No account sign-in is needed.'
+        ? 'Connect your private GitHub repository (same repo as desktop), or Pair with your computer to sync automatically.'
         : 'Connect a private GitHub repository to automatically sync all notes and images across sessions with full version history.';
   };
 
@@ -683,7 +712,10 @@ if (cloudButton && api.cloudStatus) {
   if ($('cloudConfigSave') && api.cloudConfigure) bind('cloudConfigSave', async () => {
     if (cloudBusy || !prepareClose()) return;
     cloudBusy = true;
-    setCloudNotice('Connecting and syncing…');
+    const saveBtn = $('cloudConfigSave');
+    const origText = saveBtn.textContent;
+    saveBtn.textContent = 'Connecting…';
+    setCloudNotice('Connecting to GitHub…');
     displayCloud(cloudStatus);
     try {
       const next = await api.cloudConfigure({
@@ -693,12 +725,14 @@ if (cloudButton && api.cloudStatus) {
       });
       $('cloudToken').value = '';
       editingCloudRepo = false;
-      setCloudNotice('Connected · automatic cloud sync is active');
+      setCloudNotice('Connected · syncing notes in background…');
       displayCloud(next);
     } catch (error) {
       setCloudNotice(error.message || String(error), true);
+      $('cloudNotice')?.scrollIntoView?.({ block: 'nearest' });
     } finally {
       cloudBusy = false;
+      saveBtn.textContent = origText;
       displayCloud(cloudStatus);
     }
   });

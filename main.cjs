@@ -37,7 +37,13 @@ function showWorkspace(from, target = null) {
   const win = workspaceWindow = new BrowserWindow({
     width, height, minWidth: 720, minHeight: 500, show: false, autoHideMenuBar: true,
     x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
-    backgroundColor: dark ? '#141414' : '#f6f6f6', title: 'Workspace · MulaNotes',
+    backgroundColor: process.platform === 'win32' ? '#00000000' : (dark ? '#141414' : '#f6f6f6'),
+    ...(process.platform === 'win32' && {
+      backgroundMaterial: 'acrylic',
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f2f2f2' : '#141414', height: 48 },
+    }),
+    title: 'Workspace · MulaNotes',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'workspace-preload.cjs'),
@@ -73,7 +79,13 @@ function showSchedule(from) {
   const win = scheduleWindow = new BrowserWindow({
     width, height, minWidth: 580, minHeight: 440, show: false, autoHideMenuBar: true,
     x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2),
-    backgroundColor: dark ? '#1c1c1c' : '#ffffff', title: 'Calendar · MulaNotes',
+    backgroundColor: process.platform === 'win32' ? '#00000000' : (dark ? '#1c1c1c' : '#ffffff'),
+    ...(process.platform === 'win32' && {
+      backgroundMaterial: 'acrylic',
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f2f1ee' : '#242423', height: 48 },
+    }),
+    title: 'Calendar · MulaNotes',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'schedule-preload.cjs'), contextIsolation: true,
       sandbox: true, nodeIntegration: false, spellcheck: false },
@@ -147,7 +159,7 @@ function bindWindowToNote(w, target) {
   w.noteId = target.id;
   windows.set(target.id, w);
   w.setAlwaysOnTop(!!target.pinned);
-  w.setBackgroundColor(toneHex(target.tone));
+  if (process.platform !== 'win32') w.setBackgroundColor(toneHex(target.tone));
   return target;
 }
 async function trashNoteFile(file) {
@@ -162,7 +174,9 @@ function openNote(id, fromWin = null) {
   const fromBounds = fromWin && !fromWin.isDestroyed() ? fromWin.getBounds() : null;
   const bounds = resolveWindowBounds({ savedBounds: note.bounds, fromBounds, existingBounds, displays: screen.getAllDisplays() });
   const win = new BrowserWindow({ ...bounds, minWidth: 340, minHeight: 300, frame: false, show: false,
-    backgroundColor: toneHex(note.tone), title: 'MulaNotes', autoHideMenuBar: true, alwaysOnTop: !!note.pinned,
+    backgroundColor: process.platform === 'win32' ? '#00000000' : toneHex(note.tone),
+    ...(process.platform === 'win32' && { backgroundMaterial: 'acrylic' }),
+    title: 'MulaNotes', autoHideMenuBar: true, alwaysOnTop: !!note.pinned,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   windows.set(id, win); win.noteId = id;
@@ -381,6 +395,8 @@ else {
     ipcMain.handle('ws-create-board', (e, payload) => { wsSender(e); return workspace.createBoard(payload); });
     ipcMain.handle('ws-update-board', (e, boardId, patch) => { wsSender(e); return workspace.updateBoard(boardId, patch); });
     ipcMain.handle('ws-delete-board', (e, boardId) => { wsSender(e); return workspace.deleteBoard(boardId); });
+    ipcMain.handle('ws-reorder-boards', (e, boardIds) => { wsSender(e); return workspace.reorderBoards(boardIds); });
+    ipcMain.handle('ws-reorder-pages', (e, pageIds, parentId) => { wsSender(e); return workspace.reorderPages(pageIds, parentId); });
     ipcMain.handle('ws-add-column', (e, boardId, payload) => { wsSender(e); return workspace.addColumn(boardId, payload); });
     ipcMain.handle('ws-rename-column', (e, boardId, payload) => { wsSender(e); return workspace.renameColumn(boardId, payload); });
     ipcMain.handle('ws-delete-column', (e, boardId, payload) => { wsSender(e); return workspace.deleteColumn(boardId, payload); });
@@ -396,6 +412,16 @@ else {
     ipcMain.handle('ws-move-page', (e, noteId, parentId) => { wsSender(e); return workspace.movePage(noteId, parentId); });
     ipcMain.handle('ws-remove-pages', (e, noteId) => { wsSender(e); return workspace.removeFromPages(noteId); });
     ipcMain.handle('ws-update-props', (e, noteId, patch) => { wsSender(e); return workspace.updateItemProps(noteId, patch); });
+    ipcMain.handle('ws-set-theme', (e, theme) => {
+      const w = wsSender(e);
+      if (process.platform === 'win32' && typeof w.setTitleBarOverlay === 'function') {
+        const isDark = theme !== 'light';
+        try {
+          w.setTitleBarOverlay({ color: '#00000000', symbolColor: isDark ? '#f2f2f2' : '#141414', height: 48 });
+        } catch {}
+      }
+      return { ok: true };
+    });
     ipcMain.handle('ws-external', (e, url) => { wsSender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
     share = new DesktopShare({ store, safeStorage });
     ipcMain.handle('share-status', e => { sender(e); return share.status(); });
@@ -438,7 +464,15 @@ else {
       if (patch && 'tone' in patch) share?.scheduleAutoUpdate(w.noteId);
       return meta;
     });
-    ipcMain.handle('list', e => { sender(e); refreshNotes(); return store.list(); });
+    ipcMain.handle('list', e => {
+      sender(e);
+      refreshNotes();
+      const wsItems = workspace?.data?.items || {};
+      return store.list().map(n => {
+        const it = wsItems[n.id];
+        return { ...n, inWorkspace: !!(it && !it.deleted && (it.isPage || it.boardId)) };
+      });
+    });
     ipcMain.handle('new', e => { const w = sender(e); openNote(store.create('rich').id, w); notifyNotesChanged(); });
     ipcMain.handle('open', (e, id) => {
       const w = sender(e); refreshNotes();
@@ -457,7 +491,7 @@ else {
       if (store.list().find(n => n.id === id)?.archived) { store.update(id, { archived: false }); cloud?.scheduleSync(); }
       windows.delete(w.noteId); w.noteId = id; windows.set(id, w);
       const note = store.read(id);
-      w.setAlwaysOnTop(!!note.pinned); w.setBackgroundColor(toneHex(note.tone));
+      w.setAlwaysOnTop(!!note.pinned); if (process.platform !== 'win32') w.setBackgroundColor(toneHex(note.tone));
       notifyNotesChanged();
       return note;
     });

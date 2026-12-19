@@ -1,14 +1,22 @@
 import { BrowserStore, BrowserAssets } from './browser-store.js';
 import { CloudClient, SyncEngine } from './cloud-sync.js';
+import { GitHubClient, GitHubSyncEngine, normalizeRepo, normalizeBranch } from './github-sync.js';
 import { ShareClient } from './share-client.js';
 import { normalizeBaseUrl } from './share-protocol.js';
 const store = new BrowserStore(localStorage), assets = new BrowserAssets(indexedDB);
 let active, engine, timer, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
 const statusListeners = new Set();
 const shareAutoTimers = new Map();
-const state = s => { cloudState = { ...s, configured: !!deviceToken(), enabled: enabled() }; statusListeners.forEach(fn => fn(cloudState)); };
 const deviceToken = () => localStorage.getItem('markdown-sticky:device-token');
-const enabled = () => !!deviceToken();
+const ghRepo = () => localStorage.getItem('markdown-sticky:gh-repo') || '';
+const ghBranch = () => localStorage.getItem('markdown-sticky:gh-branch') || 'main';
+const ghToken = () => localStorage.getItem('markdown-sticky:gh-token') || '';
+const hasGitHub = () => !!(ghRepo() && ghToken());
+const enabled = () => !!deviceToken() || hasGitHub();
+const currentCloudStatus = () => hasGitHub()
+  ? { ...cloudState, provider: 'github', repo: ghRepo(), branch: ghBranch(), url: `https://github.com/${ghRepo()}`, configured: true, enabled: true }
+  : { ...cloudState, enabled: enabled(), url: location.origin, configured: !!deviceToken() };
+const state = s => { cloudState = { ...s }; const full = currentCloudStatus(); statusListeners.forEach(fn => fn(full)); };
 function schedule() { clearTimeout(timer); if (enabled()) timer = setTimeout(() => engine.sync().catch(() => {}), 1200); }
 function readSharedNotes() {
   try { return JSON.parse(localStorage.getItem('markdown-sticky:shared-notes') || '{}') || {}; }
@@ -62,8 +70,40 @@ async function image(payload) {
 async function start() {
   await assets.init();
   store.asset = name => assets.get(name); store.storeAsset = (name, bytes) => assets.put(name, bytes);
-  const configureEngine = () => { engine = new SyncEngine({ adapter: store, client: new CloudClient({ url: location.origin, headers: deviceToken() ? { Authorization: 'Bearer ' + deviceToken() } : {} }), onStatus: state }); };
+  const configureEngine = () => {
+    if (hasGitHub()) {
+      engine = new GitHubSyncEngine({
+        adapter: store,
+        client: new GitHubClient({ repo: ghRepo(), branch: ghBranch(), token: ghToken() }),
+        uuid: () => crypto.randomUUID(),
+        onStatus: state,
+      });
+    } else {
+      engine = new SyncEngine({ adapter: store, client: new CloudClient({ url: location.origin, headers: deviceToken() ? { Authorization: 'Bearer ' + deviceToken() } : {} }), onStatus: state });
+    }
+  };
   configureEngine();
+  const configureGitHub = async ({ repo, branch = 'main', token }) => {
+    const cleanRepo = normalizeRepo(repo);
+    const cleanBranch = normalizeBranch(branch);
+    const finalToken = (typeof token === 'string' && token.trim()) ? token.trim() : ghToken();
+    if (!finalToken) throw Error('Enter a GitHub access token');
+    const probe = new GitHubClient({ repo: cleanRepo, branch: cleanBranch, token: finalToken });
+    const verified = await probe.verifyRepo();
+    clearTimeout(timer);
+    if (engine?.running) await engine.running.catch(() => {});
+    const targetChanged = ghRepo() !== verified.repo || ghBranch() !== cleanBranch;
+    if (targetChanged) store.resetSyncState();
+    localStorage.removeItem('markdown-sticky:device-token');
+    localStorage.setItem('markdown-sticky:gh-repo', verified.repo);
+    localStorage.setItem('markdown-sticky:gh-branch', cleanBranch);
+    localStorage.setItem('markdown-sticky:gh-token', finalToken);
+    navigator.storage?.persist?.().catch(() => {});
+    configureEngine();
+    state({ state: 'syncing', message: 'Connected · downloading notes…' });
+    engine.sync().catch(error => state({ state: 'error', message: error.message || 'Sync failed' }));
+    return currentCloudStatus();
+  };
   const pairDevice = async raw => {
     let code = raw.trim();
     if (code.startsWith('https://')) { const url = new URL(code); if (url.origin !== location.origin) throw Error('Use a pairing link for this site'); code = new URLSearchParams(url.hash.slice(1)).get('pair') || ''; }
@@ -96,10 +136,20 @@ async function start() {
     delete: async (id = active) => { store.remove(id); const next = id === active ? current() : null; schedule(); return { next }; },
     saveImage: image, pickImage: async () => Promise.all((await pick('image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif', true)).map(async f => image({ bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type }))),
     external: async url => { if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer'); },
-    cloudStatus: async () => ({ ...cloudState, enabled: enabled(), url: location.origin, configured: !!deviceToken() }),
-    cloudOpen: async () => {},
+    cloudStatus: async () => currentCloudStatus(),
+    cloudConfigure: configureGitHub,
+    cloudOpen: async () => { const u = currentCloudStatus().url; if (u && /^https:\/\//.test(u)) window.open(u, '_blank', 'noopener,noreferrer'); },
     cloudPairDevice: pairDevice,
-    cloudDisconnect: async () => { clearTimeout(timer); if (engine.running) await engine.running.catch(() => {}); localStorage.removeItem('markdown-sticky:device-token'); configureEngine(); state({ state: 'disabled', message: 'Disconnected · local notes kept' }); },
+    cloudDisconnect: async () => {
+      clearTimeout(timer);
+      if (engine?.running) await engine.running.catch(() => {});
+      localStorage.removeItem('markdown-sticky:device-token');
+      localStorage.removeItem('markdown-sticky:gh-repo');
+      localStorage.removeItem('markdown-sticky:gh-branch');
+      localStorage.removeItem('markdown-sticky:gh-token');
+      configureEngine();
+      state({ state: 'disabled', message: 'Disconnected · local notes kept' });
+    },
     onCloud: fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     shareStatus: async () => {
       const ctx = getShareClient();
@@ -147,7 +197,28 @@ async function start() {
   setInterval(() => { if (enabled() && document.visibilityState === 'visible') engine.sync().catch(() => {}); }, 15000);
   await import('./renderer.js');
   if (incomingPair) pairDevice(incomingPair).catch(error => state({ state: 'error', message: error.message }));
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => state({ state: 'error', message: 'Offline setup failed; keep this tab open' }));
+  if ('serviceWorker' in navigator) {
+    let swReg = null;
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloadingForUpdate = false;
+    navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+      if (!hadController || reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      try { window.dispatchEvent(new Event('pagehide')); } catch {}
+      location.reload();
+    });
+    const checkSwUpdate = () => { swReg?.update?.().catch(() => {}); };
+    navigator.serviceWorker.register('/sw.js')
+      .then(reg => {
+        swReg = reg;
+        checkSwUpdate();
+      })
+      .catch(() => state({ state: 'error', message: 'Offline setup failed; keep this tab open' }));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSwUpdate(); });
+    window.addEventListener('focus', checkSwUpdate);
+    window.addEventListener('online', checkSwUpdate);
+    setInterval(() => { if (document.visibilityState === 'visible') checkSwUpdate(); }, 5 * 60 * 1000);
+  }
   schedule();
 }
 start().catch(error => { document.getElementById('status').textContent = 'Could not open local storage: ' + error.message; });

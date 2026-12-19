@@ -106,7 +106,59 @@ class WorkspaceStore {
   activeBoards() {
     return Object.values(this.data.boards)
       .filter(b => b && !b.deleted)
-      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      .sort((a, b) => {
+        const ao = Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER;
+        const bo = Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER;
+        return ao - bo || (a.createdAt || 0) - (b.createdAt || 0);
+      });
+  }
+
+  reorderBoards(boardIds) {
+    if (!Array.isArray(boardIds)) return false;
+    const active = this.activeBoards().map(b => b.id);
+    const seen = new Set();
+    const nextOrder = [];
+    for (const id of boardIds) {
+      if (this.data.boards[id] && !this.data.boards[id].deleted && !seen.has(id)) {
+        seen.add(id);
+        nextOrder.push(id);
+      }
+    }
+    for (const id of active) {
+      if (!seen.has(id)) nextOrder.push(id);
+    }
+    const now = Date.now();
+    nextOrder.forEach((id, idx) => {
+      this.data.boards[id].order = idx;
+      this.data.boards[id].updatedAt = now;
+    });
+    this.commit();
+    return true;
+  }
+
+  reorderPages(pageIds, parentId = null) {
+    if (!Array.isArray(pageIds)) return false;
+    const targetParent = parentId && this.data.items[parentId]?.isPage && !this.data.items[parentId]?.deleted ? parentId : null;
+    const now = Date.now();
+    let idx = 0;
+    for (const id of pageIds) {
+      const it = this.data.items[id];
+      if (!it || it.deleted || !it.isPage) continue;
+      if (targetParent) {
+        let cur = targetParent;
+        let cycle = false;
+        while (cur) {
+          if (cur === id) { cycle = true; break; }
+          cur = this.data.items[cur]?.parentId || null;
+        }
+        if (cycle) continue;
+      }
+      it.parentId = targetParent;
+      it.order = idx++;
+      it.updatedAt = now;
+    }
+    this.commit();
+    return true;
   }
 
   requireBoard(boardId) {
@@ -199,10 +251,12 @@ class WorkspaceStore {
     const clean = String(name || 'New Board').trim().slice(0, 80) || 'New Board';
     const now = Date.now();
     const id = slugId('board');
+    const active = this.activeBoards();
     this.data.boards[id] = {
       id,
       name: clean,
       icon: String(icon || '▦').slice(0, 4),
+      order: active.length,
       groupBy: 'status',
       properties: defaultProperties(),
       cardOrder: { todo: [], doing: [], done: [] },

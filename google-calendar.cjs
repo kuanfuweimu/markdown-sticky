@@ -11,7 +11,7 @@ function defaultFetch() {
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-const FIELDS = 'id,etag,summary,status,start,end,organizer(self),eventType,recurrence,recurringEventId,attendees(self),attendeesOmitted,locked,htmlLink';
+const FIELDS = 'id,etag,summary,description,status,start,end,organizer(self),eventType,recurrence,recurringEventId,attendees(self),attendeesOmitted,locked,htmlLink';
 const nonce = () => randomBytes(32).toString('base64url');
 
 class CalendarError extends Error {
@@ -140,6 +140,9 @@ class GoogleCalendar {
     if (!etag) throw new CalendarError('Missing event version.');
     return this.call('/' + encodeURIComponent(id), { fields: FIELDS }, 'PATCH', body, etag);
   }
+  updateDescription(id, description, etag) {
+    return this.call('/' + encodeURIComponent(id), { fields: FIELDS }, 'PATCH', { description: String(description ?? '') }, etag || undefined);
+  }
   async list(timeMin, timeMax, overview = false) {
     const items = [];
     let pageToken;
@@ -147,7 +150,7 @@ class GoogleCalendar {
       const page = await this.call('', {
         timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250',
         ...(!overview && { eventTypes: 'default' }),
-        fields: 'nextPageToken,items(' + (overview ? 'id,status,summary,start,end,htmlLink' : FIELDS) + ')', ...(pageToken && { pageToken }),
+        fields: 'nextPageToken,items(' + (overview ? 'id,etag,status,summary,description,start,end,organizer(self),locked,eventType' : FIELDS) + ')', ...(pageToken && { pageToken }),
       });
       items.push(...(page.items || []));
       pageToken = page.nextPageToken;

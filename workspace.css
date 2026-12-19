@@ -19,6 +19,7 @@ html[data-theme="light"]{
   color-scheme:light;
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 html,body{height:100%;margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13.5px;overflow:hidden}
 body{display:flex}
 button,input,select{font:inherit;color:inherit}
@@ -47,15 +48,15 @@ svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke
 .ghostBtn:hover{color:var(--ink);border-color:var(--line-strong)}
 
 #mainShell{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;overflow:hidden}
-.topBar{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg)}
-.topContext{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
-.boardTitleInput{background:none;border:1px solid transparent;border-radius:6px;padding:4px 8px;font-size:15px;font-weight:600;min-width:120px;max-width:320px}
+.topBar{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg);overflow:hidden}
+.topContext{display:flex;align-items:center;gap:8px;min-width:80px;flex:1 1 140px;overflow:hidden}
+.boardTitleInput{background:none;border:1px solid transparent;border-radius:6px;padding:4px 8px;font-size:15px;font-weight:600;width:100%;min-width:0;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .boardTitleInput:hover{border-color:var(--line)}
 .boardTitleInput:focus{background:var(--surface);border-color:var(--line-strong)}
-.topControls{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.groupByWrap{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.topControls{display:flex;align-items:center;gap:6px;flex-shrink:0;min-width:0}
+.groupByWrap{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .groupByWrap select,#boardSearch{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;color:var(--ink)}
-#boardSearch{width:150px}
+#boardSearch{width:clamp(110px,14vw,160px)}
 .iconBtn{width:28px;height:28px;padding:0;display:grid;place-items:center;color:var(--muted);flex-shrink:0}
 .iconBtn:hover{color:var(--ink)}
 .pillBtn{padding:5px 10px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--ink);white-space:nowrap}

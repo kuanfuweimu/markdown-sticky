@@ -183,16 +183,38 @@ class Calendar {
     const account = this.data.account;
     const events = await this.api.list(range.start, range.end, true);
     if (account !== this.data.account) fail('Account changed.');
-    // Read-only projection, independent from link eligibility / 只读视图与关联资格分开处理
+    // Projection for the calendar window with editable description synced two-way / 日历视图投影并支持双向编辑内容
     return events.flatMap(e => {
       if (!e.id || e.status === 'cancelled') return [];
       try {
         const value = schedule({ title: String(e.summary || '').replace(/[\r\n]+/g, ' ').slice(0, 1024),
           start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date });
-        const href = /^https:\/\/(?:calendar\.google\.com|www\.google\.com\/calendar)\//.test(e.htmlLink) ? e.htmlLink : null;
-        return [{ id: e.id, ...value, href, linked: !!this.noteFor(e.id) }];
+        const description = typeof e.description === 'string' ? e.description : '';
+        const editable = e.organizer?.self !== false && !e.locked && (!e.eventType || e.eventType === 'default');
+        return [{ id: e.id, ...value, description, etag: e.etag || null, editable, linked: !!this.noteFor(e.id) }];
       } catch { return []; }
     });
+  }
+  async updateEventContent(eventId, content, etag = null) {
+    this.requireAccount();
+    if (typeof eventId !== 'string' || !/^[a-z0-9_-]{1,1024}$/i.test(eventId)) fail('Invalid event.');
+    if (typeof content !== 'string' || content.length > 8000) fail('Event content must be 8,000 characters or less.');
+    let updated;
+    try {
+      updated = await this.api.updateDescription(eventId, content, etag);
+    } catch (e) {
+      if (e.status === 412) {
+        // Retry once with latest etag if event changed concurrently
+        updated = await this.api.updateDescription(eventId, content, null);
+      } else {
+        throw e;
+      }
+    }
+    return {
+      id: updated?.id || eventId,
+      description: typeof updated?.description === 'string' ? updated.description : content,
+      etag: updated?.etag || null,
+    };
   }
   linked(eventId) {
     return Object.entries(this.data.links).some(([id, link]) =>

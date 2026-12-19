@@ -1,5 +1,17 @@
 # 开发日志
 
+## 2026-12-19 · v1.19.0 · 日历日程正文双向同步与工作台顶栏 UI 修复 / Two-way Calendar event content & Workspace topbar UI fix
+
+- **日历日程正文双向同步**：
+  - 扩展 `google-calendar.cjs` 的 `overview` 字段请求包含 `description`、`etag`、`organizer(self)`、`locked`、`eventType`，新增 `updateDescription()`（`PATCH /calendars/primary/events/{id}`）；在 `calendar.cjs` 增加 `updateEventContent()`（限制 8000 字符以内、412 冲突自动重试）并保持隐藏 `attendees`。
+  - 精简 `schedule.html` / `schedule-preload.cjs` / `main.cjs` / `src/schedule.js`：移除 `Open in Google ↗` 与 `open-google` IPC，在日程弹窗加入 `#eventContent` 与 `#saveContent`（`Ctrl+S` / `Ctrl+Enter`），后台轮询刷新时不覆盖正在编辑的草稿。
+- **工作台顶栏重叠 UI 修复**：
+  - 定位用户截图中 `KUANFU Tasks` 与 `Group / Status` 重叠且看板右侧错误出现 `Mind map` / `Pop out Sticky` / `+ Subpage` 的根因：`workspace.css` 缺少 `[hidden]{display:none !important}`，导致 `.topControls{display:flex}` 覆盖浏览器原生 `[hidden]` 规则，使 `#boardControls` 与 `#pageControls` 同时渲染并把 `.topContext` 挤压至 `.boardTitleInput` 的 `min-width:120px` 以下发生绘制重叠。
+  - 在 `workspace.css` 补齐 `[hidden]{display:none !important}` 并将 `.boardTitleInput` 改为 `width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis`，同时在 `test/workspace.test.mjs` 与 `test/schedule.test.mjs` 新增回归测试。
+- **Two-way Calendar event content & Workspace topbar fix**:
+  - Extended `google-calendar.cjs` (`description`, `etag`, `organizer(self)`, `locked`, `eventType`, and `updateDescription()`) and `calendar.cjs` (`updateEventContent()` with 412 retry while keeping `attendees` excluded); removed `Open in Google ↗` and wired editable `#eventContent` + `Save` (`Ctrl+S`/`Ctrl+Enter`) in `schedule.html` / `src/schedule.js`.
+  - Fixed Workspace topbar overlap caused by missing `[hidden]{display:none !important}` in `workspace.css` (which allowed `.topControls{display:flex}` to override `hidden` and show both board and page controls simultaneously) and fixed `.boardTitleInput` shrinking; added regression tests in `test/schedule.test.mjs` and `test/workspace.test.mjs`.
+
 ## 2026-12-19 · v1.18.5 · 调亮应用图标紫色底色 / Brighter purple app icon
 
 - 将品牌图标母版底色由近黑的 `#170034` 调整为 `#4C1D95`（描边 `#6D28D9`，与 `#F6F5F1` 字标保持 >10:1 AAA 对比度），通过 `npm run icon` 重建全套 9 档 `icon.ico`、`icon.png` 及 PWA 图标；全量 138 项测试通过三轮独立验收并构建发布 Windows x64 包。

@@ -15,7 +15,7 @@ const utc = () => {
     (minutes % 60 ? ':' + String(Math.abs(minutes)%60).padStart(2,'0') : '');
 };
 let focus = today(), month = focus.slice(0,7)+'-01', count = innerWidth < 950 ? 3 : 7;
-let days = [], events = [], onlyLinked = false, selected, revision = 0, loadedRange, timer;
+let days = [], events = [], onlyLinked = false, selected, revision = 0, loadedRange, timer, savingContent = false, contentDirty = false;
 let currentDay = today(), hydrated = false;
 function el(tag, name, text) {
   const node = document.createElement(tag);
@@ -67,17 +67,58 @@ function period(event) {
   return nice(dayKey(start)) + ' · ' + clock(start) + ' – ' +
     (dayKey(start)===dayKey(end) ? '' : nice(dayKey(end))+' · ') + clock(end) + '\n' + zone;
 }
-function describe(event) {
+function describe(event, { keepInput = false } = {}) {
   selected = event;
   $('subject').textContent = event.title || 'Untitled';
   $('period').textContent = period(event);
+  const editable = event.editable !== false;
+  const textarea = $('eventContent');
+  if (textarea && !keepInput) {
+    textarea.value = event.description || '';
+    contentDirty = false;
+  }
+  if (textarea) {
+    textarea.disabled = !editable;
+    textarea.placeholder = editable
+      ? 'Add notes or content… (syncs to Google Calendar)'
+      : 'Read-only event (cannot edit in Google Calendar)';
+  }
+  if ($('saveContent')) {
+    $('saveContent').hidden = !editable;
+    $('saveContent').disabled = savingContent;
+  }
   $('note').hidden = !event.linked;
-  $('google').hidden = !event.canOpen;
-  $('detailMessage').hidden = true;
+  if (!keepInput) $('detailMessage').hidden = true;
 }
 function details(event) {
   describe(event);
   $('details').showModal();
+}
+async function saveEventContent() {
+  if (!selected || savingContent || selected.editable === false) return;
+  const textarea = $('eventContent');
+  const nextContent = textarea ? textarea.value : '';
+  savingContent = true;
+  if ($('saveContent')) $('saveContent').disabled = true;
+  $('detailMessage').textContent = 'Syncing to Google Calendar…';
+  $('detailMessage').hidden = false;
+  try {
+    const result = await api.saveContent(selected.id, nextContent);
+    if (result?.error) throw Error(result.error);
+    const saved = typeof result?.description === 'string' ? result.description : nextContent;
+    selected.description = saved;
+    const match = events.find(e => e.id === selected.id);
+    if (match) match.description = saved;
+    contentDirty = false;
+    $('detailMessage').textContent = 'Synced to Google Calendar';
+    $('detailMessage').hidden = false;
+  } catch (err) {
+    $('detailMessage').textContent = err.message || 'Could not sync content to Google Calendar.';
+    $('detailMessage').hidden = false;
+  } finally {
+    savingContent = false;
+    if ($('saveContent')) $('saveContent').disabled = false;
+  }
 }
 async function follow(kind) {
   if (!selected) return;
@@ -200,7 +241,7 @@ async function load(center=false, clear=false) {
     if (center) position();
     if ($('details').open) {
       const next=events.find(e=>e.id===selected?.id);
-      if (next) describe(next); else $('details').close();
+      if (next) describe(next, { keepInput: contentDirty || savingContent }); else $('details').close();
     }
   } catch (error) {
     if(seq===revision) notice((hydrated?'Showing the last available schedule. ':'')+(error.message||'Could not load events.'));
@@ -223,9 +264,16 @@ $('reload').onclick=()=>load();
 $('all').onclick=()=>filter(false);
 $('linked').onclick=()=>filter(true);
 $('dismiss').onclick=()=>$('details').close();
-$('google').onclick=()=>follow('google');
+$('saveContent').onclick=()=>saveEventContent();
+$('eventContent').oninput=()=>{ contentDirty = true; };
+$('eventContent').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.key === 'Enter')) {
+    e.preventDefault();
+    saveEventContent();
+  }
+});
 $('note').onclick=()=>follow('note');
-$('details').onclose=()=>{selected=null;};
+$('details').onclose=()=>{selected=null; contentDirty=false;};
 document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>go(focus,+b.dataset.days));
 document.querySelector('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#toggle'))collapseNarrow();});
 document.addEventListener('keydown', e=>{

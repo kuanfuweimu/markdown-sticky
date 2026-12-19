@@ -1,5 +1,20 @@
 # 更新日志
 
+## 1.19.0 — 2026-12-19
+
+- **日历日程支持正文内容双向同步，精简详情弹窗**：
+  - 移除日历日程详情弹窗中的 `Open in Google ↗` 按钮。
+  - 每个日程弹窗内新增可编辑的 `Content` 文本区与 `Save` 按钮（支持 `Ctrl+S` / `Ctrl+Enter`），读取 Google Calendar 的日程描述并直接通过 Google Calendar API 反向写回同步（受邀/只读日程自动以只读展示，遇到 ETag 冲突自动重试一次）。
+- **修复工作台（Workspace）顶栏控件重叠的 UI 问题**：
+  - 修复 `workspace.css` 缺少 `[hidden]{display:none !important}` 导致看板模式下同时显示页面工具栏（`Mind map` / `Pop out Sticky` / `+ Subpage`）并挤压标题与 `Group / Status` 下拉框重叠的问题。
+  - 优化 `.topContext` 与 `.boardTitleInput` 自适应收缩与省略样式，窄窗口下看板标题也不会与右侧控件重叠。
+- **Two-way editable Calendar event content & streamlined event modal**:
+  - Removed the `Open in Google ↗` button from the Calendar event details dialog.
+  - Added an editable `Content` textarea and `Save` button (`Ctrl+S` / `Ctrl+Enter`) to every Calendar event, reading and patching Google Calendar `description` two-way (with read-only mode for locked/non-owned events and automatic 412 ETag retry).
+- **Fixed Workspace top bar overlap**:
+  - Added `[hidden]{display:none !important}` in `workspace.css` so hidden `#pageControls` / `#boardControls` never render simultaneously and crush the top bar.
+  - Made `.boardTitleInput` shrink gracefully (`width:100%; min-width:0; text-overflow:ellipsis`) so long board titles never collide with `Group / Status` controls.
+
 ## 1.18.5 — 2026-12-19
 
 - 调亮应用图标的紫色底色至 `#4C1D95`（描边 `#6D28D9`），在 Windows 深色任务栏与开始菜单小尺寸下也能一眼辨识为清晰的紫色，界面仍保持黑灰极简主题不变。

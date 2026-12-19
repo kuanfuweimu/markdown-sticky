@@ -44,7 +44,11 @@
     <button id="dismiss" aria-label="Close event details">×</button>
     <h2 id="subject"></h2>
     <p id="period"></p>
-    <div class="actions"><button id="note">Open note</button><button id="google">Open in Google ↗</button></div>
+    <label class="contentField" for="eventContent">
+      <span>Content</span>
+      <textarea id="eventContent" rows="6" maxlength="8000" placeholder="Add notes or content… (syncs to Google Calendar)"></textarea>
+    </label>
+    <div class="actions"><button id="saveContent" class="primary" type="button">Save</button><button id="note" type="button">Open note</button></div>
     <p id="detailMessage" role="status" hidden></p>
   </dialog>
   <script src="dist/schedule.js"></script>

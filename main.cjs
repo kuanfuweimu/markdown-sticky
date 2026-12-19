@@ -277,14 +277,19 @@ else {
           const events = await calendar.overview(arg.start, arg.end);
           if (win.isDestroyed() || seq !== win.rangeVersion) return { stale: true };
           win.events = new Map(events.map(event => [event.id, event]));
-          return { events: events.map(({href, ...item}) => ({...item, canOpen: !!href})) };
+          return { events: events.map(({ etag, ...item }) => item) };
+        }
+        if (action === 'save-content') {
+          const event = win.events?.get(arg?.id);
+          if (!event) return { error: 'Refresh the calendar and try again.' };
+          if (!event.editable) return { error: 'This event is read-only in Google Calendar.' };
+          const saved = await calendar.updateEventContent(event.id, String(arg?.content ?? ''), event.etag);
+          event.description = saved.description;
+          event.etag = saved.etag;
+          return { ok: true, description: saved.description };
         }
         const event = win.events?.get(arg);
         if (!event) return { error: 'Refresh the calendar and try again.' };
-        if (action === 'open-google' && event.href) {
-          await shell.openExternal(event.href);
-          return { ok: true };
-        }
         if (action === 'open-note' && event.linked) {
           refreshNotes();
           const id = calendar.noteFor(event.id);

@@ -1,8 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('schedule', {
-  range: (start, end) => ipcRenderer.invoke('schedule', 'range', {start, end}),
-  google: id => ipcRenderer.invoke('schedule', 'open-google', id),
+  range: (start, end) => ipcRenderer.invoke('schedule', 'range', { start, end }),
   note: id => ipcRenderer.invoke('schedule', 'open-note', id),
+  saveContent: (id, content) => ipcRenderer.invoke('schedule', 'save-content', { id, content }),
   onChange(fn) {
     const handle = () => fn();
     ipcRenderer.on('schedule-changed', handle);

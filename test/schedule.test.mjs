@@ -33,18 +33,18 @@ test('Midnight clipping and exclusive all-day ends / 午夜切分及全天结束
   assert.equal(tomorrow.timed[0].label,'00:00 – 01:00');
   assert.equal(segments([{...overnight,end:atDay('2026-12-15').toISOString()}],'2026-12-15').timed.length,0);
 });
-function fixture(list) {
+function fixture(list, extra = {}) {
   const account={sub:'owner'};
   const data={account,links:{n:{owner:account.sub,eventId:'linked'},foreign:{owner:'else',eventId:'guest'}}};
-  return new Calendar({storage:{read:()=>data},active:()=>true,changed:()=>{},google:()=>({list})});
+  return new Calendar({storage:{read:()=>data},active:()=>true,changed:()=>{},google:()=>({list,...extra})});
 }
-test('Overview includes view-only events, hides private fields, checks links and range / 查看邀请与重复日程，限制字段和查询范围',async()=>{
-  const event={summary:'Demo',start:{date:day},end:{date:'2026-12-15'},description:'private'};
+test('Overview includes view-only events, returns description, hides attendees, checks links and range / 查看日程正文、隐藏参与者并限制范围',async()=>{
+  const event={summary:'Demo',start:{date:day},end:{date:'2026-12-15'},description:'Meeting agenda'};
   const cal=fixture(async(a,b,overview)=>{
     assert.equal(overview,true);
     return [
-      {...event,id:'linked',htmlLink:'https://calendar.google.com/calendar/event'},
-      {...event,id:'guest',attendees:[{email:'hidden'}],htmlLink:'https://calendar.google.com.example.test/'},
+      {...event,id:'linked',etag:'"1"',organizer:{self:true},eventType:'default'},
+      {...event,id:'guest',attendees:[{email:'hidden'}],organizer:{self:false},locked:true},
       {...event,id:'repeat',recurringEventId:'repeating'},
       {...event,id:'gone',status:'cancelled'}, {id:'broken'},
     ];
@@ -52,9 +52,30 @@ test('Overview includes view-only events, hides private fields, checks links and
   const {start,end}=rangeOf(day,7);
   const items=await cal.overview(start,end);
   assert.deepEqual(items.map(e=>e.linked),[true,false,false]);
-  assert.equal(items[1].href,null);
-  assert.ok(!JSON.stringify(items).match(/private|hidden/));
+  assert.equal(items[0].description,'Meeting agenda');
+  assert.equal(items[0].editable,true);
+  assert.equal(items[1].editable,false);
+  assert.equal('href' in items[0],false);
+  assert.ok(!JSON.stringify(items).includes('hidden'));
   await assert.rejects(cal.overview(start,'2027-01-01T00:00:00Z'),/week/);
+});
+test('Calendar.updateEventContent syncs description back to Google Calendar and retries on 412 / 日程正文回写 Google 日历及 412 重试',async()=>{
+  const calls=[];
+  const cal=fixture(async()=>[],{
+    updateDescription:async(id,description,etag)=>{
+      calls.push({id,description,etag});
+      if(calls.length===1){const err=new Error('stale');err.status=412;throw err;}
+      return {id,description,etag:'"2"'};
+    },
+  });
+  const res=await cal.updateEventContent('ev-1','Prepare deck\nConfirm venue','"1"');
+  assert.equal(res.description,'Prepare deck\nConfirm venue');
+  assert.equal(res.etag,'"2"');
+  assert.deepEqual(calls,[
+    {id:'ev-1',description:'Prepare deck\nConfirm venue',etag:'"1"'},
+    {id:'ev-1',description:'Prepare deck\nConfirm venue',etag:null},
+  ]);
+  await assert.rejects(cal.updateEventContent('ev-1','x'.repeat(8001)),/8,000/);
 });
 test('Account switch invalidates an in-flight query / 切换账号时丢弃旧结果', async()=>{
   let finish;
@@ -70,7 +91,7 @@ test('Only overview requests expand beyond default event types / 仅浏览视图
   api.call=async(path,params)=>{
     assert.equal(params.singleEvents,'true');
     if(params.eventTypes) assert.equal(params.eventTypes,'default');
-    else assert.equal(params.fields,'nextPageToken,items(id,status,summary,start,end,htmlLink)');
+    else assert.equal(params.fields,'nextPageToken,items(id,etag,status,summary,description,start,end,organizer(self),locked,eventType)');
     return {items:[params.eventTypes||'all']};
   };
   assert.deepEqual(await api.list('a','b'),['default']);
@@ -86,25 +107,42 @@ function windowFixture(t,api) {
   w.eval(fs.readFileSync('dist/schedule.js','utf8'));
   return w.document;
 }
-test('Schedule shows events safely, filters, navigates and opens linked notes / 安全显示、筛选、切换视图与打开便签',async t=>{
+test('Schedule shows events safely, edits content back to Google Calendar, filters, navigates and opens linked notes / 安全显示、编辑日程正文回写、筛选、切换视图与打开便签',async t=>{
   let opened;
+  const saved=[];
   const d=windowFixture(t,{range:async start=>{
     const key=dayKey(new Date(start));
     return {events:[
-      {id:'one',title:'<b>text</b>',start:key,end:offset(key,1),linked:true,canOpen:true},
-      {id:'two',title:'Other',start:new Date(key+'T09:00').toISOString(),end:new Date(key+'T09:30').toISOString()},
+      {id:'one',title:'<b>text</b>',start:key,end:offset(key,1),linked:true,description:'Initial agenda',editable:true},
+      {id:'two',title:'Other',start:new Date(key+'T09:00').toISOString(),end:new Date(key+'T09:30').toISOString(),description:'Read-only details',editable:false},
     ]};
-  },note:async id=>{opened=id;return {ok:true};}});
+  },note:async id=>{opened=id;return {ok:true};},saveContent:async(id,content)=>{saved.push({id,content});return {ok:true,description:content};}});
   await tick();
   assert.equal(d.documentElement.dataset.theme,'dark');
+  assert.equal(d.querySelector('#google'),null);
   assert.equal(d.querySelectorAll('.column').length,7);
   assert.equal(d.querySelectorAll('.event').length,2);
   assert.equal(d.querySelectorAll('#mini button').length,42);
   assert.equal(d.querySelector('.event').textContent,'<b>text</b>');
   assert.ok(!d.querySelector('.event b'));
+  // Open read-only event first
+  d.querySelectorAll('.event')[1].click();
+  assert.equal(d.querySelector('#eventContent').value,'Read-only details');
+  assert.equal(d.querySelector('#eventContent').disabled,true);
+  assert.equal(d.querySelector('#saveContent').hidden,true);
+  d.querySelector('#dismiss').click();
+  // Filter to linked and edit event content
   d.querySelector('#linked').click();
   assert.equal(d.querySelectorAll('.event').length,1);
-  d.querySelector('.event').click();d.querySelector('#note').click();await tick();
+  d.querySelector('.event').click();
+  assert.equal(d.querySelector('#eventContent').value,'Initial agenda');
+  assert.equal(d.querySelector('#eventContent').disabled,false);
+  assert.equal(d.querySelector('#saveContent').hidden,false);
+  d.querySelector('#eventContent').value='Updated plan\nStep 2';
+  d.querySelector('#saveContent').click();await tick();
+  assert.deepEqual(saved,[{id:'one',content:'Updated plan\nStep 2'}]);
+  assert.match(d.querySelector('#detailMessage').textContent,/Synced to Google Calendar/);
+  d.querySelector('#note').click();await tick();
   assert.equal(opened,'one');
   for(const n of [3,1,7]){
     d.querySelector('[data-days="'+n+'"]').click();await tick();

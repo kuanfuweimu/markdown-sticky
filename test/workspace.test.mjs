@@ -252,6 +252,11 @@ test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbe
   for (let i = 0; i < 40 && !d.querySelector('.kCard'); i++) await delay(20);
 
   // Board renders columns & card with to-do progress badge
+  assert.equal(d.getElementById('boardControls').hidden, false);
+  assert.equal(d.getElementById('pageControls').hidden, true);
+  const wsCss = fs.readFileSync('workspace.css', 'utf8');
+  assert.match(wsCss, /\[hidden\]\s*\{\s*display\s*:\s*none\s*!important\s*\}/);
+  assert.match(wsCss, /\.boardTitleInput\{[^}]*min-width:0[^}]*\}/);
   assert.equal(d.querySelectorAll('.kanbanCol').length, 3);
   const card = d.querySelector(`.kCard[data-note-id="${note.id}"]`);
   assert.ok(card);

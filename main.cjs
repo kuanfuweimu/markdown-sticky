@@ -323,7 +323,7 @@ else {
       if (payload.open) showWorkspace(w, { noteId: w.noteId });
       return { ok: true };
     });
-    ipcMain.handle('ws-snapshot', e => { wsSender(e); refreshNotes(); return workspace.snapshot(); });
+    ipcMain.handle('ws-snapshot', e => { wsSender(e); refreshNotes(); return workspace.snapshot({ sync: false }); });
     ipcMain.handle('ws-read-note', (e, id) => { wsSender(e); refreshNotes(); return store.read(id); });
     ipcMain.handle('ws-save-note', (e, id, content, revision) => {
       wsSender(e);

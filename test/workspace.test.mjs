@@ -279,3 +279,41 @@ test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbe
   assert.equal(d.getElementById('pageMindmap').hidden, false);
   assert.equal(d.getElementById('pageRich').hidden, true);
 });
+
+test('500 notes scale cleanly without O(N^2) disk-read freezes in store, workspace, or cloud adapter', t => {
+  const root = makeTempRoot(t, 'perf500');
+  const notesDir = path.join(root, 'notes');
+  fs.mkdirSync(notesDir, { recursive: true });
+  const ids = [];
+  for (let i = 0; i < 500; i++) {
+    const id = randomUUID();
+    ids.push(id);
+    fs.writeFileSync(path.join(notesDir, `${id}.md`), `# Note ${i}\n\n- [ ] Task A\n- [x] Task B\n`);
+  }
+  const store = new NoteStore(root);
+  const ws = new WorkspaceStore(store);
+  const boardId = ws.snapshot().boards[0].id;
+  for (let i = 0; i < 450; i++) {
+    ws.data.items[ids[i]] = {
+      noteId: ids[i], boardId, parentId: null, isPage: false, order: i, icon: '',
+      props: { status: i % 3 === 0 ? 'todo' : i % 3 === 1 ? 'doing' : 'done' },
+      updatedAt: Date.now(), deleted: false,
+    };
+  }
+  ws.commit(false);
+  const adapter = new DesktopAdapter(store, () => {}, { workspace: ws });
+
+  // Warm pass then measure steady-state sync + workspace.snapshot + adapter.snapshot
+  ws.snapshot();
+  adapter.snapshot();
+
+  const t0 = performance.now();
+  assert.deepEqual(store.sync(), []);
+  assert.equal(store.list({ sync: false }).length, 500);
+  const wSnap = ws.snapshot();
+  assert.equal(Object.keys(wSnap.items).length, 450);
+  const cSnap = adapter.snapshot();
+  assert.equal(Object.keys(cSnap).length, 500);
+  const elapsed = performance.now() - t0;
+  assert.ok(elapsed < 1000, `Expected 500-note snapshot cycle < 1000ms, got ${elapsed.toFixed(1)}ms`);
+});

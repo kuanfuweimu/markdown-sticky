@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.2 · 修复大量便签下 O(N²) 同步读盘导致的界面卡顿 / Fix O(N²) disk-read freeze at 400+ notes
+
+- 实机排查发现导入 429 条 Notion 便签/看板卡片后主进程 CPU 飙升约 60 秒并导致切窗卡死：根因在于 `workspace-store.cjs`、`cloud-desktop.cjs` 与 `src/github-sync.js` 均在遍历全部便签的循环内反复调用 `store.read(id)` / `snapshot()`，而每次 `store.read()` 又触发全目录 `store.sync()` 读取并 SHA-256 校验全部 429 个文件，单次切窗即产生 36 万余次主线程同步读盘，外加 `setBase` 逐条 `fsyncSync` 写 `cloud-state.json`。
+- 现为 `store.cjs` 增加 `mtimeMs + size` 缓存与 `readCached()`，`workspace.snapshot()` 与 `DesktopAdapter.snapshot()` 仅单次扫描，`GitHubSyncEngine` 复用快照、批量持久化 `setBases()` 并以 8 并发上传 blob；新增 500 条便签性能回归测试验证整轮扫描与快照在毫秒级完成，全量 138 项测试通过三轮独立验收并已构建发布 Windows x64 包。
+- Diagnosed a ~60s main-thread CPU freeze after importing 429 Notion notes/cards: `workspace-store.cjs`, `cloud-desktop.cjs`, and `src/github-sync.js` invoked `store.read()`/`snapshot()` inside per-note loops, each triggering a full `store.sync()` across all 429 files (~365k sync reads/hashes per focus), plus per-note `fsyncSync` on `cloud-state.json`. Added stat-based caching and `readCached()` in `store.cjs`, single-pass snapshots, batched `setBases()`, and 8-way concurrent GitHub blob uploads. Added a 500-note performance regression test; all 138 tests passed three acceptance runs and the Windows x64 package was built and verified.
+
 ## 2026-12-19 · v1.18.1 · 修复 Google Calendar 跨设备配置同步字段与系统代理兼容 / Fix Calendar OAuth sync fields & system proxy support
 
 - 排查本机 Google Calendar 连接时发现两处真实缺陷：① `calendar.cjs` 中 `decryptClientBox` 与 `signIn` 变更检测误用了 `id`/`secret` 字段名，而 `parseClient()` 实际返回 `client_id`/`client_secret`，导致跨机同步无法解密 OAuth 客户端密文；② `google-calendar.cjs` 默认使用 Node `globalThis.fetch`，在无 `HTTP_PROXY` 环境变量的 Windows 系统代理环境下无法访问 `oauth2.googleapis.com` 与 Calendar API。现统一修正字段名并默认切换为 `electron.net.fetch`。全量 137 项测试通过三轮独立验收并已校验 Windows 发布包不含 `data/` 及 SHA-256。

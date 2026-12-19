@@ -370,14 +370,23 @@ export class GitHubSyncEngine {
 
         const treeEntries = [];
         const nextMetaNotes = { ...remoteMeta.notes };
+        const matchedBases = [];
+        const pendingUploads = [];
         const pushed = [];
         const pushedExtras = [];
         const queuedAssets = new Set();
 
+        const readLocal = (id, fresh = false) => {
+          const base = this.adapter.bases()[id] || null;
+          if (!fresh && Object.prototype.hasOwnProperty.call(snapshot, id)) return snapshot[id];
+          if (this.adapter.readOne) return this.adapter.readOne(id);
+          return this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
+        };
+
         for (const id of ids) {
           const base = this.adapter.bases()[id] || null;
           const remote = records.get(id) || null;
-          let local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
+          let local = readLocal(id, false);
 
           if (!base && !remote && local && !local.deleted && !local.content && !local.archived) continue;
           if (!remote && base) {
@@ -386,7 +395,9 @@ export class GitHubSyncEngine {
           }
 
           if (remote && local && same(local, remote.note)) {
-            this.adapter.setBase(id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha });
+            if (!base || base.version !== remote.version || base.blobSha !== remote.blobSha) {
+              matchedBases.push([id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha }]);
+            }
             continue;
           }
 
@@ -410,15 +421,17 @@ export class GitHubSyncEngine {
               }
             }
             // Re-read local state after async downloads so concurrent typing is never lost.
-            local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
+            local = readLocal(id, true);
             if (local && !same(local, remote.note) && (!base || !same(local, base.note)) && !local.deleted) {
               const copy = { ...payload(local), id: this.uuid(), conflictOf: id, updated: Date.now() };
               this.adapter.apply(copy);
+              snapshot[copy.id] = copy;
               ids.add(copy.id);
               conflicts++;
             }
             this.adapter.apply(remote.note);
-            this.adapter.setBase(id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha });
+            snapshot[id] = remote.note;
+            matchedBases.push([id, { note: payload(remote.note), version: remote.version, blobSha: remote.blobSha }]);
             pulledAny = true;
             continue;
           }
@@ -432,34 +445,7 @@ export class GitHubSyncEngine {
 
           const nextVersion = Math.max(remote?.version || 0, base?.version || 0) + 1;
           if (!sent.deleted) {
-            await ensureRepoInitialized();
-            for (const assetName of assetsIn(sent)) {
-              const repoAssetPath = 'notes/' + assetName;
-              if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
-                this.adapter.markUploaded(assetName);
-                continue;
-              }
-              const bytes = await this.adapter.asset(assetName);
-              if (!bytes) throw new Error('Image missing locally; note is kept pending');
-              const assetSha = await this.client.createBlobBytes(bytes);
-              treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
-              queuedAssets.add(repoAssetPath);
-              this.adapter.markUploaded(assetName);
-            }
-            const mdSha = await this.client.createBlobText(sent.content);
-            treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: mdSha });
-            nextMetaNotes[id] = {
-              id,
-              title: extractTitle(sent.content),
-              tone: sent.tone,
-              archived: sent.archived,
-              conflictOf: sent.conflictOf,
-              updated: sent.updated,
-              deleted: false,
-              version: nextVersion,
-              contentSha: mdSha,
-            };
-            pushed.push({ id, note: sent, version: nextVersion, blobSha: mdSha });
+            pendingUploads.push({ id, sent, nextVersion });
           } else {
             if (remoteTree.has(`notes/${id}.md`)) {
               treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: null });
@@ -472,6 +458,51 @@ export class GitHubSyncEngine {
             };
             pushed.push({ id, note: sent, version: nextVersion, blobSha: null });
           }
+        }
+
+        if (matchedBases.length > 0) {
+          if (this.adapter.setBases) this.adapter.setBases(matchedBases);
+          else for (const [id, rec] of matchedBases) this.adapter.setBase(id, rec);
+        }
+
+        if (pendingUploads.length > 0) {
+          await ensureRepoInitialized();
+          // Upload blobs with bounded concurrency (8) so large imports sync fast without blocking.
+          const CONCURRENCY = 8;
+          let cursor = 0;
+          const worker = async () => {
+            while (cursor < pendingUploads.length) {
+              const { id, sent, nextVersion } = pendingUploads[cursor++];
+              for (const assetName of assetsIn(sent)) {
+                const repoAssetPath = 'notes/' + assetName;
+                if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) {
+                  this.adapter.markUploaded(assetName);
+                  continue;
+                }
+                const bytes = await this.adapter.asset(assetName);
+                if (!bytes) throw new Error('Image missing locally; note is kept pending');
+                queuedAssets.add(repoAssetPath);
+                const assetSha = await this.client.createBlobBytes(bytes);
+                treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
+                this.adapter.markUploaded(assetName);
+              }
+              const mdSha = await this.client.createBlobText(sent.content);
+              treeEntries.push({ path: `notes/${id}.md`, mode: '100644', type: 'blob', sha: mdSha });
+              nextMetaNotes[id] = {
+                id,
+                title: extractTitle(sent.content),
+                tone: sent.tone,
+                archived: sent.archived,
+                conflictOf: sent.conflictOf,
+                updated: sent.updated,
+                deleted: false,
+                version: nextVersion,
+                contentSha: mdSha,
+              };
+              pushed.push({ id, note: sent, version: nextVersion, blobSha: mdSha });
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingUploads.length) }, worker));
         }
 
         // Reconcile optional extra JSON files (e.g. workspace.json, calendar-sync.json)
@@ -538,9 +569,9 @@ export class GitHubSyncEngine {
           });
           if (committed.conflict) continue;
 
-          for (const item of pushed) {
-            this.adapter.setBase(item.id, { note: item.note, version: item.version, blobSha: item.blobSha });
-          }
+          const pushedBases = pushed.map(item => [item.id, { note: item.note, version: item.version, blobSha: item.blobSha }]);
+          if (this.adapter.setBases) this.adapter.setBases(pushedBases);
+          else for (const [id, rec] of pushedBases) this.adapter.setBase(id, rec);
           for (const extra of pushedExtras) {
             this.adapter.setExtraBase?.(extra.name, { blobSha: extra.blobSha, text: extra.text });
           }

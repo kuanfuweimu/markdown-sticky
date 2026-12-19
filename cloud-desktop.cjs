@@ -30,15 +30,42 @@ class DesktopAdapter {
   }
   persist() { this.store.atomic(this.file, JSON.stringify(this.state)); }
   snapshot() {
-    const notes = Object.fromEntries(this.store.list().map(n => [n.id, this.store.read(n.id)]));
+    this.store.sync();
+    const notes = {};
+    for (const n of this.store.list({ sync: false })) {
+      notes[n.id] = this.store.readCached ? this.store.readCached(n.id) : this.store.read(n.id);
+    }
     for (const id of Object.keys(this.state.bases)) if (!notes[id]) notes[id] = { id, deleted: true };
     return notes;
+  }
+  readOne(id) {
+    if (!this.store.present.has(id) || this.store.meta[id]?.cloudDeleted) {
+      return this.state.bases[id] ? { id, deleted: true } : null;
+    }
+    try { return this.store.readCached ? this.store.readCached(id) : this.store.read(id); }
+    catch { return this.state.bases[id] ? { id, deleted: true } : null; }
   }
   bases() { return this.state.bases; }
   setBase(id, record) {
     const previous = this.state.bases[id];
     this.state.bases[id] = record;
     try { this.persist(); } catch (e) { this.state.bases[id] = previous; throw e; }
+  }
+  setBases(entries) {
+    if (!entries || !entries.length) return;
+    const prev = {};
+    for (const [id, record] of entries) {
+      prev[id] = this.state.bases[id];
+      this.state.bases[id] = record;
+    }
+    try { this.persist(); }
+    catch (e) {
+      for (const [id, old] of Object.entries(prev)) {
+        if (old === undefined) delete this.state.bases[id];
+        else this.state.bases[id] = old;
+      }
+      throw e;
+    }
   }
   extraBases() { return this.state.extraBases; }
   setExtraBase(name, record) {

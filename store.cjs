@@ -45,6 +45,13 @@ function previewOf(lines) {
   const text = out.join(' · ');
   return text.length > 160 ? text.slice(0, 159) + '…' : text;
 }
+function summarizeContent(content) {
+  const lines = content.split(/\r?\n/);
+  const first = lines.findIndex(s => s.trim());
+  const title = lines[first]?.replace(/^#+\s*/, '').slice(0, 70) || 'Untitled';
+  const preview = previewOf(lines.slice(first + 1));
+  return { title, preview };
+}
 class NoteStore {
   constructor(root) {
     this.root = root;
@@ -53,25 +60,45 @@ class NoteStore {
     this.meta = {};
     this.revisions = new Map();
     this.present = new Set();
+    this.cache = new Map(); // id -> { mtimeMs, size, content, revision, title, preview }
     if (fs.existsSync(this.index)) {
       try { this.meta = JSON.parse(fs.readFileSync(this.index, 'utf8')); }
       catch { fs.copyFileSync(this.index, this.index + '.recovery-' + Date.now()); }
     }
     this.sync();
   }
-  // Scan on demand as well as in the background. The directory is the source of
-  // truth; an in-memory index must never hide a new Markdown file.
+  _cacheEntry(id, file, content, stat) {
+    const revision = revisionOf(content);
+    const { title, preview } = summarizeContent(content);
+    const s = stat || (() => { try { return fs.statSync(file); } catch { return { mtimeMs: Date.now(), size: Buffer.byteLength(content, 'utf8') }; } })();
+    const entry = { mtimeMs: s.mtimeMs, size: s.size, content, revision, title, preview };
+    this.cache.set(id, entry);
+    return entry;
+  }
+  // Scan on demand as well as in the background. Uses stat (mtimeMs + size) cache
+  // so unchanged files are never re-read or re-hashed, keeping hundreds of notes instant.
   sync() {
     const present = new Set(), changed = new Set();
     let metadataChanged = false;
-    for (const name of fs.readdirSync(path.join(this.root, 'notes'))) {
+    const notesDir = path.join(this.root, 'notes');
+    for (const name of fs.readdirSync(notesDir)) {
       if (!/^[a-f0-9-]{36}\.md$/.test(name)) continue;
-      const id = name.slice(0, -3), file = path.join(this.root, 'notes', name);
-      let content, stat;
-      try { stat = fs.statSync(file); if (!stat.isFile()) continue; content = fs.readFileSync(file, 'utf8'); }
+      const id = name.slice(0, -3), file = path.join(notesDir, name);
+      let stat;
+      try { stat = fs.statSync(file); if (!stat.isFile()) continue; }
       catch (error) { if (error.code === 'ENOENT') continue; throw error; }
       present.add(id);
-      const revision = revisionOf(content), previous = this.revisions.get(id);
+      const cached = this.cache.get(id);
+      let revision;
+      if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        revision = cached.revision;
+      } else {
+        let content;
+        try { content = fs.readFileSync(file, 'utf8'); }
+        catch (error) { if (error.code === 'ENOENT') { present.delete(id); continue; } throw error; }
+        revision = this._cacheEntry(id, file, content, stat).revision;
+      }
+      const previous = this.revisions.get(id);
       if (!this.meta[id]) {
         this.meta[id] = { id, tone: DEFAULT_TONE, mode: 'rich', pinned: false, updated: stat.mtimeMs };
         metadataChanged = true;
@@ -82,12 +109,17 @@ class NoteStore {
       if (!this.present.has(id) || previous !== revision) changed.add(id);
       this.revisions.set(id, revision);
     }
-    for (const id of this.present) if (!present.has(id)) changed.add(id);
+    for (const id of this.present) {
+      if (!present.has(id)) {
+        changed.add(id);
+        this.cache.delete(id);
+      }
+    }
     this.present = present;
     if (metadataChanged) this.commit();
     return [...changed];
   }
-  watch(onChange, { interval = 750, onError = () => {} } = {}) {
+  watch(onChange, { interval = 1200, onError = () => {} } = {}) {
     // Polling also handles atomic file replacement and missed Windows watch
     // events. One timer is shared by all app windows.
     const timer = setInterval(() => {
@@ -154,29 +186,50 @@ class NoteStore {
     if (!/^[a-f0-9-]{36}$/.test(id) || !this.meta[id]) throw new Error('Note not found');
     return path.join(this.root, 'notes', id + '.md');
   }
+  // Fast read for callers that already called sync() once (avoids O(N^2) directory rescans).
+  readCached(id) {
+    const file = this.file(id);
+    const cached = this.cache.get(id);
+    if (cached) {
+      return { ...this.meta[id], content: cached.content, revision: cached.revision };
+    }
+    const content = fs.readFileSync(file, 'utf8');
+    const entry = this._cacheEntry(id, file, content);
+    return { ...this.meta[id], content: entry.content, revision: entry.revision };
+  }
   read(id) {
     this.sync();
-    const content = fs.readFileSync(this.file(id), 'utf8');
-    return { ...this.meta[id], content, revision: revisionOf(content) };
+    const file = this.file(id);
+    // Ensure fresh read if external edit happened within the same filesystem mtime tick.
+    const content = fs.readFileSync(file, 'utf8');
+    const entry = this._cacheEntry(id, file, content);
+    this.revisions.set(id, entry.revision);
+    return { ...this.meta[id], content: entry.content, revision: entry.revision };
   }
-  list() {
-    this.sync();
+  list({ sync = true } = {}) {
+    if (sync) this.sync();
     return Object.values(this.meta).filter(m => this.present.has(m.id) && !m.cloudDeleted).flatMap(m => {
-      let content;
-      try { content = fs.readFileSync(this.file(m.id), 'utf8'); }
-      catch (error) { if (error.code === 'ENOENT') return []; throw error; }
-      const lines = content.split(/\r?\n/);
-      const first = lines.findIndex(s => s.trim());
-      const title = lines[first]?.replace(/^#+\s*/, '').slice(0, 70) || 'Untitled';
-      return [{ ...m, title: title + (m.conflictOf ? ' · Local copy' : ''), preview: previewOf(lines.slice(first + 1)) }];
-    }).sort((a,b) => b.updated - a.updated);
+      let entry = this.cache.get(m.id);
+      if (!entry) {
+        try {
+          const file = this.file(m.id);
+          entry = this._cacheEntry(m.id, file, fs.readFileSync(file, 'utf8'));
+        } catch (error) {
+          if (error.code === 'ENOENT') return [];
+          throw error;
+        }
+      }
+      return [{ ...m, title: entry.title + (m.conflictOf ? ' · Local copy' : ''), preview: entry.preview }];
+    }).sort((a, b) => b.updated - a.updated);
   }
   create(mode = 'rich', content = '') {
     const id = randomUUID();
     this.meta[id] = { id, mode, tone: DEFAULT_TONE, pinned: false, updated: Date.now() };
-    this.atomic(this.file(id), content);
-    this.revisions.set(id, revisionOf(content)); this.present.add(id);
-    this.commit(); return this.read(id);
+    const file = this.file(id);
+    this.atomic(file, content);
+    const entry = this._cacheEntry(id, file, content);
+    this.revisions.set(id, entry.revision); this.present.add(id);
+    this.commit(); return { ...this.meta[id], content: entry.content, revision: entry.revision };
   }
   save(id, content, expectedRevision) {
     if (typeof content !== 'string' || content.length > 5000000) throw new Error('Note is too large');
@@ -190,14 +243,15 @@ class NoteStore {
       const { tone, pinned, bounds } = this.meta[id];
       Object.assign(this.meta[copy.id], { tone, pinned, bounds, conflictOf: id });
       this.commit();
-      return this.read(copy.id);
+      return this.readCached(copy.id);
     }
     if (previous !== content) {
       this.atomic(file, content);
     }
-    this.revisions.set(id, revisionOf(content)); this.present.add(id);
+    const entry = this._cacheEntry(id, file, content);
+    this.revisions.set(id, entry.revision); this.present.add(id);
     this.meta[id].updated = Date.now(); this.commit();
-    return this.read(id);
+    return { ...this.meta[id], content: entry.content, revision: entry.revision };
   }
   update(id, patch) {
     this.file(id);
@@ -217,6 +271,7 @@ class NoteStore {
     delete this.meta[id];
     this.revisions.delete(id);
     this.present.delete(id);
+    this.cache.delete(id);
     this.commit();
   }
 }

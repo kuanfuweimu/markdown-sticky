@@ -1,5 +1,16 @@
 # 更新日志
 
+## 1.18.2 — 2026-12-19
+
+- **修复数百条便签/卡片下切换窗口严重卡顿的问题（性能数量级优化）**：
+  - `store.cjs` 引入基于 `mtimeMs + size` 的内存缓存与 `readCached()`，未修改的文件不再重复读盘与计算 SHA-256。
+  - 消除 `workspace-store.cjs`、`cloud-desktop.cjs` 与 `src/github-sync.js` 中循环调用 `store.read()` 触发的 $O(N^2)$ 全目录同步（429 条便签时从单次切窗约 36 万次同步读盘降至近零读盘、毫秒级响应）。
+  - 云同步批量写入 `cloud-state.json` 合并为单次落盘，并对 GitHub blob 上传引入 8 路并发，大幅提升几百条便签批量同步速度。
+- **Fixed severe UI freeze when focusing MulaNotes with hundreds of notes/cards**:
+  - Added `mtimeMs + size` stat caching and `readCached()` in `store.cjs` so unchanged `.md` files are never re-read or re-hashed.
+  - Eliminated $O(N^2)$ directory rescans in `workspace-store.cjs`, `cloud-desktop.cjs`, and `src/github-sync.js` (reducing 429-note focus/snapshot cycles from ~365k synchronous disk reads to milliseconds).
+  - Batched `cloud-state.json` base writes into a single atomic flush and added 8-way bounded concurrency for GitHub blob uploads.
+
 ## 1.18.1 — 2026-12-19
 
 - 修复 Google Calendar 跨设备云同步 OAuth 客户端字段名校验（`client_id` / `client_secret`），确保导入 Desktop JSON 后自动加密写入 `calendar-sync.json` 并在其他设备正确解密恢复。

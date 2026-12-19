@@ -67,6 +67,7 @@ class WorkspaceStore {
     this.store = store;
     this.onChange = onChange;
     this.file = path.join(store.root, 'workspace.json');
+    this.todoCache = new Map(); // id -> { revision, done, total }
     this.data = this.load();
   }
 
@@ -127,17 +128,23 @@ class WorkspaceStore {
     return prop;
   }
 
-  snapshot() {
-    const noteList = this.store.list();
+  snapshot({ sync = true } = {}) {
+    if (sync) this.store.sync();
+    const noteList = this.store.list({ sync: false });
     const noteMap = new Map(noteList.map(n => [n.id, n]));
     const activeItems = {};
     for (const [id, item] of Object.entries(this.data.items)) {
       if (!item || item.deleted) continue;
       const meta = noteMap.get(id);
       if (!meta || meta.archived) continue;
-      let content = '';
-      try { content = this.store.read(id).content; } catch { continue; }
-      const todos = countTodos(content);
+      let note;
+      try { note = this.store.readCached ? this.store.readCached(id) : this.store.read(id); } catch { continue; }
+      let todos = this.todoCache.get(id);
+      if (!todos || todos.revision !== note.revision) {
+        const counted = countTodos(note.content);
+        todos = { revision: note.revision, done: counted.done, total: counted.total };
+        this.todoCache.set(id, todos);
+      }
       activeItems[id] = {
         ...item,
         title: meta.title,

@@ -26,7 +26,7 @@ function decryptClientBox(box, secretKey) {
     decipher.setAuthTag(Buffer.from(box.tag, 'base64'));
     const decrypted = Buffer.concat([decipher.update(Buffer.from(box.data, 'base64')), decipher.final()]);
     const parsed = JSON.parse(decrypted.toString('utf8'));
-    if (parsed && typeof parsed.id === 'string' && typeof parsed.secret === 'string') return parsed;
+    if (parsed && typeof parsed.client_id === 'string' && typeof parsed.client_secret === 'string') return parsed;
     return null;
   } catch {
     return null;
@@ -141,7 +141,7 @@ class Calendar {
       const account = await this.login(client, open, signal);
       await this.run(() => {
         if (signal.aborted) fail('Sign-in cancelled.');
-        const clientChanged = this.data.client?.id !== client.id || this.data.client?.secret !== client.secret;
+        const clientChanged = this.data.client?.client_id !== client.client_id || this.data.client?.client_secret !== client.client_secret;
         this.commit({ ...this.data, client, ...(clientChanged ? { clientBox: null } : {}), account });
         this.api = this.google(account);
         this.errors.clear(); this.changed();

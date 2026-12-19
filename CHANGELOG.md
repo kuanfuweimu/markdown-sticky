@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.18.1 — 2026-12-19
+
+- 修复 Google Calendar 跨设备云同步 OAuth 客户端字段名校验（`client_id` / `client_secret`），确保导入 Desktop JSON 后自动加密写入 `calendar-sync.json` 并在其他设备正确解密恢复。
+- 修复 Google Calendar 授权与 API 请求（`google-calendar.cjs`）默认使用 Electron `net.fetch`，自动兼容 Windows 系统代理，解决代理环境下无法连接 Google 授权/日历接口的问题。
+- Fixed Google Calendar cross-device OAuth client box field validation (`client_id` / `client_secret`) so imported Desktop JSON syncs and decrypts cleanly across devices via `calendar-sync.json`.
+- Updated `google-calendar.cjs` to default to Electron `net.fetch` so Google OAuth and Calendar API requests automatically respect Windows system proxy settings.
+
 ## 1.18.0 — 2026-12-19
 
 - 新增独立 **Workspace 工作台窗口（Notion 式 Database Board 看板 + 嵌套 Page 页面）**，与轻便签窗口彻底隔离、互不干扰：

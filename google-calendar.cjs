@@ -1,6 +1,14 @@
 const { randomBytes, createHash } = require('node:crypto');
 const http = require('node:http');
 
+function defaultFetch() {
+  try {
+    const electron = require('electron');
+    if (electron?.net?.fetch) return (url, init) => electron.net.fetch(url, init);
+  } catch {}
+  return globalThis.fetch;
+}
+
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned';
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const FIELDS = 'id,etag,summary,status,start,end,organizer(self),eventType,recurrence,recurringEventId,attendees(self),attendeesOmitted,locked,htmlLink';
@@ -87,7 +95,7 @@ const token = (fetch, params) => request(fetch, 'https://oauth2.googleapis.com/t
   method: 'POST', body: new URLSearchParams(params),
 });
 
-async function connect(client, open, signal, fetch = globalThis.fetch) {
+async function connect(client, open, signal, fetch = defaultFetch()) {
   const credentials = await token(fetch, await authorize(client, open, signal));
   if (!credentials.refresh_token || !credentials.access_token || !credentials.scope?.split(' ').includes(SCOPE))
     throw new CalendarError('Allow calendar access and sign in again.');
@@ -99,7 +107,7 @@ async function connect(client, open, signal, fetch = globalThis.fetch) {
 }
 
 class GoogleCalendar {
-  constructor(account, fetch = globalThis.fetch) { this.account = account; this.fetch = fetch; }
+  constructor(account, fetch = defaultFetch()) { this.account = account; this.fetch = fetch; }
   async access() {
     if (this.expires > Date.now()) return this.bearer;
     this.refreshing ??= token(this.fetch, {

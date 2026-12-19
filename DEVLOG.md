@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.1 · 修复 Google Calendar 跨设备配置同步字段与系统代理兼容 / Fix Calendar OAuth sync fields & system proxy support
+
+- 排查本机 Google Calendar 连接时发现两处真实缺陷：① `calendar.cjs` 中 `decryptClientBox` 与 `signIn` 变更检测误用了 `id`/`secret` 字段名，而 `parseClient()` 实际返回 `client_id`/`client_secret`，导致跨机同步无法解密 OAuth 客户端密文；② `google-calendar.cjs` 默认使用 Node `globalThis.fetch`，在无 `HTTP_PROXY` 环境变量的 Windows 系统代理环境下无法访问 `oauth2.googleapis.com` 与 Calendar API。现统一修正字段名并默认切换为 `electron.net.fetch`。全量 137 项测试通过三轮独立验收并已校验 Windows 发布包不含 `data/` 及 SHA-256。
+- Fixed two real-world bugs in Google Calendar sync: (1) `calendar.cjs` checked `id`/`secret` instead of `client_id`/`client_secret` returned by `parseClient()`, which prevented cross-device decryption of `clientBox`; (2) `google-calendar.cjs` defaulted to Node `globalThis.fetch`, bypassing Windows system proxies—now defaults to `electron.net.fetch`. All 137 tests passed three acceptance runs and the Windows x64 package was verified.
+
 ## 2026-12-19 · v1.18.0 · 独立 Board/Page 工作台、日历跨设备同步与空仓库同步修复 / Workspace Boards & Pages, Calendar sync & empty-repo fix
 
 - 修复实机验证中发现的空 GitHub 仓库首次同步缺陷：`GitHubSyncEngine` 原先在空仓库尚无 commit 时即调用 `POST /git/blobs` 触发真实 GitHub HTTP 409；现提取 `ensureRepoInitialized()` 在首次上传任意 blob 前先经 `PUT /contents/sync-meta.json` 建立初始提交，并将桌面端 `DesktopCloud` 默认 fetch 切换为 `electron.net.fetch` 以原生兼容 Windows 系统代理。同时扩展 `test/github-sync.test.mjs` 的 mock 服务器，对空仓库 `POST /git/*` 严格返回 409 防止回归。

@@ -139,7 +139,7 @@ test('Calendar encrypts OAuth client config and syncs client + links across devi
   const wsB = new WorkspaceStore(storeB);
 
   const calA = new Calendar({
-    storage: memoryVault({ client: { id: 'client-123.apps.googleusercontent.com', secret: 'GOCSPX-synthetic-secret' }, links: {} }),
+    storage: memoryVault({ client: { client_id: 'client-123.apps.googleusercontent.com', client_secret: 'GOCSPX-synthetic-secret' }, links: {} }),
     active: () => true,
     changed: () => {},
   });
@@ -165,7 +165,7 @@ test('Calendar encrypts OAuth client config and syncs client + links across devi
   assert.ok(exported && !exported.includes('GOCSPX-synthetic-secret'));
   const box = JSON.parse(exported).clientBox;
   assert.equal(decryptClientBox(box, 'wrong-token'), null);
-  assert.equal(decryptClientBox(box, 'sync-token-1').id, 'client-123.apps.googleusercontent.com');
+  assert.equal(decryptClientBox(box, 'sync-token-1').client_id, 'client-123.apps.googleusercontent.com');
 
   const clientA = new GitHubClient({ repo: 'owner/mulanotes-cloud', branch: 'main', token: 'sync-token-1', fetchImpl: gh.fetchImpl });
   const clientB = new GitHubClient({ repo: 'owner/mulanotes-cloud', branch: 'main', token: 'sync-token-1', fetchImpl: gh.fetchImpl });

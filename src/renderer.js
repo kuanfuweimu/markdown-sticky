@@ -391,62 +391,25 @@ function drawList(animate = false) {
   if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = 'No notes here yet.'; $('noteList').append(empty); }
 }
 function report(error) { status(error.message || String(error), true); }
-function applyUpdateState(state, announce = true) {
+function applyUpdateState(state) {
   if (!state) return;
-  const prev = updateState;
   updateState = state;
-  const checkBtn = $('checkUpdate'), label = $('checkUpdateLabel'), meta = $('appVersion'), toggle = $('autoUpdate');
   const banner = $('updateBanner'), text = $('updateText'), action = $('updateAction');
-  if (toggle) toggle.checked = !!state.autoUpdate;
-  if (meta) meta.textContent = state.status === 'ready' && state.latestVersion ? `v${state.latestVersion}` : (state.currentVersion ? `v${state.currentVersion}` : '');
+  if (!banner || !text || !action) return;
   const dismissed = !!state.latestVersion && state.dismissedVersion === state.latestVersion;
-  const pct = Number.isFinite(state.progress) ? ` ${state.progress}%` : '';
 
-  if (state.status === 'checking') {
-    label.textContent = 'Checking for updates…';
-    checkBtn.disabled = true;
-    banner.hidden = true;
-  } else if (state.status === 'downloading') {
-    label.textContent = `Downloading v${state.latestVersion}…${pct}`;
-    checkBtn.disabled = true;
-    if (state.manual && !dismissed) {
-      text.textContent = `Downloading v${state.latestVersion}…${pct}`;
-      action.hidden = true;
-      banner.hidden = false;
-    } else {
-      banner.hidden = true;
-    }
-  } else if (state.status === 'ready') {
-    label.textContent = 'Restart to update';
-    checkBtn.disabled = false;
-    if (!dismissed) {
-      text.textContent = `v${state.latestVersion} ready`;
-      action.textContent = 'Restart to update';
-      action.hidden = false;
-      banner.hidden = false;
-    } else {
-      banner.hidden = true;
-    }
-  } else if (state.status === 'available') {
-    label.textContent = state.canInstall ? `Download v${state.latestVersion}` : `View v${state.latestVersion} on GitHub`;
-    checkBtn.disabled = false;
-    if (!dismissed && (state.canInstall || state.manual)) {
-      text.textContent = `v${state.latestVersion} available`;
-      action.textContent = state.canInstall ? 'Download' : 'View release';
-      action.hidden = false;
-      banner.hidden = false;
-    } else {
-      banner.hidden = true;
-    }
+  if (state.status === 'ready' && !dismissed) {
+    text.textContent = `v${state.latestVersion} ready`;
+    action.textContent = 'Restart to update';
+    action.hidden = false;
+    banner.hidden = false;
+  } else if (state.status === 'available' && !dismissed && state.canInstall) {
+    text.textContent = `v${state.latestVersion} available`;
+    action.textContent = 'Download';
+    action.hidden = false;
+    banner.hidden = false;
   } else {
-    label.textContent = 'Check for updates';
-    checkBtn.disabled = false;
     banner.hidden = true;
-  }
-
-  if (announce && state.manual && prev?.status !== state.status) {
-    if (state.status === 'up-to-date') status(`Up to date (v${state.currentVersion})`);
-    else if (state.status === 'error' && state.error) status(`Update failed: ${state.error}`, true);
   }
 }
 async function handleUpdatePrimaryAction() {
@@ -540,10 +503,8 @@ bind('insertImage', async () => {
   const items = await api.pickImage?.();
   if (items?.length) insertImageNodes(items);
 });
-bind('checkUpdate', () => { dismiss($('menu')); return handleUpdatePrimaryAction(); });
 bind('updateAction', handleUpdatePrimaryAction);
-bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s, false)));
-$('autoUpdate').onchange = () => { api.updateSetAuto?.($('autoUpdate').checked)?.then(s => applyUpdateState(s, false))?.catch(report); };
+bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s)));
 $('helpDialog').addEventListener('cancel', e => { e.preventDefault(); closeHelp(); });
 $('search').oninput = () => drawList(); $('showArchived').onchange = () => refreshList(true).catch(report);
 document.querySelectorAll('[data-format]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => format(b.dataset.format); });

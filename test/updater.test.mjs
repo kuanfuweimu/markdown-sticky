@@ -464,20 +464,15 @@ test('renderer shows update banner, saves before restart, and handles dismiss an
   await new Promise(resolve => setTimeout(resolve, 80));
 
   assert.equal(w.document.getElementById('updateBanner').hidden, true);
-  assert.equal(w.document.getElementById('appVersion').textContent, 'v1.8.0');
+  assert.equal(w.document.getElementById('checkUpdate'), null);
+  assert.equal(w.document.getElementById('autoUpdate'), null);
 
-  // Manual check up-to-date announces in status bar
-  w.document.getElementById('checkUpdate').click();
-  await new Promise(resolve => setTimeout(resolve, 30));
-  assert.equal(w.document.getElementById('status').textContent, 'Up to date (v1.8.0)');
-
-  // Ready state reveals the banner and updates the menu button
+  // Ready state reveals the banner automatically
   state = { ...state, status: 'ready', latestVersion: '1.9.0', manual: false, dismissedVersion: null };
   pushUpdate(state);
   assert.equal(w.document.getElementById('updateBanner').hidden, false);
   assert.equal(w.document.getElementById('updateText').textContent, 'v1.9.0 ready');
   assert.equal(w.document.getElementById('updateAction').textContent, 'Restart to update');
-  assert.equal(w.document.getElementById('checkUpdateLabel').textContent, 'Restart to update');
 
   // Unsaved edits must save before triggering restart; a save error blocks restart
   const heading = w.document.querySelector('.tiptap h1');
@@ -500,13 +495,6 @@ test('renderer shows update banner, saves before restart, and handles dismiss an
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(dismissCalls, 1);
   assert.equal(w.document.getElementById('updateBanner').hidden, true);
-
-  // Toggling auto-update persists preference
-  const toggle = w.document.getElementById('autoUpdate');
-  toggle.checked = false;
-  toggle.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(autoCalls, [false]);
   assert.deepEqual(errors, []);
   w.close();
 });

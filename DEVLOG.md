@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-19 · v1.18.3 · 精简更新菜单，默认常开自动更新 / Remove manual update buttons, always-on auto-update
+
+- 按用户截图反馈移除 `⋯` 菜单底部的 `#checkUpdate` 与 `#autoUpdate` 控件，保留静默下载、SHA-256 校验、就绪横幅与退出自动应用，并将后台轮询间隔缩短至 1 小时。全量 138 项测试通过三轮独立验收，已构建并发布 Windows x64 包。
+- Removed `#checkUpdate` and `#autoUpdate` from the `⋯` menu per user feedback, keeping silent background downloads, SHA-256 verification, ready banner, and apply-on-quit with a 1-hour check interval. All 138 tests passed three acceptance runs and the Windows x64 package was built and published.
+
 ## 2026-12-19 · v1.18.2 · 修复大量便签下 O(N²) 同步读盘导致的界面卡顿 / Fix O(N²) disk-read freeze at 400+ notes
 
 - 实机排查发现导入 429 条 Notion 便签/看板卡片后主进程 CPU 飙升约 60 秒并导致切窗卡死：根因在于 `workspace-store.cjs`、`cloud-desktop.cjs` 与 `src/github-sync.js` 均在遍历全部便签的循环内反复调用 `store.read(id)` / `snapshot()`，而每次 `store.read()` 又触发全目录 `store.sync()` 读取并 SHA-256 校验全部 429 个文件，单次切窗即产生 36 万余次主线程同步读盘，外加 `setBase` 逐条 `fsyncSync` 写 `cloud-state.json`。

@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.18.3 — 2026-12-19
+
+- 移除 `⋯` 菜单底部的 `Check for updates` 按钮和 `Auto-update` 复选框，默认始终开启后台自动更新（启动后与每小时静默检测下载，就绪后自动在退出时或点击横幅完成更新）。
+- Removed the `Check for updates` button and `Auto-update` checkbox from the `⋯` menu; automatic background updates are now always enabled by default (checking after launch and hourly).
+
 ## 1.18.2 — 2026-12-19
 
 - **修复数百条便签/卡片下切换窗口严重卡顿的问题（性能数量级优化）**：

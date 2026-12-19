@@ -30,6 +30,7 @@ jobs:
 
       - name: Build & test mobile PWA
         run: |
+          npm run build
           npm run build:pages
           node --test test/mobile.test.mjs test/github-sync.test.mjs
 

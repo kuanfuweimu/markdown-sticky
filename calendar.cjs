@@ -148,13 +148,16 @@ class Calendar {
         if (clientChanged) this.onSyncDirty();
       });
       this.poll();
+      this.refreshSnapshot(true).catch(() => {});
     } finally { this.authorizing = null; }
   }
   disconnect() {
     this.authorizing?.abort();
     return this.run(() => {
-      this.commit({ links: this.data.links, client: this.data.client });
+      const hadSnapshot = !!this.data.eventsSnapshot;
+      this.commit({ links: this.data.links, client: this.data.client, tombstones: this.data.tombstones });
       this.api = null; this.errors.clear(); this.changed();
+      if (hadSnapshot) this.onSyncDirty();
     });
   }
   requireAccount(link) {
@@ -176,15 +179,8 @@ class Calendar {
       return link.owner === this.data.account.sub && link.eventId === eventId && this.active(id);
     });
   }
-  async overview(start, end) {
-    this.requireAccount();
-    const range = schedule({ title: '', start, end });
-    if (range.start.length === 10 || Date.parse(end) - Date.parse(start) > 170 * 3600000) fail('Choose up to one week.');
-    const account = this.data.account;
-    const events = await this.api.list(range.start, range.end, true);
-    if (account !== this.data.account) fail('Account changed.');
-    // Projection for the calendar window with editable description synced two-way / 日历视图投影并支持双向编辑内容
-    return events.flatMap(e => {
+  projectEvents(events) {
+    return (events || []).flatMap(e => {
       if (!e.id || e.status === 'cancelled') return [];
       try {
         const value = schedule({ title: String(e.summary || '').replace(/[\r\n]+/g, ' ').slice(0, 1024),
@@ -194,6 +190,68 @@ class Calendar {
         return [{ id: e.id, ...value, description, etag: e.etag || null, editable, linked: !!this.noteFor(e.id) }];
       } catch { return []; }
     });
+  }
+  stripForSnapshot(items) {
+    return (items || []).map(({ id, title, start, end, description, editable, linked }) => ({
+      id, title, start, end, description: description || '', editable: editable !== false, linked: !!linked,
+    }));
+  }
+  saveSnapshot(nextSnapshot) {
+    const prev = this.data.eventsSnapshot;
+    const sameEvents = prev && prev.email === nextSnapshot.email
+      && JSON.stringify(prev.events || []) === JSON.stringify(nextSnapshot.events || []);
+    if (sameEvents) return false;
+    this.commit({ ...this.data, eventsSnapshot: nextSnapshot });
+    this.onSyncDirty();
+    return true;
+  }
+  async refreshSnapshot(force = false) {
+    if (!this.api || this.locked || this.stopped) return false;
+    const now = Date.now();
+    if (!force && this.lastSnapshotFetch && now - this.lastSnapshotFetch < 5 * 60 * 1000) return false;
+    this.lastSnapshotFetch = now;
+    const account = this.data.account;
+    if (!account) return false;
+    const from = new Date(now - 30 * 24 * 3600000).toISOString();
+    const to = new Date(now + 90 * 24 * 3600000).toISOString();
+    const raw = await this.api.list(from, to, true);
+    if (account !== this.data.account || this.stopped) return false;
+    const events = this.stripForSnapshot(this.projectEvents(raw));
+    return this.run(() => {
+      if (account !== this.data.account) return false;
+      return this.saveSnapshot({ updatedAt: Date.now(), start: from, end: to, email: account.email || '', events });
+    });
+  }
+  async overview(start, end) {
+    this.requireAccount();
+    const range = schedule({ title: '', start, end });
+    if (range.start.length === 10 || Date.parse(end) - Date.parse(start) > 170 * 3600000) fail('Choose up to one week.');
+    const account = this.data.account;
+    const events = await this.api.list(range.start, range.end, true);
+    if (account !== this.data.account) fail('Account changed.');
+    // Projection for the calendar window with editable description synced two-way / 日历视图投影并支持双向编辑内容
+    const projected = this.projectEvents(events);
+    try {
+      const stripped = this.stripForSnapshot(projected);
+      const prev = this.data.eventsSnapshot;
+      const inRange = ev => {
+        const s = ev.start.length === 10 ? ev.start + 'T00:00:00Z' : ev.start;
+        const e = ev.end.length === 10 ? ev.end + 'T00:00:00Z' : ev.end;
+        return Date.parse(s) < Date.parse(range.end) && Date.parse(e) > Date.parse(range.start);
+      };
+      const kept = (prev?.events || []).filter(ev => !inRange(ev));
+      const byId = new Map();
+      for (const ev of [...kept, ...stripped]) byId.set(ev.id, ev);
+      const merged = [...byId.values()].sort((a, b) => String(a.start).localeCompare(String(b.start)) || String(a.id).localeCompare(String(b.id)));
+      this.saveSnapshot({
+        updatedAt: Date.now(),
+        start: prev?.start && prev.start < range.start ? prev.start : range.start,
+        end: prev?.end && prev.end > range.end ? prev.end : range.end,
+        email: account.email || '',
+        events: merged,
+      });
+    } catch {}
+    return projected;
   }
   async updateEventContent(eventId, content, etag = null) {
     this.requireAccount();
@@ -210,11 +268,47 @@ class Calendar {
         throw e;
       }
     }
+    const savedDesc = typeof updated?.description === 'string' ? updated.description : content;
+    if (this.data.eventsSnapshot?.events?.length) {
+      const nextEvents = this.data.eventsSnapshot.events.map(ev =>
+        ev.id === eventId ? { ...ev, description: savedDesc } : ev
+      );
+      try {
+        this.saveSnapshot({ ...this.data.eventsSnapshot, updatedAt: Date.now(), events: nextEvents });
+      } catch {}
+    }
     return {
       id: updated?.id || eventId,
-      description: typeof updated?.description === 'string' ? updated.description : content,
+      description: savedDesc,
       etag: updated?.etag || null,
     };
+  }
+  async flushPendingContentEdits() {
+    if (!this.api || this.locked || this.stopped) return;
+    const pending = this.data.pendingContentEdits;
+    if (!pending || typeof pending !== 'object') return;
+    const entries = Object.entries(pending);
+    if (!entries.length) return;
+    for (const [eventId, edit] of entries) {
+      if (this.stopped || !this.api) break;
+      if (!edit || typeof edit.description !== 'string') continue;
+      try {
+        const res = await this.updateEventContent(eventId, edit.description, null);
+        await this.run(() => {
+          const nextPending = { ...(this.data.pendingContentEdits || {}) };
+          const cur = nextPending[eventId];
+          if (cur && cur.updatedAt <= (edit.updatedAt || 0)) delete nextPending[eventId];
+          const applied = { ...(this.data.appliedContentEdits || {}), [eventId]: Math.max(this.data.appliedContentEdits?.[eventId] || 0, edit.updatedAt || Date.now()) };
+          let snap = this.data.eventsSnapshot;
+          if (snap?.events?.length) {
+            snap = { ...snap, updatedAt: Date.now(), events: snap.events.map(ev => ev.id === eventId ? { ...ev, description: res.description } : ev) };
+          }
+          this.commit({ ...this.data, pendingContentEdits: nextPending, appliedContentEdits: applied, eventsSnapshot: snap });
+          this.changed();
+          this.onSyncDirty();
+        });
+      } catch {}
+    }
   }
   linked(eventId) {
     return Object.entries(this.data.links).some(([id, link]) =>
@@ -334,13 +428,18 @@ class Calendar {
       };
     }
     const tombstones = this.data.tombstones || {};
+    const eventsSnapshot = this.data.eventsSnapshot || null;
+    const pendingContentEdits = this.data.pendingContentEdits || {};
     let clientBox = this.data.clientBox || null;
     if (this.data.client && secretKey && !clientBox) {
       clientBox = encryptClientBox(this.data.client, secretKey);
       try { this.commit({ ...this.data, clientBox }); } catch {}
     }
-    if (!clientBox && !Object.keys(links).length && !Object.keys(tombstones).length) return null;
-    return JSON.stringify({ schema: 1, clientBox, links, tombstones }, null, 2) + '\n';
+    if (!clientBox && !Object.keys(links).length && !Object.keys(tombstones).length && !eventsSnapshot && !Object.keys(pendingContentEdits).length) return null;
+    const out = { schema: 1, clientBox, links, tombstones };
+    if (eventsSnapshot) out.eventsSnapshot = eventsSnapshot;
+    if (Object.keys(pendingContentEdits).length) out.pendingContentEdits = pendingContentEdits;
+    return JSON.stringify(out, null, 2) + '\n';
   }
   importCloudState(rawText, secretKey) {
     if (this.locked || !rawText) return false;
@@ -386,12 +485,52 @@ class Calendar {
         changed = true;
       }
     }
+
+    let nextSnapshot = this.data.eventsSnapshot || null;
+    if (remote.eventsSnapshot && typeof remote.eventsSnapshot === 'object' && Array.isArray(remote.eventsSnapshot.events)) {
+      const rSnapTs = Number.isFinite(remote.eventsSnapshot.updatedAt) ? remote.eventsSnapshot.updatedAt : 0;
+      const lSnapTs = Number.isFinite(nextSnapshot?.updatedAt) ? nextSnapshot.updatedAt : 0;
+      if (!nextSnapshot || rSnapTs > lSnapTs) {
+        nextSnapshot = remote.eventsSnapshot;
+        changed = true;
+      }
+    }
+
+    const pendingContentEdits = { ...(this.data.pendingContentEdits || {}) };
+    const applied = this.data.appliedContentEdits || {};
+    let hasNewPendingEdits = false;
+    if (remote.pendingContentEdits && typeof remote.pendingContentEdits === 'object') {
+      for (const [eventId, edit] of Object.entries(remote.pendingContentEdits)) {
+        if (!edit || typeof edit.description !== 'string' || !Number.isFinite(edit.updatedAt)) continue;
+        if ((applied[eventId] || 0) >= edit.updatedAt) continue;
+        const localEdit = pendingContentEdits[eventId];
+        if (!localEdit || edit.updatedAt > (localEdit.updatedAt || 0)) {
+          pendingContentEdits[eventId] = { description: edit.description.slice(0, 8000), updatedAt: edit.updatedAt };
+          changed = true;
+          hasNewPendingEdits = true;
+        }
+      }
+    }
+
     if (!changed) return false;
-    this.commit({ ...this.data, client: nextClient, clientBox: nextClientBox, links, tombstones });
+    this.commit({ ...this.data, client: nextClient, clientBox: nextClientBox, links, tombstones, eventsSnapshot: nextSnapshot, pendingContentEdits });
     this.changed();
+    if (hasNewPendingEdits && this.api) {
+      this.flushPendingContentEdits().catch(() => {});
+    }
     return true;
   }
-  start() { this.poll(); this.timer = setInterval(() => this.poll(), 60000); this.timer.unref(); }
+  start() {
+    this.poll();
+    this.flushPendingContentEdits().catch(() => {});
+    this.refreshSnapshot(true).catch(() => {});
+    this.timer = setInterval(() => {
+      this.poll();
+      this.flushPendingContentEdits().catch(() => {});
+      this.refreshSnapshot(false).catch(() => {});
+    }, 60000);
+    this.timer.unref();
+  }
   stop() { this.stopped = true; clearInterval(this.timer); this.authorizing?.abort(); }
 }
 module.exports = { Calendar, schedule, vault, fromGoogle, encryptClientBox, decryptClientBox };

@@ -1,5 +1,18 @@
 # 更新日志
 
+## 1.20.0 — 2026-12-20
+
+- **移动端 PWA 新增完整 Board（看板与 Pages）与 Calendar（日历）视图，全自动双向云同步**：
+  - 手机端底部新增 iOS Liquid Glass 导航栏（**Notes** / **Board** / **Calendar**），单手一键切换便签、看板工作台与日历。
+  - **移动端 Board & Pages**：接入私有 GitHub 仓库 `workspace.json` 双向同步，支持多看板切换、横向滑动分栏看板与列快速跳转、搜索筛选、按任意单选属性分组、卡片详情弹层一键切换状态列与编辑属性（Priority、Tags、Due date、Checkbox、Text）、新建看板/列/卡片、嵌套 Pages 树浏览与新建，以及直接进入共享 Tiptap 大纲（完整保留 `1. / 1.1 / 1.1.1` 层级编号）与思维导图编辑（附一键返回 Board/Pages 横条）。
+  - **移动端 Calendar**：支持 **Agenda（月历网格 + 日程圆点 + 当日与近期日程列表）**、**Day（24 小时时间轴）**、**3 Days（三日时间轴）** 与 **Linked（仅看关联便签日程）** 筛选；点击日程可查看并编辑日程正文内容（经 GitHub 同步由桌面端自动回写 Google Calendar），关联便签一键跳转打开。
+  - **桌面端日历快照云同步增强**：`calendar.cjs` 新增前后 120 天（-30d ~ +90d）Google Calendar 日程快照同步至私有仓库 `calendar-sync.json`（不含参与者及 OAuth 令牌），并自动消化移动端写回的日程正文编辑（`pendingContentEdits`）。
+- **Added full Mobile PWA Board (Kanban & Pages) and Calendar views with automatic two-way cloud sync**:
+  - Added a neutral iOS Liquid Glass bottom tab bar (**Notes** / **Board** / **Calendar**) for one-handed mobile switching.
+  - **Mobile Board & Pages**: two-way `workspace.json` GitHub sync with multi-board tabs, horizontally swipeable snap columns, column jump pills, search & group-by switching, card detail sheet with 1-tap column/status moves and property editing, nested Pages tree, and seamless opening in the shared Tiptap Outline (`1. / 1.1 / 1.1.1`) & Mind Map editor with a back strip.
+  - **Mobile Calendar**: **Agenda** (month grid with event dots + daily/upcoming list), **Day**, and **3 Days** timeline views plus **Linked** filter, two-way event content editing (flushed to Google Calendar via Desktop), and one-tap jump to linked notes.
+  - **Desktop Calendar snapshot sync**: `calendar.cjs` now syncs a rolling 120-day Google Calendar snapshot (`eventsSnapshot`, excluding attendees/tokens) into private `calendar-sync.json` and automatically flushes mobile `pendingContentEdits` back to Google Calendar.
+
 ## 1.19.0 — 2026-12-19
 
 - **日历日程支持正文内容双向同步，精简详情弹窗**：

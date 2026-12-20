@@ -1,10 +1,13 @@
 import { BrowserStore, BrowserAssets } from './browser-store.js';
+import { BrowserWorkspace } from './browser-workspace.js';
+import { BrowserCalendar } from './browser-calendar.js';
+import { initMobileViews } from './mobile-views.js';
 import { CloudClient, SyncEngine } from './cloud-sync.js';
 import { GitHubClient, GitHubSyncEngine, normalizeRepo, normalizeBranch } from './github-sync.js';
 import { ShareClient } from './share-client.js';
 import { normalizeBaseUrl } from './share-protocol.js';
 const store = new BrowserStore(localStorage), assets = new BrowserAssets(indexedDB);
-let active, engine, timer, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
+let active, engine, timer, mobileViews, workspace, calendar, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
 const statusListeners = new Set();
 const shareAutoTimers = new Map();
 const deviceToken = () => localStorage.getItem('markdown-sticky:device-token');
@@ -51,7 +54,8 @@ function scheduleShareAutoUpdate(id) {
 }
 const current = () => {
   const n = store.read(active); if (n && !n.deleted) return n;
-  active = store.list().find(n => !n.archived)?.id || store.create().id;
+  const all = store.list().filter(item => !item.archived);
+  active = (all.find(item => !workspace?.isInWorkspace(item.id)) || all[0] || store.create()).id;
   return store.read(active);
 };
 function select(id) { active = id; localStorage.setItem('markdown-sticky:active', id); return current(); }
@@ -70,6 +74,23 @@ async function image(payload) {
 async function start() {
   await assets.init();
   store.asset = name => assets.get(name); store.storeAsset = (name, bytes) => assets.put(name, bytes);
+  workspace = new BrowserWorkspace(localStorage, store, { onDirty: schedule });
+  calendar = new BrowserCalendar(localStorage, store, { onDirty: schedule });
+  store.extraHandlers = {
+    extraFiles() {
+      const out = {};
+      const ws = workspace.exportCloudJson();
+      if (typeof ws === 'string') out['workspace.json'] = ws;
+      const cal = calendar.exportCloudJson();
+      if (typeof cal === 'string') out['calendar-sync.json'] = cal;
+      return out;
+    },
+    applyExtraFile(name, text) {
+      if (name === 'workspace.json') return workspace.importCloudJson(text);
+      if (name === 'calendar-sync.json') return calendar.importCloudJson(text);
+      return false;
+    },
+  };
   const configureEngine = () => {
     if (hasGitHub()) {
       engine = new GitHubSyncEngine({
@@ -126,14 +147,35 @@ async function start() {
   fitViewport(); window.visualViewport?.addEventListener('resize', fitViewport); window.addEventListener('resize', fitViewport);
   window.notes = {
     platform: 'web', resolveImage: name => assets.urls.get(name) || '',
-    load: async () => current(), list: async () => store.list(),
+    load: async () => current(),
+    list: async () => store.list().map(n => ({ ...n, inWorkspace: workspace.isInWorkspace(n.id) })),
     save: (content, revision) => { try { const r = store.save(active, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
     meta: async patch => { const n = store.update(active, patch); schedule(); if (patch && 'tone' in patch) scheduleShareAutoUpdate(active); return n; },
     new: async () => { const n = store.create(); select(n.id); schedule(); return n; },
     switch: async id => { if (store.read(id)?.archived) store.update(id, { archived: false }); schedule(); return select(id); },
     onChanged: fn => store.onChanged(fn),
     archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select(store.list().find(n => !n.archived)?.id || store.create().id) : null; schedule(); return { next }; },
-    delete: async (id = active) => { store.remove(id); const next = id === active ? current() : null; schedule(); return { next }; },
+    delete: async (id = active) => { store.remove(id); workspace.onNoteDeleted(id); const next = id === active ? current() : null; schedule(); return { next }; },
+    showWorkspace: async (target = null) => { mobileViews?.openTab('board', target); },
+    showSchedule: async () => { mobileViews?.openTab('calendar'); },
+    workspaceBoards: async () => {
+      const s = workspace.snapshot();
+      return { boards: s.boards, currentItem: s.items[active] || null };
+    },
+    workspaceAttach: async (payload = {}) => {
+      if (payload.mode === 'page') {
+        workspace.attachNoteToPages(active, payload.parentId || null);
+      } else if (payload.mode === 'board' && payload.boardId) {
+        workspace.attachNoteToBoard(active, payload.boardId, payload.columnId);
+      } else {
+        throw Error('Choose a Board or Pages destination');
+      }
+      if (payload.open) mobileViews?.openTab('board', { noteId: active });
+      return { ok: true };
+    },
+    syncNow: async () => enabled() ? engine.sync() : currentCloudStatus(),
+    mobileWorkspace: workspace,
+    mobileCalendar: calendar,
     saveImage: image, pickImage: async () => Promise.all((await pick('image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif', true)).map(async f => image({ bytes: new Uint8Array(await f.arrayBuffer()), mime: f.type }))),
     external: async url => { if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer'); },
     cloudStatus: async () => currentCloudStatus(),
@@ -191,11 +233,29 @@ async function start() {
       return { configured: true, url: ctx.url, share: null, dirty: false };
     },
   };
-  window.addEventListener('storage', event => { if (event.key?.startsWith('markdown-sticky:note:')) { store.notify(); schedule(); } });
+  window.addEventListener('storage', event => {
+    if (event.key?.startsWith('markdown-sticky:note:')) { store.notify(); schedule(); }
+    else if (event.key === 'markdown-sticky:workspace') { workspace.data = workspace.load(); workspace.notify(); }
+    else if (event.key === 'markdown-sticky:calendar-sync') { calendar.data = calendar.load(); calendar.notify(); }
+  });
   window.addEventListener('online', schedule);
   window.addEventListener('focus', schedule);
   setInterval(() => { if (enabled() && document.visibilityState === 'visible') engine.sync().catch(() => {}); }, 15000);
   await import('./renderer.js');
+  mobileViews = initMobileViews({
+    workspace,
+    calendar,
+    store,
+    openNote: id => {
+      if (store.read(id)?.archived) store.update(id, { archived: false });
+      const data = select(id);
+      window.dispatchEvent(new CustomEvent('mulanotes:open-note', { detail: data }));
+      schedule();
+    },
+    syncNow: () => enabled() ? engine.sync() : Promise.resolve(currentCloudStatus()),
+    openCloudDialog: () => document.getElementById('cloudSettings')?.click(),
+    getCloudStatus: () => currentCloudStatus(),
+  });
   if (incomingPair) pairDevice(incomingPair).catch(error => state({ state: 'error', message: error.message }));
   if ('serviceWorker' in navigator) {
     let swReg = null;

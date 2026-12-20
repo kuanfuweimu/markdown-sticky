@@ -53,6 +53,7 @@ function setTone(tone) {
   $('tone').value = note.tone; $('toneValue').textContent = note.tone + '%';
   document.querySelectorAll('[data-tone]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.tone) === note.tone)));
   const dark = palette(note.tone).dark, theme = $('theme');
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   theme.classList.toggle('isDark', dark); theme.setAttribute('aria-pressed', String(dark));
   theme.title = dark ? 'Light mode · Ctrl+Shift+L' : 'Dark mode · Ctrl+Shift+L'; theme.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode');
 }
@@ -597,6 +598,13 @@ document.addEventListener('change', e => {
   if (e.target.matches?.('input[type=checkbox]')) play(e.target, e.target.checked
     ? [{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: .6 }, { transform: 'scale(1)' }]
     : [{ transform: 'scale(.85)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+});
+window.addEventListener('mulanotes:open-note', e => {
+  const data = e?.detail;
+  if (!data || !data.id) return;
+  if (note && data.id === note.id) return;
+  if (!prepareClose()) return;
+  showNote(data);
 });
 api.load().then(data => {
   showNote(data, true);

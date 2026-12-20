@@ -23,6 +23,8 @@ export class BrowserStore {
   setLastCommit(sha) { if (sha) this.storage.setItem('markdown-sticky:gh-commit', sha); else this.storage.removeItem('markdown-sticky:gh-commit'); }
   extraBases() { try { return JSON.parse(this.storage.getItem('markdown-sticky:gh-extra-bases') || '{}') || {}; } catch { return {}; } }
   setExtraBase(name, record) { const all = this.extraBases(); all[name] = record; this.storage.setItem('markdown-sticky:gh-extra-bases', JSON.stringify(all)); }
+  extraFiles() { return this.extraHandlers?.extraFiles?.() || {}; }
+  applyExtraFile(name, text) { return this.extraHandlers?.applyExtraFile?.(name, text) || false; }
   resetSyncState() {
     const keys = [];
     for (let i = 0; i < this.storage.length; i++) {

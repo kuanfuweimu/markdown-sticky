@@ -1,5 +1,21 @@
 # 开发日志
 
+## 2026-12-20 · v1.20.0 · 移动端 PWA 新增 Board 看板与 Calendar 日历视图及双向云同步 / Mobile PWA Board & Calendar views with two-way cloud sync
+
+- **桌面端日历快照与双向编辑同步（`calendar.cjs`）**：
+  - 提取 `projectEvents()` / `stripForSnapshot()`，在 `start()`、`signIn()`、`overview()`、`updateEventContent()` 中维护前后 120 天（-30d ~ +90d）的 Google Calendar 投影快照 `eventsSnapshot`（仅含 `id/title/start/end/description/editable/linked`，排除参与者与 OAuth 令牌），仅在日程集合发生实际变化时写入 `calendar-sync.json` 并触发云同步。
+  - 在 `calendar-sync.json` 增设 `pendingContentEdits` 字段，桌面端拉取到移动端编辑的日程正文后自动调用 `flushPendingContentEdits()` 写回 Google Calendar 并清理队列，避免移动端直接调用存在 CORS 限制的 `oauth2.googleapis.com/token` 接口，同时保证无 VPN / 离线环境下也能秒开日历。
+- **浏览器端数据层与 GitHub 扩展同步（`src/browser-workspace.js`、`src/browser-calendar.js`、`src/browser-store.js`、`src/browser-entry.js`）**：
+  - 新增纯浏览器端 `BrowserWorkspace`（与桌面端 `workspace-store.cjs` 保持相同 schema 与按 `updatedAt` 的 LWW 合并语义，且首次未同步前不生成本地 `default-board` 防止覆盖桌面数据）与 `BrowserCalendar`（融合 `eventsSnapshot` 与 `links`，支持离线展示与 `pendingContentEdits` 排队写回）。
+  - 在 `BrowserStore` 打通 `extraFiles()` / `applyExtraFile()`，接入 `GitHubSyncEngine` 原子提交，同时在 `window.notes.list()` 标注 `inWorkspace` 与桌面端保持一致。
+- **移动端 Board / Pages / Calendar 视图与样式（`src/mobile-views.js`、`web/mobile.css`、`src/renderer.js`）**：
+  - 新增底部三标签 Liquid Glass 导航栏（`Notes` / `Board` / `Calendar`）、看板列快速跳转与横向吸附滑动列、卡片详情与一键切列/改属性弹层、Pages 树与返回横条，以及日历 Agenda / Day / 3 Days 视图（复用 `src/schedule-layout.js`）与日程详情编辑弹层。
+  - 在 `test/mobile.test.mjs` 新增桌面 ↔ GitHub ↔ 移动端完整双向闭环集成测试，全量 140 项测试通过三轮独立验收（`npm run verify`），构建并发布 Windows x64 包（`v1.20.0`）及推送自动触发 GitHub Pages 移动端 PWA 更新。未通过桌面或浏览器 UI 自动化操作实机窗口。
+- **Desktop Calendar snapshot sync & mobile PWA Board/Calendar views**:
+  - Extended `calendar.cjs` with a rolling 120-day `eventsSnapshot` (excluding attendees and OAuth secrets) and `pendingContentEdits` queue flushed to Google Calendar on Desktop sync, avoiding browser CORS constraints on Google's token endpoint and enabling instant offline/no-VPN viewing on mobile.
+  - Added `src/browser-workspace.js`, `src/browser-calendar.js`, and `src/mobile-views.js`, wired `extraFiles`/`applyExtraFile` into `BrowserStore` and `src/browser-entry.js`, and styled the mobile iOS Liquid Glass bottom tab bar, swipeable Kanban boards, nested Pages, and Agenda/Day/3-Days Calendar in `web/mobile.css`.
+  - Added end-to-end Desktop ↔ GitHub ↔ Mobile Board/Pages/Calendar sync test in `test/mobile.test.mjs`; all 140 tests passed 3 consecutive acceptance passes, Windows x64 archive was verified without `data/`, and GitHub Release `v1.20.0` + GitHub Pages mobile PWA deploy were triggered. No desktop or browser UI automation was used.
+
 ## 2026-12-19 · v1.19.0 · 日历日程正文双向同步与工作台顶栏 UI 修复 / Two-way Calendar event content & Workspace topbar UI fix
 
 - **日历日程正文双向同步**：

@@ -1,15 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
+import { createHash, randomUUID } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { IDBFactory } from 'fake-indexeddb';
+import { NoteStore } from '../store.cjs';
+import { WorkspaceStore } from '../workspace-store.cjs';
+import { Calendar } from '../calendar.cjs';
+import { DesktopAdapter } from '../cloud-desktop.cjs';
+import { GitHubClient, GitHubSyncEngine } from '../src/github-sync.js';
+const sha1 = data => createHash('sha1').update(data).digest('hex');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function setup(t) {
   const errors = [], vc = new VirtualConsole(); vc.on('jsdomError', e => { if (!e.message.includes('HTMLCanvasElement')) errors.push(e.message); });
   const dom = new JSDOM(fs.readFileSync('mobile-dist/index.html', 'utf8'), { url: 'https://mobile.test', pretendToBeVisual: true, runScripts: 'outside-only', virtualConsole: vc });
   const w = dom.window;
   w.indexedDB = new IDBFactory(); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder;
+  Object.defineProperty(w, 'crypto', { value: globalThis.crypto, configurable: true });
   w.AbortSignal = AbortSignal; w.URL.createObjectURL = () => 'blob:https://mobile.test/synthetic'; w.URL.revokeObjectURL = () => {};
   w.Range.prototype.getClientRects = () => []; w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
   w.HTMLElement.prototype.scrollIntoView = () => {}; w.HTMLDialogElement.prototype.showModal = function() { this.open = true; }; w.HTMLDialogElement.prototype.close = function() { this.open = false; };
@@ -85,4 +94,219 @@ test('PWA manifest has genuine 192/512 icons, offline install rejects login redi
   let intercepted = false; handlers.fetch({ request: new Request('https://mobile.test/api/notes'), respondWith: () => { intercepted = true; } }); assert.equal(intercepted, false);
   context.fetch = async () => { throw Error('offline'); };
   let served; handlers.fetch({ request: new Request('https://mobile.test/'), respondWith: p => { served = p; } }); assert.equal(await (await served).text(), 'shell');
+});
+
+function createMockGitHubRepo({ repo = 'owner/mulanotes-cloud', branch = 'main', token = 'ghp_mobile_test_token' } = {}) {
+  const blobs = new Map(), trees = new Map(), commits = new Map(), refs = new Map();
+  const storeBlob = buf => { const b = Buffer.from(buf); const id = sha1(Buffer.concat([Buffer.from(`blob ${b.length}\0`, 'utf8'), b])); blobs.set(id, b); return id; };
+  const storeTree = map => { const s = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])); const id = sha1(JSON.stringify(s)); trees.set(id, new Map(s)); return id; };
+  const storeCommit = ({ treeSha, parents, message }) => { const id = sha1(JSON.stringify({ treeSha, parents, message, seq: commits.size })); commits.set(id, { treeSha, parents, message }); return id; };
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json' } });
+
+  const fetchImpl = async (url, options = {}) => {
+    const auth = options.headers?.Authorization || options.headers?.authorization;
+    if (auth !== 'Bearer ' + token) return json({ message: 'Unauthorized' }, 401);
+    const p = new URL(url).pathname.slice(`/repos/${repo}`.length);
+    const m = (options.method || 'GET').toUpperCase();
+    if (p === '' && m === 'GET') return json({ full_name: repo, private: true, default_branch: branch, html_url: `https://github.com/${repo}` });
+    if (p === `/git/ref/heads/${branch}` && m === 'GET') return refs.has(branch) ? json({ object: { sha: refs.get(branch) } }) : json({ message: 'Empty' }, 409);
+    if (p === '/contents/sync-meta.json' && m === 'PUT') {
+      const body = JSON.parse(options.body);
+      const bSha = storeBlob(Buffer.from(body.content, 'base64'));
+      const tSha = storeTree(new Map([['sync-meta.json', bSha]]));
+      const cSha = storeCommit({ treeSha: tSha, parents: [], message: body.message });
+      refs.set(branch, cSha);
+      return json({ commit: { sha: cSha, tree: { sha: tSha } } }, 201);
+    }
+    if (m === 'POST' && refs.size === 0) return json({ message: 'Git Repository is empty.' }, 409);
+    if (p === '/git/blobs' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      return json({ sha: storeBlob(body.encoding === 'base64' ? Buffer.from(body.content, 'base64') : Buffer.from(body.content, 'utf8')) }, 201);
+    }
+    if (p === '/git/trees' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      const map = body.base_tree ? new Map(trees.get(body.base_tree)) : new Map();
+      for (const e of body.tree || []) {
+        if (e.sha === null) map.delete(e.path);
+        else if (typeof e.content === 'string') map.set(e.path, storeBlob(Buffer.from(e.content, 'utf8')));
+        else map.set(e.path, e.sha);
+      }
+      return json({ sha: storeTree(map) }, 201);
+    }
+    if (p === '/git/commits' && m === 'POST') {
+      const body = JSON.parse(options.body);
+      return json({ sha: storeCommit({ treeSha: body.tree, parents: body.parents || [], message: body.message }) }, 201);
+    }
+    if (p === `/git/refs/heads/${branch}` && m === 'PATCH') {
+      const body = JSON.parse(options.body);
+      refs.set(branch, body.sha);
+      return json({ object: { sha: body.sha } });
+    }
+    let match;
+    if ((match = p.match(/^\/git\/commits\/([a-f0-9]+)$/)) && m === 'GET') return json({ sha: match[1], tree: { sha: commits.get(match[1]).treeSha } });
+    if ((match = p.match(/^\/git\/trees\/([a-f0-9]+)$/)) && m === 'GET') return json({ tree: [...trees.get(match[1]).entries()].map(([filePath, sha]) => ({ path: filePath, type: 'blob', sha })) });
+    if ((match = p.match(/^\/git\/blobs\/([a-f0-9]+)$/)) && m === 'GET') return json({ encoding: 'base64', content: blobs.get(match[1]).toString('base64') });
+    return json({ message: 'Not found' }, 404);
+  };
+  return { fetchImpl, repo, branch, token };
+}
+
+test('mobile Board, Pages and Calendar sync two-way with Desktop via GitHub cloud sync', async t => {
+  fs.mkdirSync('work/test-mobile-sync', { recursive: true });
+  const root = fs.mkdtempSync(path.resolve('work/test-mobile-sync/desk-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const gh = createMockGitHubRepo();
+  const deskStore = new NoteStore(root);
+  const deskWs = new WorkspaceStore(deskStore);
+  const boardId = deskWs.snapshot().boards[0].id;
+  deskWs.updateBoard(boardId, { name: 'Mobile Tasks' });
+  const { note: cardNote } = deskWs.createCard(boardId, { columnId: 'todo', title: 'Ship Mobile Board' });
+  deskStore.save(cardNote.id, '# Ship Mobile Board\n\n- [ ] Verify board\n  - Subcheck\n- [x] Build UI', cardNote.revision);
+  const { note: pageNote } = deskWs.createPage({ title: 'Architecture Notes' });
+  deskStore.save(pageNote.id, '# Architecture Notes\n\n- Alpha\n  - Beta', pageNote.revision);
+
+  const todayDate = new Date();
+  const todayStr = [todayDate.getFullYear(), String(todayDate.getMonth() + 1).padStart(2, '0'), String(todayDate.getDate()).padStart(2, '0')].join('-');
+  const evtStart = new Date(`${todayStr}T10:00:00`).toISOString();
+  const evtEnd = new Date(`${todayStr}T11:00:00`).toISOString();
+  const googlePatchCalls = [];
+  let calVaultState = {
+    account: { sub: 'sub-1', email: 'me@example.test', refresh_token: 'rt', client: { client_id: 'c.apps.googleusercontent.com', client_secret: 's' } },
+    links: {},
+  };
+  const deskCal = new Calendar({
+    storage: {
+      read: () => structuredClone(calVaultState),
+      write: next => { calVaultState = structuredClone(next); },
+    },
+    active: () => true,
+    changed: () => {},
+    google: () => ({
+      async list() {
+        return [
+          { id: 'evt_standup', etag: '"1"', organizer: { self: true }, summary: 'Morning Standup', description: 'Original agenda', start: { dateTime: evtStart }, end: { dateTime: evtEnd } },
+          { id: 'evt_linked', etag: '"2"', organizer: { self: true }, summary: 'Review Page', description: '', start: { date: todayStr }, end: { date: new Date(Date.parse(todayStr + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) } },
+        ];
+      },
+      async updateDescription(eventId, description) {
+        googlePatchCalls.push({ eventId, description });
+        return { id: eventId, description, etag: '"3"' };
+      },
+    }),
+  });
+  deskCal.put(pageNote.id, {
+    eventId: 'evt_linked',
+    owner: 'sub-1',
+    email: 'me@example.test',
+    value: { title: 'Review Page', start: todayStr, end: new Date(Date.parse(todayStr + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) },
+    base: { title: 'Review Page', start: todayStr, end: new Date(Date.parse(todayStr + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) },
+  });
+  await deskCal.refreshSnapshot(true);
+
+  const deskEngine = new GitHubSyncEngine({
+    adapter: new DesktopAdapter(deskStore, () => {}, { workspace: deskWs, calendar: deskCal, getSecretKey: () => gh.token }),
+    client: new GitHubClient({ repo: gh.repo, branch: gh.branch, token: gh.token, fetchImpl: gh.fetchImpl }),
+    uuid: randomUUID,
+  });
+  await deskEngine.sync();
+
+  // Boot mobile PWA and connect to the same GitHub repo
+  const { w } = await setup(t);
+  const $ = id => w.document.getElementById(id);
+  w.fetch = gh.fetchImpl;
+  await w.notes.cloudConfigure({ repo: gh.repo, branch: gh.branch, token: gh.token });
+  await w.notes.syncNow();
+
+  // 1. Open Board tab -> sees synced board, columns, card with 1/2 todo badge
+  $('mTabBoard').click();
+  await delay(30);
+  assert.equal($('mobileWorkspace').hidden, false);
+  assert.match($('mBoardTabs').textContent, /Mobile Tasks/);
+  const cardEl = w.document.querySelector(`.mCard[data-note-id="${cardNote.id}"]`);
+  assert.ok(cardEl, 'synced card should render on mobile board');
+  assert.match(cardEl.textContent, /1\/2/);
+
+  // Tap card -> move from To do to Done with 1 tap
+  cardEl.click();
+  await delay(20);
+  assert.equal($('mobileCardDialog').open, true);
+  const doneChip = [...$('mCardColChips').querySelectorAll('button')].find(b => /Done/i.test(b.textContent));
+  assert.ok(doneChip);
+  doneChip.click();
+  await delay(20);
+
+  // Open card in Notes editor -> preserves hierarchical numbering 1. / 1.1 / 2. and shows Back to Board pill
+  $('mCardEditNote').click();
+  await delay(60);
+  assert.equal($('mobileBackStrip').hidden, false);
+  assert.match($('mobileBackBtn').textContent, /Mobile Tasks/);
+  const nums = [...w.document.querySelectorAll('#rich li[data-num]')].map(li => li.getAttribute('data-num'));
+  assert.deepEqual(nums, ['1.', '1.1', '2.']);
+
+  // Return to Board, open Pages tab and verify synced page
+  $('mobileBackBtn').click();
+  await delay(20);
+  assert.equal($('mobileWorkspace').hidden, false);
+  $('mPagesTabBtn').click();
+  await delay(20);
+  assert.match($('mPagesList').textContent, /Architecture Notes/);
+
+  // 2. Open Calendar tab -> sees synced events in Agenda, Day, and 3 Days views
+  $('mTabCalendar').click();
+  await delay(30);
+  assert.equal($('mobileCalendar').hidden, false);
+  assert.match($('mCalAgendaList').textContent, /Morning Standup/);
+  assert.match($('mCalAgendaList').textContent, /Review Page/);
+
+  // Switch to Day timeline view and back to Agenda
+  w.document.querySelector('[data-cal-view="day"]').click();
+  await delay(20);
+  assert.equal($('mCalGridWrap').hidden, false);
+  assert.match($('mCalHours').textContent, /Morning Standup/);
+  w.document.querySelector('[data-cal-view="3day"]').click();
+  await delay(20);
+  assert.equal($('mCalDates').querySelectorAll('.mCalDayHead').length, 3);
+  w.document.querySelector('[data-cal-view="agenda"]').click();
+  await delay(20);
+
+  // Filter Linked only
+  $('mCalFilterLinked').click();
+  await delay(20);
+  assert.doesNotMatch($('mCalAgendaList').textContent, /Morning Standup/);
+  assert.match($('mCalAgendaList').textContent, /Review Page/);
+  $('mCalFilterLinked').click();
+  await delay(20);
+
+  // Tap Morning Standup -> edit content & save -> queues two-way edit to GitHub
+  const standupBtn = w.document.querySelector('.mEventCard[data-event-id="evt_standup"]');
+  assert.ok(standupBtn);
+  standupBtn.click();
+  await delay(20);
+  assert.equal($('mobileEventDialog').open, true);
+  assert.equal($('mEventContent').value, 'Original agenda');
+  $('mEventContent').value = 'Updated from iPhone';
+  $('mEventSave').click();
+  await delay(20);
+  $('mEventDialogClose').click();
+
+  // Tap linked event -> Open Note jumps straight to linked note
+  const linkedBtn = w.document.querySelector('.mEventCard[data-event-id="evt_linked"]');
+  assert.ok(linkedBtn);
+  linkedBtn.click();
+  await delay(20);
+  assert.equal($('mEventOpenNote').hidden, false);
+  $('mEventOpenNote').click();
+  await delay(50);
+  assert.equal((await w.notes.load()).id, pageNote.id);
+  assert.match($('mobileBackBtn').textContent, /Calendar/);
+
+  // 3. Push mobile edits to GitHub -> Desktop syncs & receives board move + flushes Google Calendar edit!
+  await w.notes.syncNow();
+  await deskEngine.sync();
+  await deskCal.flushPendingContentEdits();
+
+  const deskSnap = deskWs.snapshot();
+  assert.equal(deskSnap.items[cardNote.id].props.status, 'done');
+  assert.ok(googlePatchCalls.some(c => c.eventId === 'evt_standup' && c.description === 'Updated from iPhone'));
 });

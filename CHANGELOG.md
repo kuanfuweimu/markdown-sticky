@@ -1,5 +1,10 @@
 # 更新日志
 
+## 1.20.4 — 2026-12-20
+
+- 主屏幕版竖屏时，Notes、Board 和 Calendar 的底栏按钮更靠近屏幕底部。底部安全区为 34 CSS 像素时，按钮下方留白从 40 缩到 26 像素，按钮高度保持不变。笔记列表下沿跟随底栏。
+- Lowered the Home Screen tabs in portrait, keeping the same tap targets and aligning the notes drawer with the bar.
+
 ## 1.20.3 — 2026-12-20
 
 - 调整主屏幕版 MulaNotes 的页面高度，修复部分 iPhone 竖屏下底部导航栏下方多出一条空白的问题。Notes、Board、Calendar 共用同一套高度计算，并保留 Home 指示条的安全距离。

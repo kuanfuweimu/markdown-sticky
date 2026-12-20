@@ -312,6 +312,28 @@ test('mobile Board, Pages and Calendar sync two-way with Desktop via GitHub clou
   assert.ok(googlePatchCalls.some(c => c.eventId === 'evt_standup' && c.description === 'Updated from iPhone'));
 });
 
+test('portrait Home Screen tabs lower the button edge without shrinking tap targets', () => {
+  const css = fs.readFileSync('mobile-dist/mobile.css', 'utf8');
+  const [, normal, portrait] = css.match(/--m-tab-bottom:([^;]+);[\s\S]*?@media \(display-mode:standalone\) and \(orientation:portrait\)\{[^}]*--m-tab-bottom:([^;]+);/);
+  const { window } = new JSDOM('');
+  const probe = window.document.body;
+  function bottom(rule, inset) {
+    // jsdom can evaluate CSS math once the platform inset has been supplied.
+    probe.style.paddingBottom = '';
+    probe.style.paddingBottom = rule.replaceAll('var(--m-bottom-inset)', inset + 'px');
+    return window.getComputedStyle(probe).paddingBottom;
+  }
+  assert.equal(bottom(normal, 34), '40px');
+  for (const [inset, gap] of [[0, 10], [21, 26], [34, 26], [48, 40]]) {
+    assert.equal(bottom(portrait, inset), gap + 'px');
+  }
+  assert.match(css, /\.mTabBar\{[^}]*padding:[^;]*var\(--m-tab-bottom\)/);
+  assert.match(css, /--m-tab-height:46px;/);
+  assert.match(css, /\.mTabBar button\{[^}]*min-height:var\(--m-tab-height\)/);
+  assert.match(css, /#drawer\{[^}]*bottom:calc\(7px \+ var\(--m-tab-height\) \+ var\(--m-tab-bottom\)\)/);
+  window.close();
+});
+
 test('restore only a missing top-inset-sized strip on a standalone phone', () => {
   assert.equal(standaloneHeight(812,812,874,62,true,false),874);
   assert.equal(standaloneHeight(813,813,874,62,true,false),874);

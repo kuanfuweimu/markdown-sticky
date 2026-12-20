@@ -11,6 +11,7 @@ import { WorkspaceStore } from '../workspace-store.cjs';
 import { Calendar } from '../calendar.cjs';
 import { DesktopAdapter } from '../cloud-desktop.cjs';
 import { GitHubClient, GitHubSyncEngine } from '../src/github-sync.js';
+import { standaloneHeight } from '../src/mobile-viewport.js';
 const sha1 = data => createHash('sha1').update(data).digest('hex');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function setup(t) {
@@ -311,6 +312,54 @@ test('mobile Board, Pages and Calendar sync two-way with Desktop via GitHub clou
   assert.ok(googlePatchCalls.some(c => c.eventId === 'evt_standup' && c.description === 'Updated from iPhone'));
 });
 
+test('restore only a missing top-inset-sized strip on a standalone phone', () => {
+  assert.equal(standaloneHeight(812,812,874,62,true,false),874);
+  assert.equal(standaloneHeight(813,813,874,62,true,false),874);
+  assert.equal(standaloneHeight(874,874,874,62,true,false),874);
+  assert.equal(standaloneHeight(812,812,874,0,true,false),812);
+  assert.equal(standaloneHeight(812,812,874,62,false,false),812);
+  assert.equal(standaloneHeight(812,520,874,62,true,true),520);
+  assert.equal(standaloneHeight(705,705,874,62,true,false),705);
+});
+
+test('standalone height survives tab changes, keyboard dismissal and rotation', async t => {
+  const {w} = await setup(t);
+  const root = w.document.documentElement;
+  const height = () => root.style.getPropertyValue('--mobile-height');
+  Object.defineProperty(w.navigator, 'standalone', {value:true, configurable:true});
+  Object.defineProperty(w.screen, 'width', {value:402, configurable:true});
+  Object.defineProperty(w.screen, 'height', {value:874, configurable:true});
+  w.document.body.style.paddingTop = '62px';
+  w.innerWidth = 402;
+  w.innerHeight = 812;
+  w.visualViewport = {height:812, offsetTop:0, scale:1};
+  const resize = () => w.dispatchEvent(new w.Event('resize'));
+  for (const tab of ['board','calendar','notes']) {
+    root.dataset.mobileTab = tab;
+    resize();
+    assert.equal(height(),'874px');
+  }
+  w.visualViewport.height = 490;
+  w.visualViewport.offsetTop = 22;
+  resize();
+  assert.equal(root.style.getPropertyValue('--kb-height'),'490px');
+  assert.equal(root.style.getPropertyValue('--kb-top'),'22px');
+  w.visualViewport.height = 812;
+  w.visualViewport.offsetTop = 0;
+  w.dispatchEvent(new w.Event('pageshow'));
+  assert.equal(root.classList.contains('kb-open'),false);
+  assert.equal(height(),'874px');
+  w.innerWidth = 370;
+  resize();
+  assert.equal(height(),'812px');
+  w.innerWidth = 874;
+  w.innerHeight = w.visualViewport.height = 402;
+  w.dispatchEvent(new w.Event('orientationchange'));
+  assert.equal(root.classList.contains('kb-open'),false);
+  assert.equal(height(),'402px');
+  assert.equal(root.style.getPropertyValue('--kb-top'),'');
+});
+
 test('mobile PWA locks viewport edge-to-edge for iPhone safe areas and recovers after keyboard dismiss', async t => {
   const html = fs.readFileSync('mobile-dist/index.html', 'utf8');
   const css = fs.readFileSync('mobile-dist/mobile.css', 'utf8');
@@ -319,6 +368,8 @@ test('mobile PWA locks viewport edge-to-edge for iPhone safe areas and recovers 
   assert.match(css, /position:\s*fixed/);
   assert.match(css, /safe-area-inset-top/);
   assert.match(css, /safe-area-inset-bottom/);
+  assert.match(css, /height:var\(--mobile-height,100dvh\)/);
+  assert.match(css, /\.mobile-app body\{\s*position:absolute/);
 
   const { w } = await setup(t);
   let vvHeight = 874;

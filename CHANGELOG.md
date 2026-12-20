@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.20.3 — 2026-12-20
+
+- 调整主屏幕版 MulaNotes 的页面高度，修复部分 iPhone 竖屏下底部导航栏下方多出一条空白的问题。Notes、Board、Calendar 共用同一套高度计算，并保留 Home 指示条的安全距离。
+- 从后台返回、切换横竖屏或收起键盘后重新计算可用高度。普通浏览器标签页继续使用浏览器提供的可视范围。
+- Corrected the extra bottom gap in the iPhone Home Screen layout. Notes, Board and Calendar share the same viewport sizing and recover after rotation, resume and keyboard dismissal.
+
 ## 1.20.2 — 2026-12-20
 
 - **调整桌面端与移动端看板状态圆点配色**：

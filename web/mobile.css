@@ -1,6 +1,6 @@
 /* Mobile PWA: Notes, Boards & Pages, and Calendar in neutral iOS Liquid Glass. */
 .mobile-app{
-  height:100%;
+  height:var(--mobile-height,100%);
   width:100%;
   overflow:hidden;
   overscroll-behavior:none;
@@ -29,10 +29,12 @@
   --m-cal-red-ink:#ffffff;
 }
 .mobile-app body{
-  position:fixed;
-  top:0;right:0;bottom:0;left:0;
+  position:absolute;
+  top:0;right:0;bottom:auto;left:0;
   width:auto;
-  height:auto;
+  height:var(--mobile-height,100dvh);
+  box-sizing:border-box;
+  backdrop-filter:none;
   min-height:0;
   max-height:none;
   margin:0;
@@ -45,11 +47,12 @@
   padding-bottom:0;
 }
 .mobile-app.kb-open body{
-  bottom:auto;
+  position:fixed;
   top:var(--kb-top,0px);
   height:var(--kb-height,100%);
 }
 .mobile-app.kb-open .mTabBar{display:none}
+.mobile-app.kb-open{height:100%}
 .mobile-app #pin,.mobile-app #close,.mobile-app #minimize,.mobile-app #folder,.mobile-app .menuToggle,.mobile-app #checkUpdate,.mobile-app #workspaceOpen,.mobile-app #scheduleOpen{display:none}
 .mobile-app .titlebar{min-height:54px;height:54px;-webkit-app-region:none;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
 .mobile-app .titlebar .icon{width:42px;height:42px}
@@ -135,9 +138,7 @@
   user-select:none;
 }
 @media (display-mode:standalone){
-  .mTabBar{
-    padding-bottom:calc(6px + max(env(safe-area-inset-bottom,0px),20px));
-  }
+  .mTabBar{padding-bottom:max(10px,calc(6px + env(safe-area-inset-bottom,20px)))}
 }
 .mTabBar button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;

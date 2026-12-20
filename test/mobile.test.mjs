@@ -310,3 +310,39 @@ test('mobile Board, Pages and Calendar sync two-way with Desktop via GitHub clou
   assert.equal(deskSnap.items[cardNote.id].props.status, 'done');
   assert.ok(googlePatchCalls.some(c => c.eventId === 'evt_standup' && c.description === 'Updated from iPhone'));
 });
+
+test('mobile PWA locks viewport edge-to-edge for iPhone safe areas and recovers after keyboard dismiss', async t => {
+  const html = fs.readFileSync('mobile-dist/index.html', 'utf8');
+  const css = fs.readFileSync('mobile-dist/mobile.css', 'utf8');
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /maximum-scale=1/);
+  assert.match(css, /position:\s*fixed/);
+  assert.match(css, /safe-area-inset-top/);
+  assert.match(css, /safe-area-inset-bottom/);
+
+  const { w } = await setup(t);
+  let vvHeight = 874;
+  let vvOffsetTop = 0;
+  const vvListeners = new Map();
+  w.visualViewport = {
+    get height() { return vvHeight; },
+    get offsetTop() { return vvOffsetTop; },
+    addEventListener(ev, fn) {
+      if (!vvListeners.has(ev)) vvListeners.set(ev, []);
+      vvListeners.get(ev).push(fn);
+    },
+  };
+  Object.defineProperty(w, 'innerHeight', { value: 874, configurable: true });
+  w.dispatchEvent(new w.Event('resize'));
+  assert.equal(w.document.documentElement.classList.contains('kb-open'), false);
+  // Simulate iOS keyboard opening
+  vvHeight = 520;
+  w.dispatchEvent(new w.Event('resize'));
+  assert.equal(w.document.documentElement.classList.contains('kb-open'), true);
+  assert.equal(w.document.documentElement.style.getPropertyValue('--kb-height'), '520px');
+  // Simulate iOS keyboard closing
+  vvHeight = 874;
+  w.dispatchEvent(new w.Event('resize'));
+  assert.equal(w.document.documentElement.classList.contains('kb-open'), false);
+  assert.equal(w.document.documentElement.style.getPropertyValue('--kb-height'), '');
+});

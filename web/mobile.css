@@ -1,5 +1,10 @@
 /* Mobile PWA: Notes, Boards & Pages, and Calendar in neutral iOS Liquid Glass. */
 .mobile-app{
+  height:100%;
+  width:100%;
+  overflow:hidden;
+  overscroll-behavior:none;
+  background-color:#000;
   font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   font-size:16px;
   font-optical-sizing:auto;
@@ -13,6 +18,7 @@
   --m-cal-red-ink:#171717;
 }
 .mobile-app[data-theme="light"]{
+  background-color:#fff;
   --m-cal-primary:rgba(234,232,244,.86);
   --m-cal-primary-ink:#504279;
   --m-cal-primary-edge:#8f80bb;
@@ -23,11 +29,27 @@
   --m-cal-red-ink:#ffffff;
 }
 .mobile-app body{
-  height:var(--app-height,100dvh);
+  position:fixed;
+  top:0;right:0;bottom:0;left:0;
+  width:auto;
+  height:auto;
+  min-height:0;
+  max-height:none;
+  margin:0;
+  overflow:hidden;
+  overscroll-behavior:none;
   background-color:var(--paper);
-  padding-top:env(safe-area-inset-top);
+  padding-top:env(safe-area-inset-top,0px);
+  padding-left:env(safe-area-inset-left,0px);
+  padding-right:env(safe-area-inset-right,0px);
   padding-bottom:0;
 }
+.mobile-app.kb-open body{
+  bottom:auto;
+  top:var(--kb-top,0px);
+  height:var(--kb-height,100%);
+}
+.mobile-app.kb-open .mTabBar{display:none}
 .mobile-app #pin,.mobile-app #close,.mobile-app #minimize,.mobile-app #folder,.mobile-app .menuToggle,.mobile-app #checkUpdate,.mobile-app #workspaceOpen,.mobile-app #scheduleOpen{display:none}
 .mobile-app .titlebar{min-height:54px;height:54px;-webkit-app-region:none;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
 .mobile-app .titlebar .icon{width:42px;height:42px}
@@ -44,7 +66,7 @@
 .mobile-app #hint{display:none}
 .mobile-app #menu{max-height:calc(100dvh - 150px);overflow-y:auto;right:8px;width:min(300px,calc(100vw - 16px))}
 .mobile-app .popover>button{min-height:44px;font-size:16px}
-.mobile-app #drawer{width:100%;top:calc(54px + env(safe-area-inset-top));bottom:calc(56px + env(safe-area-inset-bottom));padding:16px 20px}
+.mobile-app #drawer{width:100%;top:calc(54px + env(safe-area-inset-top,0px));bottom:calc(62px + env(safe-area-inset-bottom,0px));padding:16px 20px}
 .mobile-app #search{font-size:16px;min-height:44px}
 .mobile-app #noteList{grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
 .mobile-app .noteCard{padding:10px 10px 9px;margin:0}
@@ -104,13 +126,18 @@
   display:grid;
   grid-template-columns:repeat(3,1fr);
   gap:4px;
-  padding:6px max(10px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
-  background:color-mix(in srgb,var(--bar) 78%,transparent);
+  padding:6px max(12px,env(safe-area-inset-right,0px)) max(10px,calc(6px + env(safe-area-inset-bottom,0px))) max(12px,env(safe-area-inset-left,0px));
+  background:color-mix(in srgb,var(--bar) 82%,transparent);
   backdrop-filter:blur(28px) grayscale(1);
   border-top:1px solid var(--line);
   box-shadow:inset 0 1px 0 rgb(var(--tint)/.14);
   z-index:25;
   user-select:none;
+}
+@media (display-mode:standalone){
+  .mTabBar{
+    padding-bottom:calc(6px + max(env(safe-area-inset-bottom,0px),20px));
+  }
 }
 .mTabBar button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
@@ -131,7 +158,7 @@
 
 /* Shared Mobile View Container (Board & Calendar) */
 .mView{
-  flex:1;min-height:0;
+  flex:1 1 0;min-height:0;
   display:flex;flex-direction:column;
   overflow:hidden;
   background-color:var(--paper);
@@ -179,13 +206,13 @@
 .mSearchInput{
   flex:1;min-width:0;height:38px;padding:0 12px;
   border-radius:999px;border:1px solid var(--line);
-  background:rgb(var(--tint)/.06);color:var(--ink);font-size:14px;
+  background:rgb(var(--tint)/.06);color:var(--ink);font-size:16px;
 }
 .mSearchInput::placeholder{color:var(--muted)}
 .mSelect{
   height:38px;padding:0 10px;border-radius:999px;
   border:1px solid var(--line);
-  background:rgb(var(--tint)/.08);color:var(--ink);font-size:13px;
+  background:rgb(var(--tint)/.08);color:var(--ink);font-size:16px;
 }
 .mSelect option{background:var(--surface);color:var(--ink)}
 .mPrimaryChip{
@@ -476,7 +503,8 @@
 /* Mobile Bottom/Center Sheets (Card Detail, Event Detail, Prompt) */
 .mobile-app .mSheetDialog{
   width:min(460px,calc(100vw - 20px));
-  margin:auto;padding:18px;border-radius:20px;
+  max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);
+  margin:auto;padding:18px 18px max(18px,env(safe-area-inset-bottom,0px));border-radius:20px;
 }
 .mobile-app .mSheetDialog button.mIconBtn{
   min-height:38px;padding:0;background:rgb(var(--tint)/.08);color:var(--ink);
@@ -523,8 +551,8 @@
 .mPropKey{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mPropVal{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
 .mPropInput{
-  width:100%;height:34px;padding:4px 9px;border-radius:8px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px;
+  width:100%;height:36px;padding:4px 9px;border-radius:8px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:16px;
 }
 .mTagChip{
   display:inline-flex;align-items:center;gap:4px;
@@ -533,8 +561,8 @@
 }
 .mTagChip button{padding:0 2px;min-height:auto;background:none;color:var(--muted);font-size:13px}
 .mTagInput{
-  width:84px;height:28px;padding:2px 8px;border-radius:999px;
-  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:12px;
+  width:96px;height:32px;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:16px;
 }
 .mCardPreviewBox{
   padding:10px 12px;border-radius:12px;
@@ -553,7 +581,7 @@
 .mSheetField textarea,.mSheetField input{
   width:100%;padding:10px 12px;border-radius:12px;
   border:1px solid var(--line);background:var(--paper);color:var(--ink);
-  font:inherit;font-size:15px;line-height:1.5;resize:vertical;
+  font:inherit;font-size:16px;line-height:1.5;resize:vertical;
 }
 .mPromptForm{display:flex;flex-direction:column;gap:12px}
 

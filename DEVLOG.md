@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-20 · v1.20.1 · 修复 iPhone 17 / iOS 独立 PWA 底部裁切与安全区适配 / Fix iPhone 17 iOS standalone PWA bottom clipping & safe-area layout
+
+- 定位 iPhone 17 实机在独立 PWA（`viewport-fit=cover` + `black-translucent`）下底部画面不完整的根因：① `body` 依赖 `height: var(--app-height)`（由 `visualViewport.height` 写入），在 iOS WebKit 独立模式下易与顶部灵动岛/底部 Home Indicator 安全区发生错算并在键盘弹起后残留偏移；② 移动端搜索框/下拉框/文本域使用 `13–15px` 字号会触发 iOS 聚焦自动放大，导致底部被裁切。
+- 改为 `html.mobile-app{height:100%;overflow:hidden}` + `.mobile-app body{position:fixed;top:0;right:0;bottom:0;left:0;height:auto}`，在 `src/browser-entry.js` 中仅当 `baseViewportHeight - visualViewport.height > 120` 时激活 `.kb-open` 适配软键盘并在 `focusout` 时复位滚动；同时加固 `.mTabBar` 与 `.mSheetDialog` 的 `safe-area-inset-bottom`（含 `display-mode: standalone` 兜底留白），统一移动端表单控件字号至 `16px` 并加上 `maximum-scale=1`。在 `test/mobile.test.mjs` 新增视口与键盘状态回归测试，全量 141 项测试通过三轮独立验收并发布 `v1.20.1`。
+- Fixed bottom clipping on iPhone 17 iOS standalone PWA by switching `.mobile-app body` to `position: fixed; inset: 0; height: auto`, scoping `--kb-height` strictly to active soft-keyboard state (`.kb-open`) with `focusout` reset, hardening Home Indicator `safe-area-inset-bottom` padding for `.mTabBar` and `.mSheetDialog`, and preventing iOS focus zoom via `16px` inputs + `maximum-scale=1`. Added regression test in `test/mobile.test.mjs`; all 141 tests passed 3 acceptance passes and `v1.20.1` was released + deployed to GitHub Pages.
+
 ## 2026-12-20 · v1.20.0 · 移动端 PWA 新增 Board 看板与 Calendar 日历视图及双向云同步 / Mobile PWA Board & Calendar views with two-way cloud sync
 
 - **桌面端日历快照与双向编辑同步（`calendar.cjs`）**：

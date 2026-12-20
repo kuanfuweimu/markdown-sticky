@@ -8,7 +8,7 @@ fs.mkdirSync('dist/.openai', { recursive: true });
 await build({ entryPoints: ['src/browser-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/mobile.js', target: 'es2022', minify: true });
 await build({ entryPoints: ['src/share-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/share.js', target: 'es2022', minify: true });
 let html = fs.readFileSync('index.html', 'utf8')
-  .replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, viewport-fit=cover')
+  .replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
   .replace("img-src 'self' data: note-asset:; connect-src 'none'", "img-src 'self' data: blob:; connect-src 'self' https://api.github.com")
   .replace('<title>MulaNotes</title>', '<title>MulaNotes</title><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/mobile.css">')
   .replace('src="dist/renderer.js"', 'src="dist/mobile.js"')

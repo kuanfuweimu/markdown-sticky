@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.20.1 — 2026-12-20
+
+- **修复 iPhone 17 等 iOS 灵动岛机型独立 PWA 底部画面被裁切的问题**：
+  - 将移动端主视口由易受 iOS `black-translucent` 高度错算影响的 `height: var(--app-height)` 改为 `position: fixed; inset: 0` 贴合真实屏幕边缘，仅在软键盘真正弹起（`kb-open`）时切换为键盘可视高度并自动隐藏底部导航栏，收起键盘后即时复位。
+  - 完善 iPhone 顶部灵动岛（`env(safe-area-inset-top)`）、底部 Home Indicator（`env(safe-area-inset-bottom)` 及独立 PWA 模式兜底安全留白）和弹窗安全区高度适配。
+  - 移动端全部输入/选择控件统一采用 `16px` 字号并补充 `maximum-scale=1`，彻底避免 iOS 聚焦输入框时触发页面放大导致底部和右侧画面被裁切。
+- **Fixed bottom viewport clipping on iPhone 17 / iOS standalone PWA**:
+  - Replaced `height: var(--app-height)` on `body` with `position: fixed; inset: 0` to eliminate iOS `black-translucent` / `100dvh` height miscalculations, applying keyboard height (`kb-open`) only while the soft keyboard is open and hiding the bottom tab bar during typing.
+  - Hardened Dynamic Island (`safe-area-inset-top`), Home Indicator (`safe-area-inset-bottom` with standalone fallback), and modal safe-area spacing, and standardized mobile form controls to `16px` with `maximum-scale=1` to prevent iOS focus auto-zoom.
+
 ## 1.20.0 — 2026-12-20
 
 - **移动端 PWA 新增完整 Board（看板与 Pages）与 Calendar（日历）视图，全自动双向云同步**：

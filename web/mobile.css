@@ -237,8 +237,8 @@
 /* Status Dots (matches desktop workspace.css) */
 .mStatusDot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
 .mStatusDot.status-todo{background:transparent;border:1.6px solid rgb(var(--tint)/.45)}
-.mStatusDot.status-doing{background:#e5a93c;box-shadow:0 0 0 2px rgba(229,169,60,.2)}
-.mStatusDot.status-done{background:#3cc47c;box-shadow:0 0 0 2px rgba(60,196,124,.2)}
+.mStatusDot.status-doing{background:#3cc47c;box-shadow:0 0 0 2px rgba(60,196,124,.2)}
+.mStatusDot.status-done{background:rgb(var(--tint)/.36)}
 .mStatusDot.status-neutral{background:var(--muted)}
 
 /* Board Column Jump Bar & Swipeable Kanban Columns */

@@ -240,8 +240,9 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .statusDot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
 .statusDot.status-todo{background:transparent;border:1.6px solid rgba(255,255,255,.46)}
 html[data-theme="light"] .statusDot.status-todo{border-color:rgba(0,0,0,.38)}
-.statusDot.status-doing{background:#e5a93c;box-shadow:0 0 0 2px rgba(229,169,60,.18)}
-.statusDot.status-done{background:#3cc47c;box-shadow:0 0 0 2px rgba(60,196,124,.18)}
+.statusDot.status-doing{background:#3cc47c;box-shadow:0 0 0 2px rgba(60,196,124,.2)}
+.statusDot.status-done{background:rgba(255,255,255,.38)}
+html[data-theme="light"] .statusDot.status-done{background:rgba(0,0,0,.34)}
 .statusDot.status-neutral{background:var(--muted)}
 
 .statusPicker{position:relative;display:inline-flex}

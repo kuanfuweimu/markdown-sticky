@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-20 · v1.20.2 · 看板状态圆点配色调整（进行中绿色 / 已完成灰色） / Update Board status dot colors
+
+- 按用户反馈同步调整桌面端 `workspace.css`（`.statusDot`）与移动端 `web/mobile.css`（`.mStatusDot`）：`status-doing`（In progress）改为 `#3cc47c` 绿色圆点，`status-done`（Done）改为中性灰圆点，保持明暗主题对比清晰；全量 141 项测试通过验收并发布 `v1.20.2` 及自动部署手机端 PWA。
+- Updated `.statusDot` (`workspace.css`) and `.mStatusDot` (`web/mobile.css`) so `In progress` uses green (`#3cc47c`) and `Done` uses neutral gray across dark and light themes; verified all 141 tests and released `v1.20.2`.
+
 ## 2026-12-20 · v1.20.1 · 修复 iPhone 17 / iOS 独立 PWA 底部裁切与安全区适配 / Fix iPhone 17 iOS standalone PWA bottom clipping & safe-area layout
 
 - 定位 iPhone 17 实机在独立 PWA（`viewport-fit=cover` + `black-translucent`）下底部画面不完整的根因：① `body` 依赖 `height: var(--app-height)`（由 `visualViewport.height` 写入），在 iOS WebKit 独立模式下易与顶部灵动岛/底部 Home Indicator 安全区发生错算并在键盘弹起后残留偏移；② 移动端搜索框/下拉框/文本域使用 `13–15px` 字号会触发 iOS 聚焦自动放大，导致底部被裁切。

@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.20.2 — 2026-12-20
+
+- **调整桌面端与移动端看板状态圆点配色**：
+  - `In progress`（进行中）改为绿色圆点（`#3cc47c`），`Done`（已完成）改为中性灰色圆点，`Not started / To do` 保持空心灰圈。
+- **Updated Board status indicator dot colors across desktop and mobile**:
+  - Switched `In progress` to green (`#3cc47c`) and `Done` to neutral gray while keeping `Not started / To do` as a hollow ring.
+
 ## 1.20.1 — 2026-12-20
 
 - **修复 iPhone 17 等 iOS 灵动岛机型独立 PWA 底部画面被裁切的问题**：

@@ -24,6 +24,6 @@
 - 仓库为 https://github.com/kuanfuweimu/markdown-sticky；不得悄悄切换仓库或丢弃其他协作者修改。
 - 不提交或上传个人便签、data/index.json、运行缓存、登录凭据或机器特定私有路径。测试与日志使用合成数据。
 - 构建到 release/，不构建到包含 data/ 的安装目录。发布包不能含 data/；严禁在替换应用资源前做本地磁盘备份。
-- **本机更新验收铁律（2026-12-21 用户确认）**：最终验收标准就是用户直接打开电脑上的 `D:\MulaNotes\MulaNotes.exe` 即为最新版本。不得停在源码/Release 并反问“需要说一声”；必须先优雅关闭运行中的 `MulaNotes.exe`（让同步落盘），保留 `D:\MulaNotes\data\` 原封不动，直接将新版文件替换进 `D:\MulaNotes\` 并重新启动新版。
+- **本机更新验收铁律（2026-12-21 用户确认）**：最终验收标准就是用户直接打开电脑上的 `D:\MulaNotes\MulaNotes.exe` 即为最新版本。不得停在源码/Release 并反问“需要说一声”；必须先优雅关闭运行中的 `MulaNotes.exe`（让同步落盘），保留 `D:\MulaNotes\data\` 原封不动，直接将新版文件替换进 `D:\MulaNotes\`，通过 `Start-Process explorer.exe '"D:\MulaNotes\MulaNotes.exe"'` 脱离命令行 Job Object 启动，并在下一条独立命令中二次核验 `MainWindowHandle != 0` 与版本号一致。
 - 应用铁律（用户，2026-11-12）：所有列表项（编号、项目符号、待办）在大纲和思维导图中都显示层级编号（1. / 1.1 / 1.1.1），不得移除或绕过；编号只影响显示，Markdown 保持标准格式。
 - 保留 UUID Markdown 自动发现、列表自动更新及修订检查；外部修改与未保存输入冲突时必须保留两份。

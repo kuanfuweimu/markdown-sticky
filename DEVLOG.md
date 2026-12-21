@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-21 · v1.21.0 · Workspace 新增对齐 Milanote 的 Refer 视觉参考画板 / Milanote-aligned Visual Refer Boards
+
+- **数据层与持久化（`workspace-store.cjs`、`src/browser-workspace.js`）**：在 `workspace.json` 向后兼容地扩展 `referBoards` 字典（支持 `parentId` 嵌套子画板防环校验、`note / link / image / todo / column / board / swatch` 七类卡片、Column 堆叠移入/移出、SVG 连线 `lines` 以及用于撤销重做的 `replaceReferBoardState`），并在桌面端与浏览器端 `importCloudJson()` 中按 `updatedAt` 进行 LWW 合并。
+- **外链抓取与系统代理（`refer-preview.cjs`、`main.cjs`、`workspace-preload.cjs`）**：新增独立模块 `refer-preview.cjs`，内置私网/回环 IP 与非 `http(s)` SSRF 拦截、自动读取环境变量与 Windows 注册表 `Internet Settings` 系统代理建立 CONNECT 隧道、超限 HTML 优雅截断解析 OG/Twitter 标签，并将封面图通过 `store.saveImage()` 存入 `data/notes/assets/` 以便离线访问和云同步；IPC 暴露全套 `ws-refer-*` 与 `ws-fetch-link-preview`。
+- **云同步图片扩展（`src/github-sync.js`）**：新增 `extractWorkspaceAssets()`，在推送/拉取 `workspace.json` 时自动上传缺失的 Refer 图片资源并通过 `adapter.storeAsset()` 拉回远端图片，确保双端 Refer 情绪板图文完整一致。
+- **Milanote 风格自由画布 UI（`src/refer-canvas.js`、`workspace.html`、`workspace.css`、`src/workspace.js`）**：实现纯图标左侧工具栏、双击空白新建 Note、剪贴板粘贴 URL/截图与系统文件拖放多图、Column 拖入/拖出自动堆叠、嵌套子画板面包屑、多选框选、6px 吸附参考线、一键 Tidy 整理、图片灯箱、右键菜单、Windows DPI 友好 `Ctrl+Wheel` 缩放与 40 步 Undo/Redo。
+- **隔离验证**：新增 `test/refer.test.mjs`（覆盖数据层、嵌套防环、Column 堆叠、双设备 GitHub 图文同步、SSRF 与代理预览、DOM 结构）；运行 `npm run build`、`npm run build:mobile`、`npm run build:share` 与 `npm test`，全量 **148/148 项测试全部通过**。严格遵守 `AGENTS.md`，未使用桌面或浏览器 UI 自动化，未覆盖用户已安装的 `D:\MulaNotes` 程序目录与个人数据目录。
+
 ## 2026-12-20 · v1.20.4 · 下移竖屏主屏幕版的底栏按钮
 
 - 1.20.3 的全屏高度修复保留。对照同尺寸画面，选中块下沿还差约 21 个图像像素，对应约 14 CSS 像素。仅调整独立竖屏的底部内边距，安全区为 34px 时留 26px，大安全区最多借用 8px，无安全区仍留 10px。

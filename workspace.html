@@ -16,6 +16,14 @@
 
     <section class="sideSection">
       <div class="sideHead">
+        <span>REFER</span>
+        <button id="newReferBtn" class="iconBtn" title="New Refer visual board" aria-label="New Refer board">＋</button>
+      </div>
+      <div id="referNav" class="navList"></div>
+    </section>
+
+    <section class="sideSection">
+      <div class="sideHead">
         <span>BOARDS</span>
         <button id="newBoardBtn" class="iconBtn" title="New board" aria-label="New board">＋</button>
       </div>
@@ -51,6 +59,13 @@
         <button id="managePropsBtn" class="pillBtn" type="button">Properties</button>
         <button id="deleteBoardBtn" class="iconBtn dangerText" title="Delete this board" aria-label="Delete this board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       </div>
+      <div id="referControls" class="topControls" hidden>
+        <span id="referStatus" class="referStatusText" role="status"></span>
+        <button id="referRenameBtn" class="pillBtn" type="button" title="Rename this Refer board">Rename</button>
+        <button id="referTidyBtn" class="pillBtn" type="button" title="Tidy cards into grid">Tidy</button>
+        <button id="referFitBtn" class="pillBtn" type="button" title="Fit canvas to cards">Fit</button>
+        <button id="deleteReferBtn" class="iconBtn dangerText" title="Delete this Refer board" aria-label="Delete this Refer board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+      </div>
       <div id="pageControls" class="topControls" hidden>
         <button id="fullViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
         <button id="fullAddSubpageBtn" class="pillBtn" type="button">＋ Subpage</button>
@@ -60,6 +75,54 @@
         <button id="fullDeleteBtn" class="iconBtn dangerText" type="button" title="Move note to Recycle Bin" aria-label="Delete note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       </div>
     </header>
+
+    <main id="referView" class="referView" aria-label="Visual reference board" hidden>
+      <aside id="referDock" class="referDock" aria-label="Refer tools">
+        <button type="button" class="referToolBtn" data-refer-tool="note" title="Note (N · or double-click canvas)" aria-label="Add note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="link" title="Link card (L · or Ctrl+V URL)" aria-label="Add link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="image" title="Image (I · or paste/drop files)" aria-label="Add image">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="todo" title="To-do list (T)" aria-label="Add to-do list">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 2 2 4-4M13 7h7M4 17l2 2 4-4M13 17h7"/></svg>
+        </button>
+        <span class="referDockSep" aria-hidden="true"></span>
+        <button type="button" class="referToolBtn" data-refer-tool="column" title="Column stack (C)" aria-label="Add column">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M8 13h8M8 17h6"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="board" title="Sub-board (B)" aria-label="Add sub-board">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="swatch" title="Color swatch (S)" aria-label="Add color swatch">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button type="button" class="referToolBtn" data-refer-tool="line" title="Connect line (A)" aria-label="Draw connector line">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M13 5h6v6"/></svg>
+        </button>
+      </aside>
+      <div id="referViewport" class="referViewport" tabindex="0">
+        <div id="referWorld" class="referWorld">
+          <svg id="referLinesSvg" class="referOverlaySvg" aria-hidden="true"></svg>
+          <svg id="referGuidesSvg" class="referOverlaySvg referGuidesSvg" aria-hidden="true"></svg>
+        </div>
+        <div id="referMarquee" class="referMarquee" hidden></div>
+        <div class="referZoomHud" aria-label="Canvas zoom controls">
+          <button id="referZoomOut" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="referZoomReset" type="button" title="Reset to 100%" aria-label="Reset zoom"><span id="referZoomLabel">100%</span></button>
+          <button id="referZoomIn" type="button" title="Zoom in" aria-label="Zoom in">＋</button>
+        </div>
+      </div>
+      <div id="referContextMenu" class="referContextMenu" hidden></div>
+      <div id="referLightbox" class="referLightbox" hidden role="dialog" aria-label="Image preview">
+        <button type="button" class="iconBtn referLightboxClose" aria-label="Close preview">×</button>
+        <img alt="">
+        <div class="referLightboxCaption"></div>
+      </div>
+    </main>
 
     <main id="boardView" aria-label="Kanban board">
       <div id="boardColumns" class="boardColumns"></div>

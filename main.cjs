@@ -19,6 +19,7 @@ app.setAppUserModelId(APP_ID);
 const { Calendar, vault } = require('./calendar.cjs');
 const { CalendarError } = require('./google-calendar.cjs');
 const { WorkspaceStore } = require('./workspace-store.cjs');
+const { fetchReferLinkPreview } = require('./refer-preview.cjs');
 let store, stopWatching, updater, cloud, share, calendar, workspace;
 const windows = new Map();
 let scheduleWindow, workspaceWindow;
@@ -412,6 +413,30 @@ else {
     ipcMain.handle('ws-move-page', (e, noteId, parentId) => { wsSender(e); return workspace.movePage(noteId, parentId); });
     ipcMain.handle('ws-remove-pages', (e, noteId) => { wsSender(e); return workspace.removeFromPages(noteId); });
     ipcMain.handle('ws-update-props', (e, noteId, patch) => { wsSender(e); return workspace.updateItemProps(noteId, patch); });
+    ipcMain.handle('ws-refer-create-board', (e, payload) => { wsSender(e); return workspace.createReferBoard(payload); });
+    ipcMain.handle('ws-refer-update-board', (e, boardId, patch) => { wsSender(e); return workspace.updateReferBoard(boardId, patch); });
+    ipcMain.handle('ws-refer-delete-board', (e, boardId) => { wsSender(e); return workspace.deleteReferBoard(boardId); });
+    ipcMain.handle('ws-refer-reorder-boards', (e, boardIds, parentId) => { wsSender(e); return workspace.reorderReferBoards(boardIds, parentId); });
+    ipcMain.handle('ws-refer-create-card', (e, boardId, spec) => { wsSender(e); return workspace.createReferCard(boardId, spec); });
+    ipcMain.handle('ws-refer-update-cards', (e, boardId, patches) => { wsSender(e); return workspace.updateReferCards(boardId, patches); });
+    ipcMain.handle('ws-refer-move-to-column', (e, boardId, payload) => { wsSender(e); return workspace.moveReferCardToColumn(boardId, payload); });
+    ipcMain.handle('ws-refer-delete-cards', (e, boardId, cardIds) => { wsSender(e); return workspace.deleteReferCards(boardId, cardIds); });
+    ipcMain.handle('ws-refer-duplicate-cards', (e, boardId, cardIds, offset) => { wsSender(e); return workspace.duplicateReferCards(boardId, cardIds, offset); });
+    ipcMain.handle('ws-refer-create-line', (e, boardId, payload) => { wsSender(e); return workspace.createReferLine(boardId, payload); });
+    ipcMain.handle('ws-refer-update-line', (e, boardId, lineId, patch) => { wsSender(e); return workspace.updateReferLine(boardId, lineId, patch); });
+    ipcMain.handle('ws-refer-delete-line', (e, boardId, lineId) => { wsSender(e); return workspace.deleteReferLine(boardId, lineId); });
+    ipcMain.handle('ws-refer-replace-state', (e, boardId, state) => { wsSender(e); return workspace.replaceReferBoardState(boardId, state); });
+    ipcMain.handle('ws-fetch-link-preview', async (e, url) => {
+      wsSender(e);
+      try {
+        const preview = await fetchReferLinkPreview(url, {
+          saveImage: (bytes, opts) => store.saveImage(bytes, opts),
+        });
+        return { ok: true, preview };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'Link preview unavailable' };
+      }
+    });
     ipcMain.handle('ws-set-theme', (e, theme) => {
       const w = wsSender(e);
       if (process.platform === 'win32' && typeof w.setTitleBarOverlay === 'function') {

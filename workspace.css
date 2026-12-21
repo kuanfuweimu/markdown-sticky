@@ -394,4 +394,167 @@ html[data-theme="light"] .statusDot.status-done{background:rgba(0,0,0,.34)}
 .stickyPickItem strong{font-size:13px}
 .stickyPickItem span{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ================= Milanote-aligned Visual Refer Canvas ================= */
+.referBreadcrumbs{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden}
+.referCrumbSep{color:var(--muted);font-size:12px;user-select:none}
+.referCrumbBtn{padding:4px 7px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.referCrumbBtn:hover{color:var(--ink);background:var(--hover)}
+.referCrumbBtn.current{color:var(--ink);font-weight:650;cursor:default}
+.referStatusText{font-size:11.5px;color:var(--muted);margin-right:4px;white-space:nowrap}
+
+.referView{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
+.referDock{
+  width:48px;flex:0 0 48px;display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:10px 4px;border-right:1px solid var(--line);background:var(--sidebar-bg);
+  backdrop-filter:blur(28px);z-index:12;
+}
+.referToolBtn{
+  width:36px;height:36px;display:grid;place-items:center;border-radius:9px;
+  color:var(--muted);border:1px solid transparent;
+}
+.referToolBtn:hover{color:var(--ink);background:var(--hover);border-color:var(--line)}
+.referToolBtn.active{color:var(--ink);background:var(--active);border-color:var(--line-strong)}
+.referDockSep{width:22px;height:1px;background:var(--line);margin:4px 0}
+
+.referViewport{
+  flex:1;min-width:0;position:relative;overflow:hidden;outline:none;user-select:none;
+  background-image:radial-gradient(circle,var(--line) 1px,transparent 1px);
+  background-size:24px 24px;
+}
+.referViewport.space-pan{cursor:grab}
+.referViewport.panning{cursor:grabbing}
+.referViewport.drag-over-files{box-shadow:inset 0 0 0 2px var(--ink)}
+.referView.connect-mode .referViewport,.referView.connect-mode .referCard{cursor:crosshair}
+
+.referWorld{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.referOverlaySvg{position:absolute;left:0;top:0;overflow:visible;width:1px;height:1px;pointer-events:none;z-index:2}
+.referGuidesSvg{z-index:9999}
+.referLineGroup{pointer-events:auto;cursor:pointer;color:var(--muted)}
+.referLineGroup:hover,.referLineGroup.selected{color:var(--ink)}
+.referLineHit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke}
+.referLinePath{fill:none;stroke:currentColor;stroke-width:1.75;pointer-events:none}
+.referLinePath.dashed{stroke-dasharray:6 4}
+.referLineLabel{fill:var(--ink);font-size:11.5px;font-weight:500;paint-order:stroke;stroke:var(--option-bg);stroke-width:4px;stroke-linejoin:round}
+.referSnapGuide{stroke:#a581ff;stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.referMarquee{position:absolute;border:1px solid rgba(165,129,255,.9);background:rgba(165,129,255,.14);border-radius:4px;pointer-events:none;z-index:30}
+
+.referCard{
+  position:absolute;border-radius:12px;background:var(--option-bg);border:1px solid var(--line);
+  box-shadow:var(--shadow-card);color:var(--ink);display:flex;flex-direction:column;
+  cursor:grab;transition:border-color .14s ease,box-shadow .14s ease;
+}
+.referCard.in-column{position:relative;left:auto;top:auto;width:100% !important;box-shadow:none}
+.referCard:hover{border-color:var(--line-strong)}
+.referCard.selected{border-color:#a581ff;box-shadow:0 0 0 2px rgba(165,129,255,.28),var(--shadow-card)}
+.referCard.connect-source{border-color:#a581ff;box-shadow:0 0 0 3px rgba(165,129,255,.45)}
+.referCard.drop-target{border-color:#a581ff;box-shadow:0 0 0 2px rgba(165,129,255,.4)}
+
+.referResizeHandle{
+  position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:6;
+  border-radius:0 0 12px 0;opacity:0;transition:opacity .12s ease;
+}
+.referResizeHandle::after{
+  content:"";position:absolute;right:4px;bottom:4px;width:6px;height:6px;
+  border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);
+}
+.referCard:hover .referResizeHandle,.referCard.selected .referResizeHandle{opacity:1}
+
+/* Note card */
+.referType-note{padding:11px 12px;gap:4px}
+.referNoteTitle{
+  background:none;border:0;outline:none;font-size:13.5px;font-weight:650;color:var(--ink);
+  width:100%;padding:0;
+}
+.referNoteTitle::placeholder{color:var(--muted);font-weight:500}
+.referNoteBody{
+  background:none;border:0;outline:none;resize:none;font:inherit;font-size:12.5px;line-height:1.52;
+  color:var(--ink);width:100%;padding:0;min-height:52px;overflow:hidden;
+}
+.referNoteBody::placeholder{color:var(--muted)}
+
+/* Atomic non-editable Link card */
+.referType-link{overflow:hidden;cursor:pointer}
+.referLinkCover{
+  height:126px;width:100%;background:var(--surface);display:flex;align-items:center;
+  justify-content:center;overflow:hidden;pointer-events:none;
+}
+.referLinkCover img{width:100%;height:100%;object-fit:cover;display:block}
+.referLinkPlaceholder{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.referLinkMeta{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;pointer-events:none}
+.referLinkHost{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.referLinkTitle{font-size:13.5px;font-weight:650;line-height:1.32;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.referLinkDesc{font-size:11.5px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Image card */
+.referType-image{overflow:hidden;padding:0}
+.referImageWrap{width:100%;background:var(--surface);overflow:hidden;line-height:0}
+.referImageWrap img{width:100%;height:auto;display:block;pointer-events:none}
+.referImageCaption{
+  background:none;border:0;border-top:1px solid var(--line);outline:none;width:100%;
+  padding:7px 10px;font-size:11.5px;color:var(--ink);
+}
+.referImageCaption::placeholder{color:var(--muted)}
+
+/* To-do card */
+.referType-todo{padding:10px 12px;gap:6px}
+.referTodoHead{display:flex;align-items:center;gap:6px}
+.referTodoBadge{font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:999px;background:var(--surface);color:var(--muted);flex-shrink:0}
+.referTodoBadge.done{color:#34d399;background:rgba(52,211,153,.14)}
+.referTodoList{display:flex;flex-direction:column;gap:4px}
+.referTodoRow{display:flex;align-items:center;gap:6px}
+.referTodoRow input[type="checkbox"]{accent-color:#a581ff;margin:0;flex-shrink:0;cursor:pointer}
+.referTodoInput{flex:1;min-width:0;background:none;border:0;outline:none;font-size:12.5px;color:var(--ink);padding:2px 0}
+.referTodoRow.checked .referTodoInput{text-decoration:line-through;color:var(--muted)}
+.referTodoAdd{align-self:flex-start;padding:3px 6px;font-size:11.5px;color:var(--muted);border-radius:6px}
+.referTodoAdd:hover{color:var(--ink);background:var(--hover)}
+
+/* Color Swatch card */
+.referType-swatch{overflow:hidden;padding:0}
+.referSwatchWell{height:84px;width:100%}
+.referSwatchFoot{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;gap:6px}
+.referSwatchHex{font-family:var(--mono);font-size:12px;font-weight:600;padding:2px 5px;border-radius:6px;color:var(--ink)}
+.referSwatchPicker{width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer}
+
+/* Nested Sub-board card */
+.referType-board{flex-direction:row;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+.referSubBoardIcon{width:34px;height:34px;border-radius:9px;background:var(--surface-elevated);border:1px solid var(--line);display:grid;place-items:center;font-size:16px;flex-shrink:0}
+.referSubBoardMeta{min-width:0;flex:1}
+.referSubBoardTitle{font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.referSubBoardCount{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* Milanote Column stack container */
+.referType-column{padding:10px;gap:8px;background:var(--surface);backdrop-filter:blur(18px)}
+.referColHead{display:flex;align-items:center;gap:6px;padding:0 2px}
+.referColTitle{flex:1;min-width:0;background:none;border:0;outline:none;font-size:13px;font-weight:650;color:var(--ink)}
+.referColCount{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.referColBody{display:flex;flex-direction:column;gap:8px;min-height:44px}
+.referColEmpty{
+  border:1px dashed var(--line-strong);border-radius:9px;padding:16px 10px;text-align:center;
+  font-size:11.5px;color:var(--muted);pointer-events:none;
+}
+
+/* Zoom HUD, Context Menu & Lightbox */
+.referZoomHud{
+  position:absolute;right:14px;bottom:14px;z-index:20;display:flex;align-items:center;gap:2px;
+  padding:3px;border-radius:999px;background:var(--dialog-bg);border:1px solid var(--line);
+  backdrop-filter:blur(24px);box-shadow:var(--shadow-card);
+}
+.referZoomHud button{height:26px;min-width:28px;padding:0 8px;border-radius:999px;font-size:12px;font-family:var(--mono);color:var(--ink)}
+.referContextMenu{
+  position:fixed;z-index:80;min-width:176px;padding:5px;border-radius:11px;
+  background:var(--dialog-bg);border:1px solid var(--line-strong);backdrop-filter:blur(28px);
+  box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;
+}
+.referCtxItem{padding:7px 10px;border-radius:7px;text-align:left;font-size:12.5px;color:var(--ink)}
+.referCtxItem:hover{background:var(--hover)}
+.referCtxItem.danger{color:#f87171}
+
+.referLightbox{
+  position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.84);backdrop-filter:blur(12px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px;
+}
+.referLightbox img{max-width:92vw;max-height:82vh;border-radius:10px;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+.referLightboxCaption{font-size:13px;color:rgba(255,255,255,.85)}
+.referLightboxClose{position:absolute;top:18px;right:20px;width:36px;height:36px;font-size:20px;color:#fff;background:rgba(255,255,255,.12)}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}

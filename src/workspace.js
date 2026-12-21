@@ -2,20 +2,24 @@ import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
 import { autoHeadingLevel } from './outline.js';
 import { MindmapView } from './mindmap-view.js';
+import { ReferCanvas } from './refer-canvas.js';
 
 const api = window.workspace;
 const $ = id => document.getElementById(id);
 
-let snap = { boards: [], items: {}, pages: [], unassignedNotes: [] };
-let activeMode = 'board'; // 'board' | 'page'
+let snap = { boards: [], items: {}, pages: [], unassignedNotes: [], referBoards: [] };
+let activeMode = 'board'; // 'refer' | 'board' | 'page'
 let activeBoardId = null;
+let activeReferId = null;
 let activePageId = null;
 let activePeekId = null;
 let boardFilter = '';
 let dragCardId = null;
 let dragBoardId = null;
+let dragReferId = null;
 let dragPageId = null;
 const collapsedPages = new Set();
+const collapsedRefers = new Set();
 
 function applyTheme(theme) {
   const mode = theme === 'light' ? 'light' : 'dark';
@@ -668,7 +672,171 @@ function currentBoard() {
   return snap.boards.find(b => b.id === activeBoardId) || snap.boards[0] || null;
 }
 
+function currentReferBoard() {
+  const list = snap.referBoards || [];
+  return list.find(b => b.id === activeReferId) || list[0] || null;
+}
+
+const referCanvas = new ReferCanvas({
+  rootEl: $('referView'),
+  viewportEl: $('referViewport'),
+  worldEl: $('referWorld'),
+  linesSvgEl: $('referLinesSvg'),
+  guidesSvgEl: $('referGuidesSvg'),
+  marqueeEl: $('referMarquee'),
+  dockEl: $('referDock'),
+  zoomLabelEl: $('referZoomLabel'),
+  statusEl: $('referStatus'),
+  lightboxEl: $('referLightbox'),
+  contextMenuEl: $('referContextMenu'),
+  api,
+  openPrompt,
+  onOpenBoard: id => showRefer(id),
+  onMutated: () => reloadSnapshot(),
+});
+
+function renderReferHeader() {
+  const rb = currentReferBoard();
+  const topCtx = $('topContext');
+  topCtx.replaceChildren();
+  if (!rb) return;
+  const list = snap.referBoards || [];
+  const byId = new Map(list.map(b => [b.id, b]));
+  const chain = [];
+  let cur = rb;
+  const seen = new Set();
+  while (cur && !seen.has(cur.id)) {
+    chain.unshift(cur);
+    seen.add(cur.id);
+    cur = cur.parentId ? byId.get(cur.parentId) : null;
+  }
+  const crumbs = document.createElement('div');
+  crumbs.className = 'referBreadcrumbs';
+  chain.forEach((b, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'referCrumbSep';
+      sep.textContent = '/';
+      crumbs.append(sep);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'referCrumbBtn' + (idx === chain.length - 1 ? ' current' : '');
+    btn.textContent = b.name;
+    if (idx < chain.length - 1) btn.onclick = () => showRefer(b.id);
+    crumbs.append(btn);
+  });
+  topCtx.append(crumbs);
+}
+
 function renderSidebar() {
+  const rNav = $('referNav');
+  if (rNav) {
+    rNav.replaceChildren();
+    const list = snap.referBoards || [];
+    const byId = new Map(list.map(b => [b.id, b]));
+    const byParent = new Map();
+    for (const b of list) {
+      const key = b.parentId && byId.has(b.parentId) ? b.parentId : '__root__';
+      if (!byParent.has(key)) byParent.set(key, []);
+      byParent.get(key).push(b);
+    }
+    const clearNavDrops = () => document.querySelectorAll('.navRow.dropBefore,.navRow.dropAfter,.navRow.dragging').forEach(el => el.classList.remove('dropBefore', 'dropAfter', 'dragging'));
+    const renderReferTree = (parentKey, depth) => {
+      const children = byParent.get(parentKey) || [];
+      for (const b of children) {
+        const kids = byParent.get(b.id) || [];
+        const row = document.createElement('div');
+        row.className = 'navRow' + (activeMode === 'refer' && b.id === currentReferBoard()?.id ? ' active' : '');
+        row.style.paddingLeft = `${8 + depth * 14}px`;
+        row.dataset.referId = b.id;
+        row.draggable = true;
+        row.addEventListener('dragstart', e => {
+          dragReferId = b.id;
+          dragBoardId = null;
+          dragPageId = null;
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', b.id);
+        });
+        row.addEventListener('dragend', () => { dragReferId = null; clearNavDrops(); });
+        row.addEventListener('dragover', e => {
+          if (!dragReferId || dragReferId === b.id) return;
+          e.preventDefault();
+          const r = row.getBoundingClientRect();
+          const after = e.clientY > r.top + r.height / 2;
+          row.classList.toggle('dropBefore', !after);
+          row.classList.toggle('dropAfter', after);
+        });
+        row.addEventListener('dragleave', () => row.classList.remove('dropBefore', 'dropAfter'));
+        row.addEventListener('drop', async e => {
+          if (!dragReferId || dragReferId === b.id) return;
+          e.preventDefault();
+          const r = row.getBoundingClientRect();
+          const after = e.clientY > r.top + r.height / 2;
+          const moving = dragReferId;
+          dragReferId = null;
+          clearNavDrops();
+          const targetParent = parentKey === '__root__' ? null : parentKey;
+          const siblings = (byParent.get(parentKey) || []).map(x => x.id).filter(id => id !== moving);
+          const targetIdx = siblings.indexOf(b.id);
+          siblings.splice(after ? targetIdx + 1 : targetIdx, 0, moving);
+          await api.referReorderBoards?.(siblings, targetParent);
+          await reloadSnapshot();
+        });
+
+        const toggle = document.createElement('button');
+        toggle.className = 'navToggle';
+        toggle.type = 'button';
+        if (kids.length) {
+          const isCollapsed = collapsedRefers.has(b.id);
+          toggle.classList.toggle('expanded', !isCollapsed);
+          toggle.setAttribute('aria-label', isCollapsed ? 'Expand sub-boards' : 'Collapse sub-boards');
+          toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+          toggle.onclick = e => {
+            e.stopPropagation();
+            if (collapsedRefers.has(b.id)) collapsedRefers.delete(b.id);
+            else collapsedRefers.add(b.id);
+            renderSidebar();
+          };
+        } else {
+          toggle.classList.add('leaf');
+          toggle.innerHTML = '<span class="navLeafDot" aria-hidden="true"></span>';
+          toggle.disabled = true;
+        }
+        const label = document.createElement('span');
+        label.className = 'navLabel';
+        label.textContent = b.name;
+        const addChild = document.createElement('button');
+        addChild.className = 'navAddChild';
+        addChild.type = 'button';
+        addChild.title = 'New sub-board';
+        addChild.textContent = '＋';
+        addChild.onclick = async e => {
+          e.stopPropagation();
+          const name = await openPrompt({ title: 'New Sub-board', label: 'Board name', placeholder: 'e.g. References' });
+          if (!name) return;
+          const created = await api.referCreateBoard({ name, parentId: b.id });
+          collapsedRefers.delete(b.id);
+          await reloadSnapshot();
+          await showRefer(created.id);
+        };
+        row.append(toggle, label, addChild);
+        row.onclick = () => showRefer(b.id);
+        rNav.append(row);
+        if (kids.length && !collapsedRefers.has(b.id)) renderReferTree(b.id, depth + 1);
+      }
+    };
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'navEmpty';
+      empty.textContent = 'No Refer boards yet';
+      rNav.append(empty);
+    } else {
+      renderReferTree('__root__', 0);
+    }
+  }
+
   const bNav = $('boardNav');
   bNav.replaceChildren();
   const clearNavDrops = () => document.querySelectorAll('.navRow.dropBefore,.navRow.dropAfter,.navRow.dragging').forEach(el => el.classList.remove('dropBefore', 'dropAfter', 'dragging'));
@@ -1042,12 +1210,38 @@ async function promptAndCreateCard(boardId, columnId) {
   await openPeek(created.note.id);
 }
 
+async function showRefer(referId) {
+  await closePeek();
+  await fullPanel.flush();
+  activeMode = 'refer';
+  if (referId) activeReferId = referId;
+  else if (!activeReferId || !(snap.referBoards || []).some(b => b.id === activeReferId)) {
+    activeReferId = (snap.referBoards || [])[0]?.id || null;
+  }
+  if (!activeReferId) {
+    const created = await api.referCreateBoard({ name: 'Refer' });
+    activeReferId = created.id;
+    snap = await api.snapshot();
+  }
+  $('referView').hidden = false;
+  $('boardView').hidden = true;
+  $('pageView').hidden = true;
+  $('referControls').hidden = false;
+  $('boardControls').hidden = true;
+  $('pageControls').hidden = true;
+  renderSidebar();
+  renderReferHeader();
+  referCanvas.setData(currentReferBoard(), snap.referBoards || []);
+}
+
 async function showBoard(boardId) {
   await fullPanel.flush();
   activeMode = 'board';
   activeBoardId = boardId || currentBoard()?.id || null;
+  $('referView').hidden = true;
   $('boardView').hidden = false;
   $('pageView').hidden = true;
+  $('referControls').hidden = true;
   $('boardControls').hidden = false;
   $('pageControls').hidden = true;
   renderSidebar();
@@ -1058,8 +1252,10 @@ async function showPage(noteId) {
   await closePeek();
   activeMode = 'page';
   activePageId = noteId;
+  $('referView').hidden = true;
   $('boardView').hidden = true;
   $('pageView').hidden = false;
+  $('referControls').hidden = true;
   $('boardControls').hidden = true;
   $('pageControls').hidden = false;
   $('topContext').replaceChildren();
@@ -1163,8 +1359,19 @@ async function reloadSnapshot() {
   if (!activeBoardId || !snap.boards.some(b => b.id === activeBoardId)) {
     activeBoardId = snap.boards[0]?.id || null;
   }
+  if (!activeReferId || !(snap.referBoards || []).some(b => b.id === activeReferId)) {
+    activeReferId = (snap.referBoards || [])[0]?.id || null;
+  }
   renderSidebar();
-  if (activeMode === 'board') {
+  if (activeMode === 'refer') {
+    const rb = currentReferBoard();
+    if (rb) {
+      renderReferHeader();
+      referCanvas.setData(rb, snap.referBoards || []);
+    } else {
+      await showBoard(activeBoardId);
+    }
+  } else if (activeMode === 'board') {
     renderBoard();
     if (activePeekId) {
       if (snap.items[activePeekId]) await peekPanel.refreshIfClean();
@@ -1184,6 +1391,42 @@ $('themeToggle').onclick = () => applyTheme(document.documentElement.dataset.the
 $('sidebarToggle').onclick = () => {
   const collapsed = $('sidebar').classList.toggle('collapsed');
   $('sidebarToggle').setAttribute('aria-expanded', String(!collapsed));
+};
+$('newReferBtn').onclick = async () => {
+  const name = await openPrompt({ title: 'New Refer Board', label: 'Board name', placeholder: 'e.g. Moodboard, Film Refs, Visual Direction' });
+  if (!name) return;
+  const created = await api.referCreateBoard({ name, parentId: null });
+  await reloadSnapshot();
+  await showRefer(created.id);
+};
+$('referRenameBtn').onclick = async () => {
+  const rb = currentReferBoard();
+  if (!rb) return;
+  const name = await openPrompt({ title: 'Rename Refer Board', label: 'Board name', defaultValue: rb.name, confirmLabel: 'Save' });
+  if (!name) return;
+  await api.referUpdateBoard(rb.id, { name });
+  await reloadSnapshot();
+};
+$('referTidyBtn').onclick = () => referCanvas.tidySelection();
+$('referFitBtn').onclick = () => referCanvas.fitToContent(true);
+$('referZoomIn').onclick = () => referCanvas.zoomBy(1.18);
+$('referZoomOut').onclick = () => referCanvas.zoomBy(1 / 1.18);
+$('referZoomReset').onclick = () => referCanvas.resetZoom();
+$('deleteReferBtn').onclick = async () => {
+  const rb = currentReferBoard();
+  if (!rb) return;
+  const ok = await openConfirm({
+    title: `Delete Refer board "${rb.name}"?`,
+    message: 'This deletes all cards and connector lines on this Refer board. Sub-boards move up one level.',
+    confirmLabel: 'Delete Refer board',
+  });
+  if (!ok) return;
+  const parentId = rb.parentId || null;
+  await api.referDeleteBoard(rb.id);
+  activeReferId = parentId;
+  await reloadSnapshot();
+  if (currentReferBoard()) await showRefer(currentReferBoard().id);
+  else await showBoard(activeBoardId);
 };
 $('newBoardBtn').onclick = async () => {
   const name = await openPrompt({ title: 'New Board', label: 'Board name', placeholder: 'e.g. Q1 Projects' });
@@ -1344,7 +1587,9 @@ window.addEventListener('beforeunload', () => {
 async function handleOpenTarget(target) {
   if (!target) return;
   await reloadSnapshot();
-  if (target.noteId && snap.items[target.noteId]) {
+  if (target.referId) {
+    await showRefer(target.referId);
+  } else if (target.noteId && snap.items[target.noteId]) {
     const it = snap.items[target.noteId];
     if (it.isPage && !it.boardId) await showPage(target.noteId);
     else if (it.boardId) { await showBoard(it.boardId); await openPeek(target.noteId); }
@@ -1369,9 +1614,11 @@ api.onChanged?.(() => reloadSnapshot());
 api.onOpenTarget?.(handleOpenTarget);
 reloadSnapshot().then(() => {
   const params = new URLSearchParams(location.search);
+  const targetRefer = params.get('referId');
   const targetNote = params.get('noteId');
   const targetBoard = params.get('boardId');
-  if (targetNote) handleOpenTarget({ noteId: targetNote });
+  if (targetRefer) showRefer(targetRefer);
+  else if (targetNote) handleOpenTarget({ noteId: targetNote });
   else if (targetBoard) showBoard(targetBoard);
   else showBoard(activeBoardId);
 });

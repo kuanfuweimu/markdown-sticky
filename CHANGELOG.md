@@ -1,5 +1,17 @@
 # 更新日志
 
+## 1.21.0 — 2026-12-21
+
+- **Workspace 新增对齐 Milanote 的「Refer」视觉参考画板（情绪板 / 灵感板）**：
+  - 侧边栏新增独立 **REFER** 分区（支持多画板与无限层级嵌套子画板、拖拽重排与顶栏面包屑返回），完全不干扰原有看板与便签。
+  - **无限自由画布与左侧纯图标工具栏**：支持 **Note**（双击空白处即放）、**Link**（粘贴任意公开 URL 生成单一不可拆解的书签卡片，自动读取 Windows 系统代理抓取 OG 标题/简介与封面图并双击浏览器打开）、**Image**（剪贴板粘贴、从资源管理器直接拖入多张图片或弹窗选择，自动存入 `data/notes/assets/` 并支持双击全屏灯箱预览）、**To-do**（实时 `done/total` 进度清单）、**Column**（Milanote 标志性竖向堆叠栏，卡片拖入自动排列、拖出恢复自由摆放）、**Sub-board**（嵌套子画板卡片，双击进入）、**Color Swatch**（HEX 色卡与一键复制色值）以及 **Line**（卡片间贝塞尔箭头连线与双击标签）。
+  - 支持框选多选、拖拽吸附参考线、四角等比缩放、一键 **Tidy** 整理成网格、平滑锚点缩放（`Ctrl+滚轮`，适配 Windows 高 DPI 缩放比）、`Space` 拖动平移、右键菜单与完整 `Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
+  - **全自动云同步**：所有 Refer 画板结构（`workspace.json`）及引用的本地图片/外链封面（`notes/assets/*`）均随私有 GitHub 仓库双向同步，移动端 `BrowserWorkspace` 合并时完整保留 Refer 数据。
+- **Added Milanote-aligned Visual Refer Boards (Moodboards) to MulaNotes Workspace**:
+  - Added a dedicated **REFER** section in the Workspace sidebar with nested sub-boards, drag-reordering, and breadcrumb navigation.
+  - Built an infinite freeform visual canvas with an icon-only Milanote tool dock: **Notes** (double-click empty canvas to drop), **atomic non-editable Link cards** (paste URLs with SSRF-safe & Windows system-proxy metadata/cover fetching, double-click to open), **Image cards** (paste/drag-drop/pick saved under `data/notes/assets/` with full-size Lightbox), **To-do cards**, **Column stack containers** (drag cards in/out), **Sub-board tiles**, **Color Swatch cards**, and **SVG Connector Lines**, plus marquee multi-select, snap guides, Tidy Grid, Windows-DPI-calibrated `Ctrl+Wheel` zoom, and full Undo/Redo.
+  - Extended GitHub Cloud Sync (`src/github-sync.js`) and `BrowserWorkspace` to automatically sync Refer boards and their referenced image assets across devices.
+
 ## 1.20.4 — 2026-12-20
 
 - 主屏幕版竖屏时，Notes、Board 和 Calendar 的底栏按钮更靠近屏幕底部。底部安全区为 34 CSS 像素时，按钮下方留白从 40 缩到 26 像素，按钮高度保持不变。笔记列表下沿跟随底栏。

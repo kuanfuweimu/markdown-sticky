@@ -45,7 +45,7 @@ export function countTodos(content) {
 }
 
 function emptyData() {
-  return { schema: 1, updatedAt: 0, boards: {}, items: {} };
+  return { schema: 1, updatedAt: 0, boards: {}, items: {}, referBoards: {} };
 }
 
 export class BrowserWorkspace {
@@ -69,6 +69,7 @@ export class BrowserWorkspace {
             updatedAt: Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
             boards: parsed.boards,
             items: parsed.items,
+            referBoards: parsed.referBoards && typeof parsed.referBoards === 'object' ? parsed.referBoards : {},
           };
         }
       }
@@ -77,7 +78,11 @@ export class BrowserWorkspace {
   }
 
   hasCloudData() {
-    return Object.keys(this.data.boards || {}).length > 0 || Object.keys(this.data.items || {}).length > 0;
+    return (
+      Object.keys(this.data.boards || {}).length > 0 ||
+      Object.keys(this.data.items || {}).length > 0 ||
+      Object.keys(this.data.referBoards || {}).length > 0
+    );
   }
 
   commit(notify = true, dirty = true) {
@@ -553,6 +558,20 @@ export class BrowserWorkspace {
       if (!local || rTs > lTs) {
         this.data.items[id] = rItem;
         changed = true;
+      }
+    }
+
+    if (remote.referBoards && typeof remote.referBoards === 'object') {
+      if (!this.data.referBoards || typeof this.data.referBoards !== 'object') this.data.referBoards = {};
+      for (const [id, rBoard] of Object.entries(remote.referBoards)) {
+        if (!rBoard || typeof rBoard !== 'object') continue;
+        const local = this.data.referBoards[id];
+        const rTs = Number.isFinite(rBoard.updatedAt) ? rBoard.updatedAt : 1;
+        const lTs = Number.isFinite(local?.updatedAt) ? local.updatedAt : 0;
+        if (!local || rTs > lTs) {
+          this.data.referBoards[id] = rBoard;
+          changed = true;
+        }
       }
     }
 

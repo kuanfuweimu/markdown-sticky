@@ -4,6 +4,28 @@ const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
 const NOTE_PATH_RE = /^notes\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.md$/;
 const SAFE_EXTRA_PATH_RE = /^[a-z0-9][a-z0-9._-]{0,63}\.json$/;
+const SAFE_ASSET_REF_RE = /^assets\/[a-zA-Z0-9._-]+$/;
+
+function extractWorkspaceAssets(rawJson) {
+  const out = new Set();
+  if (!rawJson) return out;
+  try {
+    const parsed = JSON.parse(rawJson);
+    const boards = parsed?.referBoards;
+    if (!boards || typeof boards !== 'object') return out;
+    for (const board of Object.values(boards)) {
+      if (!board || board.deleted || !board.cards) continue;
+      for (const card of Object.values(board.cards)) {
+        if (!card || typeof card !== 'object') continue;
+        for (const field of ['src', 'imageSrc']) {
+          const val = typeof card[field] === 'string' ? card[field].trim() : '';
+          if (SAFE_ASSET_REF_RE.test(val)) out.add(val);
+        }
+      }
+    }
+  } catch {}
+  return out;
+}
 
 function toBase64(bytes) {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
@@ -591,6 +613,19 @@ export class GitHubSyncEngine {
             const remoteChanged = !!(remoteEntry && (!base || remoteEntry.sha !== base.blobSha));
             if (remoteChanged) {
               remoteText = await this.client.getBlobText(remoteEntry.sha);
+              if (name === 'workspace.json' && typeof this.adapter.storeAsset === 'function') {
+                for (const assetName of extractWorkspaceAssets(remoteText)) {
+                  const repoAssetPath = 'notes/' + assetName;
+                  const entry = remoteTree.get(repoAssetPath);
+                  if (!entry) continue;
+                  const hasLocal = typeof this.adapter.asset === 'function' && !!(await this.adapter.asset(assetName));
+                  if (hasLocal) continue;
+                  try {
+                    const bytes = await this.client.getBlobBytes(entry.sha);
+                    await this.adapter.storeAsset(assetName, bytes);
+                  } catch {}
+                }
+              }
               const changed = await this.adapter.applyExtraFile?.(name, remoteText);
               if (changed) pulledAny = true;
             }
@@ -605,6 +640,18 @@ export class GitHubSyncEngine {
               if (remoteEntry && !remoteChanged && base && base.text === localText) continue;
               if (remoteText !== null && localText === remoteText) continue;
               await ensureRepoInitialized();
+              if (name === 'workspace.json' && typeof this.adapter.asset === 'function') {
+                for (const assetName of extractWorkspaceAssets(localText)) {
+                  const repoAssetPath = 'notes/' + assetName;
+                  if (remoteTree.has(repoAssetPath) || queuedAssets.has(repoAssetPath)) continue;
+                  const bytes = await this.adapter.asset(assetName);
+                  if (!bytes) continue;
+                  queuedAssets.add(repoAssetPath);
+                  const assetSha = await this.client.createBlobBytes(bytes);
+                  treeEntries.push({ path: repoAssetPath, mode: '100644', type: 'blob', sha: assetSha });
+                  this.adapter.markUploaded?.(assetName);
+                }
+              }
               const sha = await gitBlobSha(localText);
               treeEntries.push({ path: name, mode: '100644', type: 'blob', content: localText });
               pushedExtras.push({ name, blobSha: sha, text: localText });

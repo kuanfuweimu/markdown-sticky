@@ -1,0 +1,602 @@
+/* Mobile PWA: Notes, Boards & Pages, and Calendar in neutral iOS Liquid Glass. */
+.mobile-app{
+  height:var(--mobile-height,100%);
+  width:100%;
+  overflow:hidden;
+  overscroll-behavior:none;
+  background-color:#000;
+  font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:16px;
+  font-optical-sizing:auto;
+  --m-bottom-inset:env(safe-area-inset-bottom,0px);
+  --m-tab-bottom:max(10px,calc(6px + var(--m-bottom-inset)));
+  --m-tab-height:46px;
+  --m-cal-primary:rgba(76,65,104,.54);
+  --m-cal-primary-ink:#e0d6fd;
+  --m-cal-primary-edge:#9e8bd1;
+  --m-cal-linked:rgba(34,74,60,.54);
+  --m-cal-linked-ink:#bef3dc;
+  --m-cal-linked-edge:#60b38e;
+  --m-cal-red:#f27769;
+  --m-cal-red-ink:#171717;
+}
+.mobile-app[data-theme="light"]{
+  background-color:#fff;
+  --m-cal-primary:rgba(234,232,244,.86);
+  --m-cal-primary-ink:#504279;
+  --m-cal-primary-edge:#8f80bb;
+  --m-cal-linked:rgba(220,238,230,.86);
+  --m-cal-linked-ink:#215d49;
+  --m-cal-linked-edge:#449678;
+  --m-cal-red:#cf4237;
+  --m-cal-red-ink:#ffffff;
+}
+.mobile-app body{
+  position:absolute;
+  top:0;right:0;bottom:auto;left:0;
+  width:auto;
+  height:var(--mobile-height,100dvh);
+  box-sizing:border-box;
+  backdrop-filter:none;
+  min-height:0;
+  max-height:none;
+  margin:0;
+  overflow:hidden;
+  overscroll-behavior:none;
+  background-color:var(--paper);
+  padding-top:env(safe-area-inset-top,0px);
+  padding-left:env(safe-area-inset-left,0px);
+  padding-right:env(safe-area-inset-right,0px);
+  padding-bottom:0;
+}
+.mobile-app.kb-open body{
+  position:fixed;
+  top:var(--kb-top,0px);
+  height:var(--kb-height,100%);
+}
+.mobile-app.kb-open .mTabBar{display:none}
+.mobile-app.kb-open{height:100%}
+.mobile-app #pin,.mobile-app #close,.mobile-app #minimize,.mobile-app #folder,.mobile-app .menuToggle,.mobile-app #checkUpdate,.mobile-app #workspaceOpen,.mobile-app #scheduleOpen{display:none}
+.mobile-app .titlebar{min-height:54px;height:54px;-webkit-app-region:none;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
+.mobile-app .titlebar .icon{width:42px;height:42px}
+.mobile-app #docTitle{flex:1;max-width:none;font-size:16px;width:0;padding:8px;pointer-events:auto;cursor:text}
+.mobile-app .titleDrag{display:none}
+.mobile-app .toolbar{min-height:48px;overflow-x:auto;flex-shrink:0;padding:3px 8px;scrollbar-width:none}
+.mobile-app .toolbar button{min-width:42px;min-height:42px;font-size:15px}
+.mobile-app .formatTools,.mobile-app .mapTools{gap:0}
+.mobile-app .toolbar .spacer{min-width:4px}
+.mobile-app .prose{padding:18px 22px 84px;font-size:16px}
+.mobile-app .prose .tiptap{min-height:45dvh}
+.mobile-app #editorArea{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mobile-app footer{min-height:26px;height:26px;padding:2px 14px;font-size:11px;gap:8px}
+.mobile-app #hint{display:none}
+.mobile-app #menu{max-height:calc(100dvh - 150px);overflow-y:auto;right:8px;width:min(300px,calc(100vw - 16px))}
+.mobile-app .popover>button{min-height:44px;font-size:16px}
+.mobile-app #drawer{width:100%;top:calc(54px + env(safe-area-inset-top,0px));bottom:calc(7px + var(--m-tab-height) + var(--m-tab-bottom));padding:16px 20px}
+.mobile-app #search{font-size:16px;min-height:44px}
+.mobile-app #noteList{grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
+.mobile-app .noteCard{padding:10px 10px 9px;margin:0}
+.mobile-app .noteCard strong{font-size:13.5px}
+.mobile-app .noteCard .preview{font-size:12px}
+.mobile-app dialog{max-width:calc(100vw - 24px);max-height:82dvh;padding:20px;font-size:15px}
+.mobile-app dialog button{min-height:40px}
+.mobile-app .mm-editor{font-size:16px}
+.mobile-app #mindmap{touch-action:none}
+.mobile-app .outline-toggle{min-width:28px;min-height:28px}
+.mobile-app #imagePreview{max-height:70dvh}
+.mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomOut,.mobile-app .toolbar:has(.formatTools:not([hidden])) #mapZoomIn{display:none}
+.mobile-app .toolbar:has(.mapTools:not([hidden]))>[data-format]{display:none}
+.mobile-app #cloudDialog a{display:inline-block;color:inherit;padding:10px 0;text-underline-offset:3px}
+
+/* Hide notes chrome while Board or Calendar tab is active */
+.mobile-app[data-mobile-tab="board"] .titlebar,
+.mobile-app[data-mobile-tab="board"] .toolbar,
+.mobile-app[data-mobile-tab="board"] #updateBanner,
+.mobile-app[data-mobile-tab="board"] #calendarStrip,
+.mobile-app[data-mobile-tab="board"] #mobileBackStrip,
+.mobile-app[data-mobile-tab="board"] #editorArea,
+.mobile-app[data-mobile-tab="board"] > body > footer,
+.mobile-app[data-mobile-tab="board"] body > footer,
+.mobile-app[data-mobile-tab="calendar"] .titlebar,
+.mobile-app[data-mobile-tab="calendar"] .toolbar,
+.mobile-app[data-mobile-tab="calendar"] #updateBanner,
+.mobile-app[data-mobile-tab="calendar"] #calendarStrip,
+.mobile-app[data-mobile-tab="calendar"] #mobileBackStrip,
+.mobile-app[data-mobile-tab="calendar"] #editorArea,
+.mobile-app[data-mobile-tab="calendar"] body > footer{
+  display:none!important;
+}
+
+/* Back-to-Board / Back-to-Calendar context bar in Notes view */
+.mBackStrip{
+  display:flex;align-items:center;gap:10px;
+  padding:6px 12px;
+  background:color-mix(in srgb,var(--bar) 60%,transparent);
+  border-bottom:1px solid var(--line);
+  flex-shrink:0;
+}
+.mBackBtn{
+  padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;
+  background:rgb(var(--tint)/.12);color:var(--ink);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.2);
+  white-space:nowrap;
+}
+.mBackContext{
+  font-size:12.5px;color:var(--muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* Bottom iOS Liquid Glass Tab Bar */
+.mTabBar{
+  flex-shrink:0;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:4px;
+  padding:6px max(12px,env(safe-area-inset-right,0px)) var(--m-tab-bottom) max(12px,env(safe-area-inset-left,0px));
+  background:color-mix(in srgb,var(--bar) 82%,transparent);
+  backdrop-filter:blur(28px) grayscale(1);
+  border-top:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.14);
+  z-index:25;
+  user-select:none;
+}
+@media (display-mode:standalone) and (orientation:portrait){
+  /* Keep small insets compact. On larger phones use at most 8px of the gesture inset. */
+  .mobile-app{
+    --m-tab-bottom:clamp(10px,calc(6px + var(--m-bottom-inset)),max(26px,calc(var(--m-bottom-inset) - 8px)));
+  }
+}
+.mTabBar button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:var(--m-tab-height);padding:4px 6px;border-radius:12px;
+  color:var(--muted);font-size:11px;font-weight:500;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.mTabBar button svg{
+  width:20px;height:20px;fill:none;stroke:currentColor;
+  stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;
+}
+.mTabBar button.active,
+.mTabBar button[aria-pressed="true"]{
+  color:var(--ink);font-weight:650;
+  background:rgb(var(--tint)/.13);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.22);
+}
+
+/* Shared Mobile View Container (Board & Calendar) */
+.mView{
+  flex:1 1 0;min-height:0;
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  background-color:var(--paper);
+  background-image:radial-gradient(95% 60% at 15% 0%,rgb(var(--tint)/.07) 0%,transparent 55%),radial-gradient(80% 55% at 88% 100%,rgb(var(--tint)/.04) 0%,transparent 55%);
+}
+.mViewHead{
+  display:flex;align-items:center;gap:8px;
+  padding:10px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+  background:color-mix(in srgb,var(--bar) 56%,transparent);
+  backdrop-filter:blur(24px) grayscale(1);
+  border-bottom:1px solid var(--line);
+  flex-shrink:0;
+}
+.mHeadActions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.mIconBtn{
+  width:38px;height:38px;padding:0;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:19px;color:var(--ink);
+  background:rgb(var(--tint)/.07);
+  border:1px solid var(--line);
+  flex-shrink:0;
+}
+.mIconBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mIconBtn.spinning svg{animation:spin-sync 1s linear infinite}
+.mPillScroll{
+  flex:1;min-width:0;display:flex;align-items:center;gap:6px;
+  overflow-x:auto;scrollbar-width:none;padding:2px 0;
+}
+.mPillScroll::-webkit-scrollbar{display:none}
+.mTopTab{
+  padding:7px 13px;border-radius:999px;font-size:13.5px;font-weight:500;
+  color:var(--muted);white-space:nowrap;flex-shrink:0;
+  background:rgb(var(--tint)/.05);border:1px solid var(--line);
+}
+.mTopTab.active{
+  color:var(--ink);font-weight:650;
+  background:rgb(var(--tint)/.16);border-color:rgb(var(--tint)/.28);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.24);
+}
+.mSubBar{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 12px;flex-shrink:0;
+  border-bottom:1px solid var(--line);
+}
+.mSearchInput{
+  flex:1;min-width:0;height:38px;padding:0 12px;
+  border-radius:999px;border:1px solid var(--line);
+  background:rgb(var(--tint)/.06);color:var(--ink);font-size:16px;
+}
+.mSearchInput::placeholder{color:var(--muted)}
+.mSelect{
+  height:38px;padding:0 10px;border-radius:999px;
+  border:1px solid var(--line);
+  background:rgb(var(--tint)/.08);color:var(--ink);font-size:16px;
+}
+.mSelect option{background:var(--surface);color:var(--ink)}
+.mPrimaryChip{
+  height:38px;padding:0 14px;border-radius:999px;
+  background:var(--ink);color:var(--paper);
+  font-size:13px;font-weight:600;white-space:nowrap;flex-shrink:0;
+}
+.mGlassChip{
+  height:36px;padding:0 12px;border-radius:999px;
+  background:rgb(var(--tint)/.08);color:var(--ink);
+  border:1px solid var(--line);font-size:13px;font-weight:500;white-space:nowrap;
+}
+.mGlassChip[aria-pressed="true"]{
+  background:rgb(var(--tint)/.2);border-color:rgb(var(--tint)/.34);font-weight:650;
+}
+.mDangerChip{
+  height:36px;padding:0 12px;border-radius:999px;
+  background:rgb(var(--tint)/.06);color:var(--muted);
+  border:1px solid var(--line);font-size:13px;white-space:nowrap;
+}
+
+/* Status Dots (matches desktop workspace.css) */
+.mStatusDot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+.mStatusDot.status-todo{background:transparent;border:1.6px solid rgb(var(--tint)/.45)}
+.mStatusDot.status-doing{background:#3cc47c;box-shadow:0 0 0 2px rgba(60,196,124,.2)}
+.mStatusDot.status-done{background:rgb(var(--tint)/.36)}
+.mStatusDot.status-neutral{background:var(--muted)}
+
+/* Board Column Jump Bar & Swipeable Kanban Columns */
+.mColJumpBar{
+  display:flex;align-items:center;gap:6px;
+  padding:8px 12px 4px;
+  overflow-x:auto;scrollbar-width:none;flex-shrink:0;
+}
+.mColJumpBar::-webkit-scrollbar{display:none}
+.mColJumpPill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 11px;border-radius:999px;font-size:12.5px;
+  background:rgb(var(--tint)/.06);border:1px solid var(--line);
+  color:var(--muted);white-space:nowrap;flex-shrink:0;
+}
+.mColJumpPill small{opacity:.72;font-variant-numeric:tabular-nums}
+.mColJumpPill.active{
+  color:var(--ink);font-weight:600;
+  background:rgb(var(--tint)/.14);border-color:rgb(var(--tint)/.28);
+}
+.mBoardStage{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.mKanbanTrack{
+  flex:1;min-height:0;
+  display:flex;align-items:stretch;gap:12px;
+  padding:10px 12px 14px;
+  overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;
+  scroll-padding-left:12px;
+  -webkit-overflow-scrolling:touch;
+}
+.mKanbanCol{
+  width:min(84vw,324px);flex:0 0 min(84vw,324px);
+  scroll-snap-align:start;
+  display:flex;flex-direction:column;
+  border-radius:18px;
+  background:color-mix(in srgb,var(--surface) 74%,transparent);
+  border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.16),0 10px 28px rgb(0 0 0/.18);
+  overflow:hidden;
+}
+.mKanbanColHead{
+  display:flex;align-items:center;gap:8px;
+  padding:12px 14px 10px;
+  border-bottom:1px solid var(--line);
+  flex-shrink:0;
+}
+.mKanbanColHead strong{flex:1;min-width:0;font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mColCount{
+  font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;
+  padding:2px 8px;border-radius:999px;background:rgb(var(--tint)/.08);
+}
+.mKanbanCards{
+  flex:1;min-height:0;overflow-y:auto;
+  padding:10px;display:flex;flex-direction:column;gap:9px;
+  -webkit-overflow-scrolling:touch;
+}
+.mCard{
+  display:flex;flex-direction:column;gap:6px;text-align:left;width:100%;
+  padding:12px 13px;border-radius:14px;
+  background:color-mix(in srgb,var(--paper) 64%,transparent);
+  border:1px solid rgb(var(--tint)/.12);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.18),0 4px 14px rgb(0 0 0/.14);
+}
+.mCardTitle{font-size:14.5px;font-weight:650;line-height:1.35;color:var(--ink);word-break:break-word}
+.mCardPreview{
+  font-size:12.5px;line-height:1.45;color:var(--muted);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.mCardMeta{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.mPill{
+  font-size:11px;padding:2.5px 8px;border-radius:999px;
+  background:rgb(var(--tint)/.08);border:1px solid var(--line);
+  color:var(--ink);opacity:.88;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mPill.done{border-color:rgb(var(--tint)/.3);font-weight:600}
+.mColEmpty{padding:18px 8px;text-align:center;font-size:13px;color:var(--muted)}
+.mColAddBtn{
+  margin:0 10px 10px;padding:9px 12px;border-radius:11px;
+  text-align:left;font-size:13px;color:var(--muted);
+  border:1px dashed var(--line);flex-shrink:0;
+}
+.mAddColWrap{flex:0 0 160px;display:flex;align-items:flex-start;padding-top:4px;scroll-snap-align:start}
+.mAddColBtn{
+  width:100%;padding:14px 12px;border-radius:16px;
+  border:1px dashed rgb(var(--tint)/.22);color:var(--muted);font-size:13.5px;
+  background:rgb(var(--tint)/.03);
+}
+
+/* Mobile Pages Tree */
+.mPagesStage{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.mPagesList{flex:1;min-height:0;overflow-y:auto;padding:10px 12px 24px;display:flex;flex-direction:column;gap:6px}
+.mPageRow{
+  display:flex;align-items:center;gap:6px;
+  padding:6px 8px 6px calc(8px + var(--depth,0) * 18px);
+  border-radius:13px;
+  background:color-mix(in srgb,var(--surface) 64%,transparent);
+  border:1px solid var(--line);
+}
+.mPageToggle{
+  width:28px;height:28px;padding:0;display:grid;place-items:center;
+  color:var(--muted);flex-shrink:0;
+}
+.mPageToggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .16s ease}
+.mPageToggle.expanded svg{transform:rotate(90deg)}
+.mLeafDot{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6;display:block}
+.mPageMain{
+  flex:1;min-width:0;text-align:left;padding:4px 2px;
+  display:flex;flex-direction:column;gap:2px;
+}
+.mPageMain strong{font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mPageMain span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mPageSubBtn{width:32px;height:32px;font-size:16px}
+
+/* Empty State Card */
+.mEmptyCard{
+  margin:24px 16px;padding:22px 18px;border-radius:18px;
+  background:color-mix(in srgb,var(--surface) 74%,transparent);
+  border:1px solid var(--line);text-align:center;
+}
+.mEmptyCard h3{margin:0 0 8px;font-size:17px;font-weight:650}
+.mEmptyCard p{margin:0 0 16px;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.mEmptyActions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+
+/* Mobile Calendar View */
+.mCalHead{flex-direction:column;align-items:stretch;gap:8px}
+.mCalTitleRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mCalTitle{font-size:18px;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mCalNav{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.mCalBar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mSegControl{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
+  background:rgb(var(--tint)/.07);border:1px solid var(--line);
+}
+.mSegControl button{
+  height:30px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:500;
+  color:var(--muted);
+}
+.mSegControl button[aria-pressed="true"]{
+  color:var(--ink);font-weight:650;
+  background:rgb(var(--tint)/.16);
+  box-shadow:inset 0 1px 0 rgb(var(--tint)/.22);
+}
+.mCalBanner{
+  padding:8px 14px;font-size:12.5px;line-height:1.45;color:var(--muted);
+  background:rgb(var(--tint)/.06);border-bottom:1px solid var(--line);flex-shrink:0;
+}
+.mCalAgendaWrap{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column}
+.mCalMini{
+  display:grid;grid-template-columns:repeat(7,1fr);
+  padding:8px 10px 10px;row-gap:4px;text-align:center;
+  border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--bar) 34%,transparent);
+  flex-shrink:0;
+}
+.mCalWeekday{font-size:11px;font-weight:600;color:var(--muted);padding-bottom:4px}
+.mCalCell{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  height:40px;border-radius:10px;padding:2px 0;
+}
+.mCalCell.outside{opacity:.38}
+.mCalDayNum{
+  width:28px;height:28px;line-height:28px;border-radius:50%;
+  font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums;
+}
+.mCalCell.selected .mCalDayNum{
+  box-shadow:inset 0 0 0 1.5px var(--ink);font-weight:700;
+}
+.mCalCell[aria-current="date"] .mCalDayNum{
+  background:var(--m-cal-red);color:var(--m-cal-red-ink);font-weight:700;box-shadow:none;
+}
+.mCalDot{width:5px;height:5px;border-radius:50%;background:transparent}
+.mCalDot.has{background:var(--m-cal-primary-edge)}
+.mCalDot.linked{background:var(--m-cal-linked-edge)}
+
+.mCalAgenda{padding:14px 14px 24px;flex:1}
+.mCalAgendaHead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.mCalAgendaHead h3{margin:0;font-size:15px;font-weight:650}
+.mMutedMeta{font-size:12px;color:var(--muted)}
+.mCalAgendaList{display:flex;flex-direction:column;gap:8px}
+.mEventCard{
+  display:flex;align-items:stretch;gap:10px;text-align:left;width:100%;
+  padding:11px 12px;border-radius:14px;
+  background:var(--m-cal-primary);color:var(--m-cal-primary-ink);
+  border:1px solid rgb(var(--tint)/.1);
+}
+.mEventCard.linked{background:var(--m-cal-linked);color:var(--m-cal-linked-ink)}
+.mEventCard.upcoming{opacity:.86}
+.mEventAccent{width:3.5px;border-radius:4px;background:var(--m-cal-primary-edge);flex-shrink:0}
+.mEventCard.linked .mEventAccent{background:var(--m-cal-linked-edge)}
+.mEventBody{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mEventTop{display:flex;align-items:center;gap:6px}
+.mEventTop strong{font-size:14.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mLinkedTag{
+  font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:999px;
+  background:rgb(var(--tint)/.16);flex-shrink:0;
+}
+.mEventTime{font-size:12px;opacity:.82;font-variant-numeric:tabular-nums}
+.mEventSnippet{margin:2px 0 0;font-size:12px;opacity:.78;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mCalEmpty{margin:12px 0;font-size:13.5px;color:var(--muted)}
+.mUpcomingTitle{margin:16px 0 4px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+
+/* Mobile Calendar Timeline Grid (Day & 3 Days) */
+.mCalGridWrap{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.mCalGrid{--m-days:1;--m-edge:52px;min-width:100%}
+.mCalHeads{
+  position:sticky;top:0;z-index:4;
+  background:color-mix(in srgb,var(--bar) 88%,transparent);
+  backdrop-filter:blur(20px) grayscale(1);
+  border-bottom:1px solid var(--line);
+}
+.mCalDates,.mCalAllDays,.mCalHours{
+  display:grid;grid-template-columns:var(--m-edge) repeat(var(--m-days),minmax(0,1fr));
+}
+.mCalGutter{font-size:10.5px;color:var(--muted);align-self:center;text-align:center}
+.mCalDayHead{
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:8px 4px;border-radius:0;color:var(--muted);font-size:11.5px;
+}
+.mCalDayHead strong{
+  width:28px;height:28px;line-height:28px;border-radius:50%;
+  font-size:15px;font-weight:600;color:var(--ink);
+}
+.mCalDayHead.selected{box-shadow:inset 0 -2px 0 var(--ink)}
+.mCalDayHead[aria-current="date"] strong{background:var(--m-cal-red);color:var(--m-cal-red-ink)}
+.mCalAllDays{border-top:1px solid var(--line);max-height:110px;overflow-y:auto}
+.mCalAllCol{border-left:1px solid var(--line);padding:3px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mCalHours{height:1440px}
+.mCalAxis,.mCalCol{position:relative}
+.mCalAxis span{
+  position:absolute;right:8px;color:var(--muted);font-size:10.5px;
+  transform:translateY(-50%);font-variant-numeric:tabular-nums;
+}
+.mCalCol{
+  border-left:1px solid var(--line);
+  background:repeating-linear-gradient(to bottom,transparent 0 59px,var(--line) 59px 60px);
+}
+.mCalCol.weekend{background-color:rgb(var(--tint)/.025)}
+.mGridEvent{
+  position:absolute;padding:3px 6px;border-radius:6px;text-align:left;overflow:hidden;
+  display:flex;flex-direction:column;min-width:0;
+  background:var(--m-cal-primary);color:var(--m-cal-primary-ink);
+  border-left:3px solid var(--m-cal-primary-edge);
+  font-size:12px;font-weight:600;line-height:1.3;
+}
+.mGridEvent.linked{
+  background:var(--m-cal-linked);color:var(--m-cal-linked-ink);
+  border-left-color:var(--m-cal-linked-edge);
+}
+.mGridEvent.allDay{position:static;width:100%;white-space:nowrap;text-overflow:ellipsis;padding:3px 6px}
+.mGridEvent small{font-size:10.5px;font-weight:400;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mGridEvent.compact{justify-content:center;padding:1px 6px}
+.mGridEvent.compact span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mCalNow{position:absolute;left:-1px;right:0;height:1.5px;background:var(--m-cal-red);z-index:2;pointer-events:none}
+.mCalNow::before{content:"";position:absolute;left:-4px;top:-3px;width:7px;height:7px;border-radius:50%;background:inherit}
+.mCalMeta{
+  padding:6px 14px;font-size:11.5px;color:var(--muted);
+  border-top:1px solid var(--line);
+  background:color-mix(in srgb,var(--bar) 48%,transparent);
+  flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* Mobile Bottom/Center Sheets (Card Detail, Event Detail, Prompt) */
+.mobile-app .mSheetDialog{
+  width:min(460px,calc(100vw - 20px));
+  max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);
+  margin:auto;padding:18px 18px max(18px,env(safe-area-inset-bottom,0px));border-radius:20px;
+}
+.mobile-app .mSheetDialog button.mIconBtn{
+  min-height:38px;padding:0;background:rgb(var(--tint)/.08);color:var(--ink);
+}
+.mobile-app .mSheetDialog button.mGlassChip{
+  min-height:38px;padding:0 13px;background:rgb(var(--tint)/.09);color:var(--ink);
+}
+.mobile-app .mSheetDialog button.mDangerChip{
+  min-height:38px;padding:0 13px;background:rgb(var(--tint)/.06);color:var(--muted);
+}
+.mobile-app .mSheetDialog button.mPrimaryChip{
+  min-height:38px;padding:0 15px;background:var(--ink);color:var(--paper);
+}
+.mobile-app .mSheetDialog button.mStatusChip{
+  min-height:36px;padding:6px 12px;background:rgb(var(--tint)/.07);color:var(--ink);border:1px solid var(--line);
+}
+.mobile-app .mSheetDialog button.mStatusChip.active{
+  background:rgb(var(--tint)/.18);border-color:var(--ink);font-weight:650;
+}
+.mobile-app .mSheetDialog .mTagChip button{
+  min-height:auto;padding:0 2px;background:transparent;color:var(--muted);
+}
+.mSheetHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.mSheetHead h2{margin:0;font-size:18px;font-weight:700;line-height:1.3;word-break:break-word}
+.mSheetBody{display:flex;flex-direction:column;gap:14px;max-height:58dvh;overflow-y:auto}
+.mSheetSection{display:flex;flex-direction:column;gap:7px}
+.mSheetLabel{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mStatusChips{display:flex;flex-wrap:wrap;gap:6px}
+.mStatusChip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:7px 12px;border-radius:999px;font-size:13px;
+  background:rgb(var(--tint)/.07);color:var(--ink);border:1px solid var(--line);
+}
+.mStatusChip.active{
+  background:rgb(var(--tint)/.18);border-color:var(--ink);font-weight:650;
+}
+.mPropsList{
+  display:flex;flex-direction:column;gap:8px;
+  padding:10px 12px;border-radius:14px;
+  background:rgb(var(--tint)/.04);border:1px solid var(--line);
+}
+.mPropsList:empty{display:none}
+.mPropRow{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:8px;font-size:13px}
+.mPropKey{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mPropVal{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.mPropInput{
+  width:100%;height:36px;padding:4px 9px;border-radius:8px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:16px;
+}
+.mTagChip{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:3px 8px;border-radius:999px;font-size:12px;
+  background:rgb(var(--tint)/.1);border:1px solid var(--line);
+}
+.mTagChip button{padding:0 2px;min-height:auto;background:none;color:var(--muted);font-size:13px}
+.mTagInput{
+  width:96px;height:32px;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:16px;
+}
+.mCardPreviewBox{
+  padding:10px 12px;border-radius:12px;
+  background:rgb(var(--tint)/.04);border:1px solid var(--line);
+  font-size:13.5px;line-height:1.55;white-space:pre-wrap;
+  max-height:180px;overflow-y:auto;color:var(--ink);
+}
+.mCardPreviewBox.empty{color:var(--muted);font-style:italic}
+.mSheetActions{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  margin-top:16px;padding-top:12px;border-top:1px solid var(--line);
+}
+.mSheetActions .mDangerChip{margin-left:auto}
+.mEventPeriod{margin:0;font-size:13px;line-height:1.5;color:var(--muted);white-space:pre-line}
+.mSheetField{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
+.mSheetField textarea,.mSheetField input{
+  width:100%;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line);background:var(--paper);color:var(--ink);
+  font:inherit;font-size:16px;line-height:1.5;resize:vertical;
+}
+.mPromptForm{display:flex;flex-direction:column;gap:12px}
+
+@media(min-width:800px){
+  .mobile-app #rich{max-width:840px;width:100%;margin:0 auto}
+  .mobile-app #drawer{width:min(580px,75vw)}
+  .mobile-app .prose{padding:32px 48px 96px}
+  .mKanbanCol{width:310px;flex-basis:310px}
+}
+
+#cloudPairInput{display:none!important}

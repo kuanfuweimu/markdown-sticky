@@ -29,12 +29,14 @@ test('rich: Enter continues numbered list and empty item exits', () => {
   assert.match(editor.getMarkdown(),/2\. /); assert.ok(editor.commands.liftEmptyBlock());
   assert.equal(editor.getJSON().content.at(-1).type,'paragraph'); editor.destroy();
 });
-test('complex Markdown is detected for read-only display while standard images stay editable', () => {
+test('complex Markdown is detected for read-only display while standard images and code snippets stay editable', () => {
   assert.ok(requiresSource('| a | b |\n|---|---|'));
   assert.ok(requiresSource('<div>x</div>'));
   assert.ok(requiresSource('Inline ![icon](a.png) text'));
   assert.ok(requiresSource('![ref][id]'));
   assert.equal(requiresSource('# 标题\n\n![图](assets/pic.png)\n\n- [ ] 待办'), false);
+  // Inline code and fenced code blocks containing HTML/pipes must not lock the note read-only
+  assert.equal(requiresSource('# 代码笔记\n\n行内代码 `<div>` 和 `a | b` 不应锁定。\n\n```html\n<section class="hero">ok</section>\n```\n\n---\n\n正文段落'), false);
 });
 test('rich: standalone images round-trip in Markdown and resolve safely to note-asset://', () => {
   assert.equal(resolveImageSrc('assets/a.png'), 'note-asset://notes/assets/a.png');

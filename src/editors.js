@@ -109,6 +109,20 @@ function hasUnsupportedImage(md) {
   }
   return false;
 }
+function stripCodeForDetection(md) {
+  const lines = String(md || '').split(/\r?\n/);
+  const out = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    // Strip inline code spans so mentions like `<div>` or `a | b` do not lock the note read-only.
+    out.push(line.replace(/(`+)([^`]*?)\1/g, ''));
+  }
+  return out.join('\n');
+}
 export function requiresSource(md) {
-  return hasUnsupportedImage(md) || /<\/?[a-zA-Z][^>]*>|^\s*\|.*\||^\s*\[\^|^---\s*\n[\s\S]*?\n---|^\s*[^\n]+\|[^\n]*\n\s*[:| -]+\|/m.test(md);
+  if (hasUnsupportedImage(md)) return true;
+  const cleaned = stripCodeForDetection(md);
+  return /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\/?>|^\s*\|.*\||^\s*\[\^|^---\s*\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)|^\s*[^\n]+\|[^\n]*\r?\n\s*[:| -]+\|/m.test(cleaned);
 }

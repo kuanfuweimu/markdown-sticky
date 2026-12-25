@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-25 — v1.21.6 — Workspace 侧边栏视觉清理、Source 原地编辑与保存/鉴权加固
+
+- **侧边栏视觉与布局修复（`workspace.html`、`workspace.css`、`src/workspace.js`）**：移除 `REFER` 与 `PAGES` 叶子节点前的 `.navLeafDot` 装饰圆点；将 `#newReferBtn`、`#newBoardBtn`、`#newPageBtn` 及行内 `.navAddChild` / 看板列头 `+` 升级为 `18px` / `15px` 高对比度 SVG 加号图标与 `30px` 热区；用 `.sideBody` 统一承载三组导航并支持垂直滚动，解决看板过多时挤压 `PAGES` 与底边截断的问题；同步替换工具栏 `• ≡` 为 SVG 图标并清理工作台 `·` 分隔符。
+- **Workspace Markdown Source 编辑与检测修复（`src/editors.js`、`src/workspace.js`、`workspace.html`）**：`requiresSource()` 检测前先剥离围栏代码块与行内代码，消除技术文章误判只读；在 `NoteEditorPanel` 中新增 `Source` 源码 `<textarea>` 与 `Edit source` / `Preview` 切换，含表格/HTML 笔记可直接在 Workspace 原地编辑与实时同步。
+- **数据安全与防误删加固（`main.cjs`、`workspace-preload.cjs`、`src/workspace.js`、`share-service/lib/auth.js`、`share-service/lib/handler.js`）**：引入 `dirtySeq` 避免异步保存期间后续输入被覆盖；冲突保存产生副本时同步更新面板 `noteId`；新增 `ws-save-note-sync` 保证 `beforeunload` 关闭窗口同步落盘；为 `fullDeleteBtn` / `peekDeleteBtn` 增加确认弹窗；将分享服务 Google 登录白名单改为 Fail-Closed 并将密钥比对改为恒定时间比较。
+
 ## 2026-12-21 · v1.21.0 · Workspace 新增对齐 Milanote 的 Refer 视觉参考画板 / Milanote-aligned Visual Refer Boards
 
 - **数据层与持久化（`workspace-store.cjs`、`src/browser-workspace.js`）**：在 `workspace.json` 向后兼容地扩展 `referBoards` 字典（支持 `parentId` 嵌套子画板防环校验、`note / link / image / todo / column / board / swatch` 七类卡片、Column 堆叠移入/移出、SVG 连线 `lines` 以及用于撤销重做的 `replaceReferBoardState`），并在桌面端与浏览器端 `importCloudJson()` 中按 `updatedAt` 进行 LWW 合并。

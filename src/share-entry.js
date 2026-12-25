@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core';
-import { richExtensions } from './editors.js';
+import { richExtensions, requiresSource } from './editors.js';
 import { clampTone, palette, flipTone } from './tone.js';
-import { foldAll, getFolds, outlineKey } from './outline.js';
+import { foldAll, outlineKey } from './outline.js';
 import { MindmapView } from './mindmap-view.js';
 import { SHARE_TOKEN_RE, SHARE_ASSET_FILE_RE, extractTitle } from './share-protocol.js';
 
@@ -34,13 +34,36 @@ function formatSnapshotDate(ts) {
   }
 }
 
+let shareToken = '';
 let currentTone = 0;
 let editor = null;
 let mindmap = null;
 let view = initialView();
 let snapshotMarkdown = '';
+let draftMarkdown = '';
 let snapshotTitle = 'Shared note';
+let noteRequiresSource = false;
 let mapFrame = 0;
+
+let authConfig = { googleEnabled: false, googleClientId: '', keyAuthEnabled: true, signedIn: false, user: null };
+let editMode = false;
+let dirty = false;
+let saving = false;
+let gisLoaded = false;
+
+function setFooterStatus(text, isError = false) {
+  const el = $('shareStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+}
+
+function setAuthNotice(msg = '') {
+  const el = $('authNotice');
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = !msg;
+}
 
 function applyTone(tone) {
   currentTone = clampTone(tone);
@@ -76,6 +99,38 @@ function updateFoldButton() {
   btn.textContent = anyOpen ? 'Fold all' : 'Expand all';
 }
 
+function updateAuthUI() {
+  const signedIn = Boolean(authConfig.signedIn && authConfig.user);
+  if ($('shareSignInBtn')) $('shareSignInBtn').hidden = signedIn;
+  if ($('shareUserBadge')) $('shareUserBadge').hidden = !signedIn;
+  if ($('shareEditToggle')) $('shareEditToggle').hidden = !signedIn || noteRequiresSource;
+  if ($('shareSaveBtn')) {
+    $('shareSaveBtn').hidden = !signedIn || !editMode;
+    $('shareSaveBtn').disabled = saving || !dirty;
+    $('shareSaveBtn').textContent = saving ? '保存中…' : dirty ? '保存' : '已保存';
+  }
+  if ($('shareSignOutBtn')) $('shareSignOutBtn').hidden = !signedIn;
+
+  if (signedIn && authConfig.user) {
+    const nameEl = $('shareUserName');
+    if (nameEl) nameEl.textContent = authConfig.user.name || authConfig.user.email || 'Owner';
+    const avatarEl = $('shareUserAvatar');
+    if (avatarEl) {
+      if (authConfig.user.picture) {
+        avatarEl.src = authConfig.user.picture;
+        avatarEl.hidden = false;
+      } else {
+        avatarEl.hidden = true;
+      }
+    }
+  }
+  if ($('shareEditToggle')) {
+    $('shareEditToggle').textContent = editMode ? '只读预览' : '编辑';
+    $('shareEditToggle').classList.toggle('editing', editMode);
+  }
+  if ($('rich')) $('rich').classList.toggle('is-editing', editMode);
+}
+
 function updateChrome() {
   const map = view === 'mindmap';
   $('shareViewOutline').classList.toggle('active', !map);
@@ -86,10 +141,24 @@ function updateChrome() {
   $('shareMapTools').hidden = !map;
   $('rich').hidden = map;
   $('mindmap').hidden = !map;
-  $('shareHint').textContent = map
-    ? 'Wheel or pinch to zoom · Drag background to pan · Click badges to fold'
-    : 'Switch between Outline and Mind Map · Click arrows to fold branches';
+  $('shareHint').textContent = editMode
+    ? (map ? '编辑模式 / 双击节点改名 / Tab 新增子节点 / Ctrl+S 保存' : '编辑模式 / Ctrl+S 保存到云端 / Ctrl+Click 打开链接')
+    : (map ? '滚轮缩放 / 拖拽画布平移 / 点击节点角标折叠' : '切换 Outline / Mind Map — 点击左侧箭头折叠分支');
   updateFoldButton();
+  updateAuthUI();
+}
+
+function setEditMode(next) {
+  if (!authConfig.signedIn || noteRequiresSource) next = false;
+  editMode = Boolean(next);
+  if (editor) {
+    editor.setEditable(editMode);
+    const el = editor.view?.dom;
+    if (el) el.setAttribute('aria-readonly', String(!editMode));
+  }
+  if (view === 'mindmap') drawMindmap();
+  setFooterStatus(editMode ? (dirty ? '有未保存的修改 (Ctrl+S 保存)' : '网页编辑模式已开启') : '只读快照');
+  updateChrome();
 }
 
 function scheduleMap() {
@@ -105,7 +174,7 @@ function drawMindmap() {
   if (!editor) return;
   mindmap ||= new MindmapView($('mindmap'), {
     editor: () => editor,
-    readOnly: () => true,
+    readOnly: () => !editMode,
     title: snapshotTitle,
     onOpen: pos => setView('outline', pos),
   });
@@ -151,13 +220,17 @@ function installReadOnlyImageResolver(token) {
 }
 
 function mountSnapshot(token, data) {
+  shareToken = token;
   snapshotMarkdown = typeof data.content === 'string' ? data.content : '';
+  draftMarkdown = snapshotMarkdown;
+  dirty = false;
+  noteRequiresSource = requiresSource(snapshotMarkdown);
   snapshotTitle = (typeof data.title === 'string' && data.title.trim()) ? data.title.trim() : extractTitle(snapshotMarkdown);
   applyTone(data.tone ?? 0);
   $('shareTitle').textContent = snapshotTitle;
-  document.title = `${snapshotTitle} · MulaNotes`;
+  document.title = `${snapshotTitle} — MulaNotes`;
   $('shareMeta').textContent = formatSnapshotDate(data.publishedAt || data.updated);
-  $('shareStatus').textContent = 'Read-only snapshot';
+  setFooterStatus(noteRequiresSource ? '包含表格或原生 HTML，网页端保持只读' : '只读快照');
   $('shareState').hidden = true;
   $('shareControls').hidden = false;
 
@@ -176,8 +249,17 @@ function mountSnapshot(token, data) {
     editorProps: {
       attributes: { 'aria-label': snapshotTitle, 'aria-readonly': 'true', spellcheck: 'false' },
     },
+    onUpdate: ({ editor: ed, transaction }) => {
+      if (!editMode || !transaction.docChanged) return;
+      draftMarkdown = ed.getMarkdown();
+      dirty = draftMarkdown !== snapshotMarkdown;
+      snapshotTitle = extractTitle(draftMarkdown);
+      $('shareTitle').textContent = snapshotTitle;
+      setFooterStatus(dirty ? '有未保存的修改 (Ctrl+S 保存)' : '已同步到云端');
+      updateAuthUI();
+    },
     onTransaction: ({ transaction }) => {
-      if (transaction.getMeta(outlineKey)) {
+      if (transaction.getMeta(outlineKey) || (editMode && transaction.docChanged)) {
         updateFoldButton();
         if (view === 'mindmap') scheduleMap();
       }
@@ -186,6 +268,130 @@ function mountSnapshot(token, data) {
 
   updateChrome();
   if (view === 'mindmap') drawMindmap();
+}
+
+async function saveRemoteEdits() {
+  if (!editMode || !editor || !shareToken || saving) return;
+  if (mindmap?.editing) mindmap.finishEdit(true, null, false);
+  const content = editor.getMarkdown();
+  const title = extractTitle(content);
+  saving = true;
+  setFooterStatus('保存中…');
+  updateAuthUI();
+  try {
+    const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ content, title, tone: currentTone }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401) {
+        authConfig = { ...authConfig, signedIn: false, user: null };
+        setEditMode(false);
+        openAuthDialog('登录状态已失效，请重新登录。');
+        return;
+      }
+      throw new Error(payload?.error || `HTTP ${res.status}`);
+    }
+    snapshotMarkdown = payload?.share?.content ?? content;
+    draftMarkdown = snapshotMarkdown;
+    snapshotTitle = payload?.share?.title || title;
+    dirty = false;
+    $('shareTitle').textContent = snapshotTitle;
+    $('shareMeta').textContent = formatSnapshotDate(payload?.share?.updated || Date.now());
+    setFooterStatus('已保存到云端');
+  } catch (err) {
+    setFooterStatus('保存失败: ' + (err.message || String(err)), true);
+  } finally {
+    saving = false;
+    updateAuthUI();
+  }
+}
+
+async function loadAuthConfig() {
+  try {
+    const res = await fetch('/api/auth/config', { credentials: 'same-origin', cache: 'no-store' });
+    if (res.ok) authConfig = await res.json();
+  } catch {}
+  updateAuthUI();
+}
+
+function loadGoogleIdentityScript() {
+  if (gisLoaded || window.google?.accounts?.id) {
+    gisLoaded = true;
+    return Promise.resolve(true);
+  }
+  return new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => { gisLoaded = true; resolve(true); };
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
+
+async function handleGoogleCredential(response) {
+  if (!response?.credential) return;
+  setAuthNotice('正在验证 Google 账号…');
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ credential: response.credential }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || 'Google 登录失败');
+    authConfig = { ...authConfig, signedIn: true, user: data.user };
+    setAuthNotice('');
+    $('authDialog')?.close();
+    setEditMode(true);
+  } catch (err) {
+    setAuthNotice(err.message || 'Google 登录失败');
+  }
+}
+
+async function openAuthDialog(notice = '') {
+  const dlg = $('authDialog');
+  if (!dlg) return;
+  setAuthNotice(notice);
+  if ($('authKeySection')) $('authKeySection').hidden = !authConfig.keyAuthEnabled;
+  const host = $('googleBtnHost');
+  const hint = $('authGoogleHint');
+  if (host) host.replaceChildren();
+  if (authConfig.googleEnabled && authConfig.googleClientId) {
+    if (hint) { hint.hidden = true; hint.textContent = ''; }
+    dlg.showModal();
+    const ok = await loadGoogleIdentityScript();
+    if (ok && window.google?.accounts?.id && host) {
+      window.google.accounts.id.initialize({
+        client_id: authConfig.googleClientId,
+        callback: handleGoogleCredential,
+        auto_select: false,
+      });
+      window.google.accounts.id.renderButton(host, {
+        type: 'standard',
+        theme: currentTone >= 50 ? 'filled_black' : 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'pill',
+        width: 320,
+      });
+    } else if (hint) {
+      hint.textContent = '无法加载 Google 登录组件（请检查网络代理），可直接使用下方所有者密钥登录。';
+      hint.hidden = false;
+    }
+  } else {
+    if (hint) {
+      hint.textContent = 'Google 账号登录已就绪，待在 Vercel 项目环境变量中添加 GOOGLE_CLIENT_ID 与 ALLOWED_GOOGLE_EMAILS 即可启用一键登录；当前可直接使用下方访问密钥登录编辑。';
+      hint.hidden = false;
+    }
+    dlg.showModal();
+  }
 }
 
 function bindEvents() {
@@ -204,8 +410,9 @@ function bindEvents() {
   };
   $('shareCopyMd').onclick = async () => {
     const btn = $('shareCopyMd');
+    const md = editMode && editor ? editor.getMarkdown() : snapshotMarkdown;
     try {
-      await navigator.clipboard.writeText(snapshotMarkdown);
+      await navigator.clipboard.writeText(md);
       btn.textContent = 'Copied';
       setTimeout(() => { btn.textContent = 'Copy MD'; }, 1600);
     } catch {
@@ -213,6 +420,44 @@ function bindEvents() {
       setTimeout(() => { btn.textContent = 'Copy MD'; }, 1600);
     }
   };
+  $('shareSignInBtn').onclick = () => openAuthDialog('');
+  $('shareEditToggle').onclick = () => setEditMode(!editMode);
+  $('shareSaveBtn').onclick = () => saveRemoteEdits();
+  $('shareSignOutBtn').onclick = async () => {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    authConfig = { ...authConfig, signedIn: false, user: null };
+    dirty = false;
+    setEditMode(false);
+    setFooterStatus('已退出登录');
+  };
+  $('authDialogClose').onclick = () => $('authDialog').close();
+  $('authDialog').addEventListener('click', e => { if (e.target === $('authDialog')) $('authDialog').close(); });
+  $('authKeyForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const key = ($('authKeyInput').value || '').trim();
+    if (!key) return;
+    $('authKeySubmit').disabled = true;
+    setAuthNotice('验证中…');
+    try {
+      const res = await fetch('/api/auth/key', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ key }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error === 'invalid_key' ? '访问密钥不正确' : (data?.error || '登录失败'));
+      $('authKeyInput').value = '';
+      authConfig = { ...authConfig, signedIn: true, user: data.user };
+      setAuthNotice('');
+      $('authDialog').close();
+      setEditMode(true);
+    } catch (err) {
+      setAuthNotice(err.message || '登录失败');
+    } finally {
+      $('authKeySubmit').disabled = false;
+    }
+  });
   $('rich').addEventListener('click', e => {
     const img = e.target.closest?.('img.note-image');
     if (img && img.src) {
@@ -224,6 +469,10 @@ function bindEvents() {
     const link = e.target.closest?.('a');
     if (link) {
       const href = link.getAttribute('href') || '';
+      if (editMode && !(e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        return;
+      }
       if (/^https?:\/\//i.test(href)) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -236,6 +485,11 @@ function bindEvents() {
   $('imageDialog').addEventListener('click', e => { if (e.target === $('imageDialog')) $('imageDialog').close(); });
   document.addEventListener('keydown', e => {
     if (!editor) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && editMode) {
+      e.preventDefault();
+      saveRemoteEdits();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
       e.preventDefault();
       setView(view === 'mindmap' ? 'outline' : 'mindmap');
@@ -245,6 +499,12 @@ function bindEvents() {
       else mindmap?.zoomBy(e.key === '-' ? 1 / 1.2 : 1.2);
     }
   });
+  window.addEventListener('beforeunload', e => {
+    if (editMode && dirty) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 }
 
 async function boot() {
@@ -252,29 +512,27 @@ async function boot() {
   bindEvents();
   const token = parseToken();
   if (!token) {
-    setStateMessage('MulaNotes Share', 'Open a shared note link (/s/…) to read its Outline and Mind Map.');
-    $('shareStatus').textContent = 'No note selected';
+    setStateMessage('MulaNotes Share', 'Open a shared note link (/s/…) to view or edit it here.');
     return;
   }
   try {
-    const response = await fetch(`/api/share/${encodeURIComponent(token)}`, { cache: 'no-store' });
-    if (!response.ok) {
-      setStateMessage('Link unavailable', 'This shared note does not exist or sharing has been stopped.');
-      $('shareStatus').textContent = 'Link unavailable';
+    const [res] = await Promise.all([
+      fetch(`/api/share/${encodeURIComponent(token)}`, { headers: { Accept: 'application/json' }, cache: 'no-store' }),
+      loadAuthConfig(),
+    ]);
+    if (res.status === 404) {
+      setStateMessage('Note not found', 'This share link may have been stopped or rotated by its owner.');
       return;
     }
-    const data = await response.json();
+    if (!res.ok) {
+      setStateMessage('Unable to load shared note', `The share server responded with HTTP ${res.status}.`);
+      return;
+    }
+    const data = await res.json();
     mountSnapshot(token, data);
   } catch {
-    setStateMessage('Could not load shared note', 'Check your connection and try reloading.');
-    $('shareStatus').textContent = 'Load failed';
+    setStateMessage('Offline or unreachable', 'Check your connection and reload to view this shared note.');
   }
 }
-
-window.__shareDebug = {
-  getView: () => view,
-  getFolds: () => editor ? getFolds(editor.state) : [],
-  getMarkdown: () => snapshotMarkdown,
-};
 
 boot();

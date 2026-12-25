@@ -35,6 +35,8 @@ function initTheme() {
   applyTheme(saved || q || 'dark');
 }
 
+const PLUS_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+
 const SYNC_ICONS = {
   synced: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 20 11a4 4 0 0 1-2.5 8Z"/><path d="m10 14 2 2 4-4"/></svg>',
   saving: '<svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
@@ -165,17 +167,31 @@ function setLeadingH1(editor, rawTitle) {
   editor.view.dispatch(tr);
 }
 
+function setLeadingH1InMarkdown(md, rawTitle) {
+  const clean = String(rawTitle || '').replace(/[\r\n]+/g, ' ').trim();
+  const text = String(md || '');
+  const match = text.match(/^# [^\r\n]*(\r?\n|$)/);
+  if (clean) {
+    if (match) return `# ${clean}${match[1] || ''}${text.slice(match[0].length)}`;
+    return `# ${clean}\n\n${text}`;
+  }
+  if (match) return text.slice(match[0].length).replace(/^\r?\n/, '');
+  return text;
+}
+
 class NoteEditorPanel {
-  constructor({ titleInput, propsHost, richHost, mindmapHost, statusEl, viewToggleBtn, insertImageBtn, formatSelector, mapSelector = null, mapToolsEl = null, containerEl = null, subpagesHost = null, breadcrumbHost = null }) {
+  constructor({ titleInput, propsHost, richHost, sourceEl = null, sourceToggleBtn = null, mindmapHost, statusEl, viewToggleBtn, insertImageBtn, formatSelector, mapSelector = null, mapToolsEl = null, containerEl = null, subpagesHost = null, breadcrumbHost = null, onNoteIdChanged = null }) {
     Object.assign(this, {
-      titleInput, propsHost, richHost, mindmapHost, statusEl,
-      viewToggleBtn, insertImageBtn, formatSelector, mapSelector, mapToolsEl, containerEl, subpagesHost, breadcrumbHost,
+      titleInput, propsHost, richHost, sourceEl, sourceToggleBtn, mindmapHost, statusEl,
+      viewToggleBtn, insertImageBtn, formatSelector, mapSelector, mapToolsEl, containerEl, subpagesHost, breadcrumbHost, onNoteIdChanged,
     });
     this.noteId = null;
     this.revision = null;
     this.readOnly = false;
-    this.view = 'outline';
+    this.rawContent = '';
+    this.view = 'outline'; // 'outline' | 'source' | 'mindmap'
     this.dirty = false;
+    this.dirtySeq = 0;
     this.saving = false;
     this.saveTimer = null;
     this.editor = null;
@@ -183,7 +199,17 @@ class NoteEditorPanel {
     this.applying = false;
 
     this.titleInput.addEventListener('input', () => {
-      if (!this.editor || this.readOnly || this.applying) return;
+      if (this.applying) return;
+      if (this.view === 'source' && this.sourceEl) {
+        this.applying = true;
+        try {
+          this.rawContent = setLeadingH1InMarkdown(this.sourceEl.value, this.titleInput.value);
+          this.sourceEl.value = this.rawContent;
+        } finally { this.applying = false; }
+        this.markDirty();
+        return;
+      }
+      if (!this.editor || this.readOnly) return;
       this.applying = true;
       try { setLeadingH1(this.editor, this.titleInput.value); }
       finally { this.applying = false; }
@@ -192,8 +218,35 @@ class NoteEditorPanel {
     this.titleInput.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.editor?.commands.focus('start');
+        if (this.view === 'source') this.sourceEl?.focus();
+        else this.editor?.commands.focus('start');
       }
+    });
+
+    this.sourceEl?.addEventListener('input', () => {
+      if (this.applying) return;
+      this.rawContent = this.sourceEl.value;
+      if (document.activeElement !== this.titleInput) {
+        this.titleInput.value = markdownToTitle(this.rawContent);
+      }
+      this.markDirty();
+    });
+
+    this.sourceEl?.addEventListener('keydown', e => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const el = this.sourceEl;
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const val = el.value;
+        el.value = val.slice(0, start) + '  ' + val.slice(end);
+        el.selectionStart = el.selectionEnd = start + 2;
+        el.dispatchEvent(new Event('input'));
+      }
+    });
+
+    this.sourceToggleBtn?.addEventListener('click', () => {
+      this.setView(this.view === 'source' ? 'outline' : 'source');
     });
 
     this.viewToggleBtn?.addEventListener('click', () => {
@@ -257,19 +310,71 @@ class NoteEditorPanel {
     else if (kind === 'task') ch.toggleTaskList().run();
   }
 
-  setView(next) {
-    this.view = next === 'mindmap' ? 'mindmap' : 'outline';
+  currentMarkdown() {
+    if (this.view === 'source' && this.sourceEl) return this.sourceEl.value;
+    if (this.readOnly) return this.rawContent;
+    return this.editor ? this.editor.getMarkdown() : this.rawContent;
+  }
+
+  syncRichFromRaw() {
+    if (!this.editor) return;
+    this.readOnly = requiresSource(this.rawContent);
+    this.applying = true;
+    try {
+      this.editor.setEditable(!this.readOnly);
+      this.editor.commands.setContent(this.rawContent, { contentType: 'markdown', emitUpdate: false });
+      this.titleInput.value = markdownToTitle(this.rawContent);
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  updateSourceToggleUi() {
+    if (!this.sourceToggleBtn) return;
+    const isSource = this.view === 'source';
     const isMap = this.view === 'mindmap';
-    this.richHost.hidden = isMap;
+    this.sourceToggleBtn.hidden = isMap;
+    this.sourceToggleBtn.classList.toggle('active', isSource);
+    this.sourceToggleBtn.classList.toggle('recommended', !isSource && this.readOnly);
+    this.sourceToggleBtn.textContent = isSource ? (this.readOnly ? 'Preview' : 'Outline') : (this.readOnly ? 'Edit source' : 'Source');
+    this.sourceToggleBtn.title = isSource
+      ? 'Return to formatted view'
+      : (this.readOnly ? 'Contains tables/HTML — click to edit Markdown source' : 'Edit raw Markdown source');
+  }
+
+  setView(next) {
+    const prev = this.view;
+    const target = next === 'mindmap' ? 'mindmap' : next === 'source' ? 'source' : 'outline';
+    if (prev === 'source' && target !== 'source' && this.sourceEl) {
+      this.rawContent = this.sourceEl.value;
+      this.syncRichFromRaw();
+    } else if (prev !== 'source' && target === 'source') {
+      if (!this.readOnly && this.editor) this.rawContent = this.editor.getMarkdown();
+      if (this.sourceEl) {
+        this.applying = true;
+        try { this.sourceEl.value = this.rawContent; }
+        finally { this.applying = false; }
+      }
+    }
+    this.view = target;
+    const isMap = this.view === 'mindmap';
+    const isSource = this.view === 'source';
+    this.richHost.hidden = isMap || isSource;
+    if (this.sourceEl) this.sourceEl.hidden = !isSource;
     this.mindmapHost.hidden = !isMap;
+    this.titleInput.disabled = !isSource && this.readOnly;
     this.containerEl?.classList.toggle('mindmap-mode', isMap);
     const fmtWrap = this.mapToolsEl?.previousElementSibling;
-    if (fmtWrap?.classList.contains('wsFormatTools')) fmtWrap.hidden = isMap;
+    if (fmtWrap?.classList.contains('wsFormatTools')) fmtWrap.hidden = isMap || isSource;
     if (this.mapToolsEl) this.mapToolsEl.hidden = !isMap;
     if (this.viewToggleBtn) {
       this.viewToggleBtn.textContent = isMap ? 'Outline' : 'Mind map';
     }
-    if (isMap && this.editor) {
+    this.updateSourceToggleUi();
+    if (isSource) {
+      this.sourceEl?.focus({ preventScroll: true });
+      if (!this.dirty) this.setStatus('Synced');
+    } else if (isMap && this.editor) {
       if (!this.mindmap) {
         this.mindmap = new MindmapView(this.mindmapHost, {
           editor: () => this.editor,
@@ -282,6 +387,8 @@ class NoteEditorPanel {
       }
       this.mindmap.render();
       this.mindmapHost.focus({ preventScroll: true });
+    } else if (!this.dirty) {
+      this.setStatus(this.readOnly ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Synced');
     }
   }
 
@@ -290,7 +397,7 @@ class NoteEditorPanel {
     const raw = String(text || '');
     const lower = raw.toLowerCase();
     const kind = lower.startsWith('saving') ? 'saving'
-      : lower.startsWith('read-only') ? 'readonly'
+      : lower.startsWith('read-only') || lower.startsWith('preview') ? 'readonly'
       : lower.includes('fail') || lower.includes('error') ? 'error'
       : 'synced';
     this.statusEl.dataset.state = kind;
@@ -301,24 +408,60 @@ class NoteEditorPanel {
 
   markDirty() {
     this.dirty = true;
+    this.dirtySeq++;
     this.setStatus('Saving…');
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.flush(), 350);
   }
 
+  flushSync() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (!this.dirty || !this.noteId) return true;
+    if (this.readOnly && this.view !== 'source') return true;
+    const md = this.currentMarkdown();
+    if (typeof api?.saveNoteSync === 'function') {
+      const res = api.saveNoteSync(this.noteId, md, this.revision);
+      if (res?.ok) {
+        if (res.id && res.id !== this.noteId) {
+          this.noteId = res.id;
+          this.onNoteIdChanged?.(res.id);
+        }
+        this.revision = res.revision;
+        this.rawContent = md;
+        this.dirty = false;
+        return true;
+      }
+      return false;
+    }
+    this.flush();
+    return false;
+  }
+
   async flush() {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    if (!this.dirty || !this.noteId || !this.editor || this.readOnly) return true;
+    if (!this.dirty || !this.noteId) return true;
+    if (this.readOnly && this.view !== 'source') return true;
+    if (!this.editor && this.view !== 'source') return true;
     if (this.saving) return true;
     this.saving = true;
+    const seq = this.dirtySeq;
+    const targetId = this.noteId;
     try {
-      const md = this.editor.getMarkdown();
-      const res = await api.saveNote(this.noteId, md, this.revision);
+      const md = this.currentMarkdown();
+      const res = await api.saveNote(targetId, md, this.revision);
       if (res?.ok) {
+        if (res.id && res.id !== this.noteId) {
+          this.noteId = res.id;
+          this.onNoteIdChanged?.(res.id);
+        }
         this.revision = res.revision;
-        this.dirty = false;
-        this.setStatus('Saved · auto-syncing');
+        this.rawContent = md;
+        if (this.dirtySeq === seq) {
+          this.dirty = false;
+          this.setStatus('Saved (auto-syncing)');
+        }
         return true;
       }
       this.setStatus(res?.error || 'Save failed');
@@ -328,6 +471,9 @@ class NoteEditorPanel {
       return false;
     } finally {
       this.saving = false;
+      if (this.dirty && this.dirtySeq !== seq && this.noteId === targetId) {
+        this.saveTimer = setTimeout(() => this.flush(), 200);
+      }
     }
   }
 
@@ -338,8 +484,10 @@ class NoteEditorPanel {
     this.mindmap = null;
     this.mindmapHost.innerHTML = '';
     this.richHost.innerHTML = '';
+    if (this.sourceEl) { this.sourceEl.value = ''; this.sourceEl.hidden = true; }
     this.noteId = null;
     this.revision = null;
+    this.rawContent = '';
     this.dirty = false;
   }
 
@@ -348,18 +496,19 @@ class NoteEditorPanel {
     const note = await api.readNote(noteId);
     this.noteId = note.id;
     this.revision = note.revision;
-    this.readOnly = requiresSource(note.content);
+    this.rawContent = note.content || '';
+    this.readOnly = requiresSource(this.rawContent);
     this.dirty = false;
     this.applying = true;
     try {
-      this.titleInput.value = markdownToTitle(note.content);
-      this.titleInput.disabled = this.readOnly;
+      this.titleInput.value = markdownToTitle(this.rawContent);
+      if (this.sourceEl) this.sourceEl.value = this.rawContent;
       this.editor?.destroy();
       this.editor = new Editor({
         element: this.richHost,
         extensions: richExtensions(),
         editable: !this.readOnly,
-        content: note.content,
+        content: this.rawContent,
         contentType: 'markdown',
         editorProps: {
           handleKeyDown: (_view, e) => {
@@ -383,9 +532,8 @@ class NoteEditorPanel {
     } finally {
       this.applying = false;
     }
-    if (!preserveView) this.setView('outline');
-    else if (this.view === 'mindmap') this.mindmap?.render();
-    this.setStatus(this.readOnly ? 'Read-only (tables/HTML)' : 'Synced');
+    this.setView(preserveView ? this.view : 'outline');
+    this.setStatus(this.readOnly && this.view !== 'source' ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Synced');
     this.renderProperties();
     this.renderExtras();
   }
@@ -642,6 +790,8 @@ const fullPanel = new NoteEditorPanel({
   titleInput: $('pageTitleInput'),
   propsHost: $('pageProps'),
   richHost: $('pageRich'),
+  sourceEl: $('pageSource'),
+  sourceToggleBtn: $('pageSourceToggle'),
   mindmapHost: $('pageMindmap'),
   statusEl: $('pageSaveStatus'),
   viewToggleBtn: $('fullViewToggle'),
@@ -652,12 +802,15 @@ const fullPanel = new NoteEditorPanel({
   containerEl: $('pageView'),
   subpagesHost: $('pageSubpages'),
   breadcrumbHost: $('pageBreadcrumb'),
+  onNoteIdChanged: id => { activePageId = id; },
 });
 
 const peekPanel = new NoteEditorPanel({
   titleInput: $('peekTitleInput'),
   propsHost: $('peekProps'),
   richHost: $('peekRich'),
+  sourceEl: $('peekSource'),
+  sourceToggleBtn: $('peekSourceToggle'),
   mindmapHost: $('peekMindmap'),
   statusEl: $('peekSaveStatus'),
   viewToggleBtn: $('peekViewToggle'),
@@ -666,6 +819,7 @@ const peekPanel = new NoteEditorPanel({
   mapSelector: '[data-peek-map]',
   mapToolsEl: $('peekMapTools'),
   containerEl: $('peekDrawer'),
+  onNoteIdChanged: id => { activePeekId = id; },
 });
 
 function currentBoard() {
@@ -801,8 +955,8 @@ function renderSidebar() {
           };
         } else {
           toggle.classList.add('leaf');
-          toggle.innerHTML = '<span class="navLeafDot" aria-hidden="true"></span>';
           toggle.disabled = true;
+          toggle.setAttribute('aria-hidden', 'true');
         }
         const label = document.createElement('span');
         label.className = 'navLabel';
@@ -811,7 +965,8 @@ function renderSidebar() {
         addChild.className = 'navAddChild';
         addChild.type = 'button';
         addChild.title = 'New sub-board';
-        addChild.textContent = '＋';
+        addChild.setAttribute('aria-label', 'New sub-board');
+        addChild.innerHTML = PLUS_ICON_SVG;
         addChild.onclick = async e => {
           e.stopPropagation();
           const name = await openPrompt({ title: 'New Sub-board', label: 'Board name', placeholder: 'e.g. References' });
@@ -950,8 +1105,8 @@ function renderSidebar() {
         };
       } else {
         toggle.classList.add('leaf');
-        toggle.innerHTML = '<span class="navLeafDot" aria-hidden="true"></span>';
         toggle.disabled = true;
+        toggle.setAttribute('aria-hidden', 'true');
       }
 
       const label = document.createElement('span');
@@ -962,7 +1117,8 @@ function renderSidebar() {
       addChild.className = 'navAddChild';
       addChild.type = 'button';
       addChild.title = 'Add subpage';
-      addChild.textContent = '＋';
+      addChild.setAttribute('aria-label', 'Add subpage');
+      addChild.innerHTML = PLUS_ICON_SVG;
       addChild.onclick = async e => {
         e.stopPropagation();
         const title = await openPrompt({ title: 'New subpage', label: 'Page title', placeholder: 'Untitled subpage' });
@@ -1059,10 +1215,11 @@ function renderBoard() {
     countEl.textContent = String(visibleIds.length);
 
     const addTopBtn = document.createElement('button');
-    addTopBtn.className = 'iconBtn';
+    addTopBtn.className = 'iconBtn sideAddBtn';
     addTopBtn.type = 'button';
     addTopBtn.title = `Add card to ${col.name}`;
-    addTopBtn.textContent = '＋';
+    addTopBtn.setAttribute('aria-label', `Add card to ${col.name}`);
+    addTopBtn.innerHTML = PLUS_ICON_SVG;
     addTopBtn.onclick = () => promptAndCreateCard(board.id, col.id);
 
     const delColBtn = document.createElement('button');
@@ -1286,7 +1443,7 @@ function renderPropertyDialog() {
     const row = document.createElement('div');
     row.className = 'propItemRow';
     const info = document.createElement('span');
-    info.textContent = `${prop.name} · ${prop.type}`;
+    info.textContent = `${prop.name} (${prop.type})`;
     const del = document.createElement('button');
     del.className = 'pillBtn dangerText';
     del.type = 'button';
@@ -1519,6 +1676,13 @@ $('peekDetachBtn').onclick = async () => {
 $('peekDeleteBtn').onclick = async () => {
   if (!activePeekId) return;
   const id = activePeekId;
+  const title = snap.items[id]?.title || 'Untitled';
+  const ok = await openConfirm({
+    title: `Delete "${title}"?`,
+    message: 'This moves the note file to the Recycle Bin.',
+    confirmLabel: 'Delete note',
+  });
+  if (!ok) return;
   await closePeek();
   await api.deleteNote(id);
   await reloadSnapshot();
@@ -1550,6 +1714,13 @@ $('fullRemoveBtn').onclick = async () => {
 $('fullDeleteBtn').onclick = async () => {
   if (!activePageId) return;
   const id = activePageId;
+  const title = snap.items[id]?.title || 'Untitled';
+  const ok = await openConfirm({
+    title: `Delete "${title}"?`,
+    message: 'This moves the note file to the Recycle Bin.',
+    confirmLabel: 'Delete note',
+  });
+  if (!ok) return;
   await fullPanel.flush();
   await api.deleteNote(id);
   await reloadSnapshot();
@@ -1580,8 +1751,8 @@ document.addEventListener('keydown', e => {
 });
 
 window.addEventListener('beforeunload', () => {
-  fullPanel.flush();
-  peekPanel.flush();
+  fullPanel.flushSync();
+  peekPanel.flushSync();
 });
 
 async function handleOpenTarget(target) {

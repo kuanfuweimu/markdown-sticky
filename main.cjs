@@ -168,6 +168,22 @@ async function trashNoteFile(file) {
   try { await shell.trashItem(file); return true; }
   catch { return false; }
 }
+const DEFAULT_COMPACT_SIZE = { width: 450, height: 590 };
+function isWindowExpanded(win) {
+  if (!win || win.isDestroyed()) return false;
+  if (win.isMaximized()) return true;
+  try {
+    const b = win.getBounds();
+    const wa = screen.getDisplayMatching(b).workArea;
+    return b.width >= wa.width * 0.82 && b.height >= wa.height * 0.82;
+  } catch {
+    return false;
+  }
+}
+function sendWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try { win.webContents.send('window-state', { expanded: isWindowExpanded(win) }); } catch {}
+}
 function openNote(id, fromWin = null) {
   if (windows.has(id)) { const w = windows.get(id); if (w.isMinimized()) w.restore(); w.show(); w.focus(); return; }
   const note = store.read(id);
@@ -182,7 +198,13 @@ function openNote(id, fromWin = null) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   windows.set(id, win); win.noteId = id;
   win.loadFile('index.html');
-  win.once('ready-to-show', () => { win.setOpacity(0); win.show(); fade(win, 1, 180); });
+  win.once('ready-to-show', () => { win.setOpacity(0); win.show(); fade(win, 1, 180); sendWindowState(win); });
+  win.on('maximize', () => sendWindowState(win));
+  win.on('unmaximize', () => sendWindowState(win));
+  win.on('resize', () => {
+    if (!isWindowExpanded(win)) win.compactBounds = win.getBounds();
+    sendWindowState(win);
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   // The app handles its own zoom (mind map only). Chromium's page zoom would magnify the whole window and push the
@@ -357,6 +379,18 @@ else {
         return { ok: false, error: error.message };
       }
     });
+    ipcMain.on('ws-save-note-sync', (e, id, content, revision) => {
+      try {
+        wsSender(e);
+        const saved = store.save(id, content, revision);
+        notifyNotesChanged();
+        cloud?.scheduleSync();
+        share?.scheduleAutoUpdate(saved.id);
+        e.returnValue = { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== id };
+      } catch (error) {
+        e.returnValue = { ok: false, error: error.message };
+      }
+    });
     ipcMain.handle('ws-save-image', (e, payload) => {
       wsSender(e);
       const saved = store.saveImage(payload?.bytes, { mime: payload?.mime, name: payload?.name });
@@ -482,11 +516,14 @@ else {
       }
       catch (error) { e.returnValue = { ok: false, error: error.message }; }
     });
-    ipcMain.handle('meta', (e, patch) => {
-      const w = sender(e); const meta = store.update(w.noteId, patch);
-      w.setAlwaysOnTop(!!meta.pinned); notifyNotesChanged();
-      if (patch && ('tone' in patch || 'archived' in patch)) cloud?.scheduleSync();
-      if (patch && 'tone' in patch) share?.scheduleAutoUpdate(w.noteId);
+    ipcMain.handle('meta', (e, patch, targetId) => {
+      const w = sender(e);
+      const id = targetId || w.noteId;
+      const meta = store.update(id, patch);
+      if (id === w.noteId) w.setAlwaysOnTop(!!meta.pinned);
+      notifyNotesChanged();
+      if (patch && ('tone' in patch || 'archived' in patch || 'folder' in patch)) cloud?.scheduleSync();
+      if (patch && 'tone' in patch) share?.scheduleAutoUpdate(id);
       return meta;
     });
     ipcMain.handle('list', e => {
@@ -498,7 +535,24 @@ else {
         return { ...n, inWorkspace: !!(it && !it.deleted && (it.isPage || it.boardId)) };
       });
     });
-    ipcMain.handle('new', e => { const w = sender(e); openNote(store.create('rich').id, w); notifyNotesChanged(); });
+    ipcMain.handle('new', (e, opts) => {
+      const w = sender(e);
+      const folder = typeof opts?.folder === 'string' ? opts.folder.trim() : '';
+      const created = store.create('rich', '', folder ? { folder } : {});
+      if (opts?.sameWindow) {
+        try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
+        windows.delete(w.noteId);
+        w.noteId = created.id;
+        windows.set(created.id, w);
+        const data = store.read(created.id);
+        w.setAlwaysOnTop(!!data.pinned);
+        if (process.platform !== 'win32') w.setBackgroundColor(toneHex(data.tone));
+        notifyNotesChanged();
+        return data;
+      }
+      openNote(created.id, w);
+      notifyNotesChanged();
+    });
     ipcMain.handle('open', (e, id) => {
       const w = sender(e); refreshNotes();
       if (store.list().find(n => n.id === id)?.archived) { store.update(id, { archived: false }); cloud?.scheduleSync(); }
@@ -520,7 +574,35 @@ else {
       notifyNotesChanged();
       return note;
     });
+    ipcMain.handle('folders', e => { sender(e); return store.listFolders(); });
+    ipcMain.handle('create-folder', (e, name) => { sender(e); const list = store.createFolder(name); notifyNotesChanged(); return list; });
+    ipcMain.handle('window-state', e => ({ expanded: isWindowExpanded(sender(e)) }));
     ipcMain.handle('minimize', e => sender(e).minimize());
+    ipcMain.handle('maximize', e => {
+      const w = sender(e);
+      if (isWindowExpanded(w)) {
+        if (w.isMaximized()) w.unmaximize();
+        const cur = w.getBounds();
+        const wa = screen.getDisplayMatching(cur).workArea;
+        const saved = w.compactBounds;
+        const validSaved = saved && saved.width >= 340 && saved.height >= 300 && saved.width < wa.width * 0.78 && saved.height < wa.height * 0.78;
+        const targetW = validSaved ? saved.width : DEFAULT_COMPACT_SIZE.width;
+        const targetH = validSaved ? saved.height : DEFAULT_COMPACT_SIZE.height;
+        const targetX = validSaved
+          ? Math.max(wa.x, Math.min(saved.x, wa.x + wa.width - targetW))
+          : Math.round(wa.x + (wa.width - targetW) / 2);
+        const targetY = validSaved
+          ? Math.max(wa.y, Math.min(saved.y, wa.y + wa.height - targetH))
+          : Math.round(wa.y + (wa.height - targetH) / 2);
+        w.setBounds({ x: targetX, y: targetY, width: targetW, height: targetH }, true);
+        sendWindowState(w);
+        return { expanded: false };
+      }
+      w.compactBounds = w.getBounds();
+      w.maximize();
+      sendWindowState(w);
+      return { expanded: true };
+    });
     ipcMain.handle('close', e => sender(e).close());
     ipcMain.handle('folder', e => { sender(e); return shell.openPath(path.join(root, 'notes')); });
     ipcMain.handle('save-image', (e, payload) => {

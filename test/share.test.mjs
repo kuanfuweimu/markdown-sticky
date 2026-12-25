@@ -411,3 +411,83 @@ test('Renderer share dialog creates link, warns on local edits, updates snapshot
   assert.equal(d.getElementById('shareUnpublished').hidden, false);
   assert.equal(d.getElementById('sharePublished').hidden, true);
 });
+
+test('Google ID token verification, signed session cookie and authenticated Web editing PUT /api/share/:token', async () => {
+  const { signSession, verifySession, verifyGoogleIdToken, buildSessionCookie } = await import('../share-service/lib/auth.js');
+  const secret = 'test-session-secret-0123456789';
+
+  // 1. Verify Google ID token with allowlist check
+  const fakeFetch = async () => new Response(JSON.stringify({
+    aud: 'google-client-123.apps.googleusercontent.com',
+    email: 'designer@example.com',
+    email_verified: 'true',
+    name: 'Kuanfu Designer',
+    picture: 'https://lh3.googleusercontent.com/a/demo',
+    exp: String(Math.floor(Date.now() / 1000) + 3600),
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+  const user = await verifyGoogleIdToken('x'.repeat(64), {
+    clientId: 'google-client-123.apps.googleusercontent.com',
+    allowedEmails: ['designer@example.com'],
+    fetchImpl: fakeFetch,
+  });
+  assert.equal(user.email, 'designer@example.com');
+  assert.equal(user.method, 'google');
+
+  await assert.rejects(() => verifyGoogleIdToken('x'.repeat(64), {
+    clientId: 'google-client-123.apps.googleusercontent.com',
+    allowedEmails: ['other@example.com'],
+    fetchImpl: fakeFetch,
+  }), /not authorized/);
+
+  // Fail closed if allowlist is empty
+  await assert.rejects(() => verifyGoogleIdToken('x'.repeat(64), {
+    clientId: 'google-client-123.apps.googleusercontent.com',
+    allowedEmails: [],
+    fetchImpl: fakeFetch,
+  }), /allowlist is not configured/);
+
+  // 2. Session cookie signs & verifies cleanly, rejects tampering
+  const token = await signSession(user, secret);
+  const verified = await verifySession(token, secret);
+  assert.equal(verified?.email, 'designer@example.com');
+  assert.equal(await verifySession(token + 'x', secret), null);
+
+  // 3. PUT /api/share/:token blocks anonymous callers (401) and persists edits for signed-in Google user
+  const mem = createMemoryShareStore();
+  const handler = createShareHandler({
+    store: mem,
+    adminKey: 'admin-key-xyz',
+    sessionSecret: secret,
+    publicBaseUrl: 'https://mulanotes-share.vercel.app',
+  });
+  const noteId = randomUUID();
+  const pubRes = await handler.manageNoteShare(new Request(`https://mulanotes-share.vercel.app/api/shares/${noteId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Mula-Share-Key': 'admin-key-xyz' },
+    body: JSON.stringify({ content: '# Initial Note\n\n- Line 1', tone: 100, updated: 1000 }),
+  }), noteId);
+  const { share } = await pubRes.json();
+
+  const unauthRes = await handler.updatePublicShare(new Request(`https://mulanotes-share.vercel.app/api/share/${share.token}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: '# Hacked' }),
+  }), share.token);
+  assert.equal(unauthRes.status, 401);
+
+  const cookieHeader = buildSessionCookie(token).split(';')[0];
+  const editRes = await handler.updatePublicShare(new Request(`https://mulanotes-share.vercel.app/api/share/${share.token}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+    body: JSON.stringify({ content: '# Edited on Web\n\n- Saved via Google Sign-In', tone: 100 }),
+  }), share.token);
+  assert.equal(editRes.status, 200);
+  const edited = await editRes.json();
+  assert.equal(edited.share.title, 'Edited on Web');
+  assert.equal(edited.share.editedBy, 'designer@example.com');
+
+  const reloaded = await (await handler.getPublicShare(new Request(`https://mulanotes-share.vercel.app/api/share/${share.token}`), share.token)).json();
+  assert.equal(reloaded.title, 'Edited on Web');
+  assert.match(reloaded.content, /Saved via Google Sign-In/);
+});

@@ -1,11 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
-const methods = ['load','meta','list','new','open','switch','minimize','close','folder','archive','delete','external'];
-const api = Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name, ...args)]));
+const methods = ['load','meta','list','new','open','switch','minimize','maximize','close','folder','archive','delete','external','folders','createFolder','windowState'];
+const api = Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name === 'createFolder' ? 'create-folder' : name === 'windowState' ? 'window-state' : name, ...args)]));
 api.save = (content, revision) => ipcRenderer.sendSync('save', content, revision);
 api.onChanged = callback => {
   const listener = () => callback();
   ipcRenderer.on('notes-changed', listener);
   return () => ipcRenderer.removeListener('notes-changed', listener);
+};
+api.onWindowState = callback => {
+  const listener = (_event, state) => callback(state);
+  ipcRenderer.on('window-state', listener);
+  return () => ipcRenderer.removeListener('window-state', listener);
 };
 api.saveImage = payload => ipcRenderer.invoke('save-image', payload);
 api.showSchedule = () => ipcRenderer.invoke('schedule-open');

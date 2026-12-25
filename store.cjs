@@ -57,13 +57,21 @@ class NoteStore {
     this.root = root;
     fs.mkdirSync(path.join(root, 'notes'), { recursive: true });
     this.index = path.join(root, 'index.json');
+    this.foldersFile = path.join(root, 'folders.json');
     this.meta = {};
+    this.folders = [];
     this.revisions = new Map();
     this.present = new Set();
     this.cache = new Map(); // id -> { mtimeMs, size, content, revision, title, preview }
     if (fs.existsSync(this.index)) {
       try { this.meta = JSON.parse(fs.readFileSync(this.index, 'utf8')); }
       catch { fs.copyFileSync(this.index, this.index + '.recovery-' + Date.now()); }
+    }
+    if (fs.existsSync(this.foldersFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(this.foldersFile, 'utf8'));
+        if (Array.isArray(parsed?.folders)) this.folders = parsed.folders.filter(s => typeof s === 'string' && s.trim());
+      } catch {}
     }
     this.sync();
   }
@@ -222,9 +230,27 @@ class NoteStore {
       return [{ ...m, title: entry.title + (m.conflictOf ? ' · Local copy' : ''), preview: entry.preview }];
     }).sort((a, b) => b.updated - a.updated);
   }
-  create(mode = 'rich', content = '') {
+  listFolders() {
+    const set = new Set(this.folders);
+    for (const m of Object.values(this.meta)) {
+      if (m && !m.cloudDeleted && typeof m.folder === 'string' && m.folder.trim()) set.add(m.folder.trim());
+    }
+    return [...set];
+  }
+  createFolder(name) {
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return this.listFolders();
+    if (!this.folders.includes(clean)) {
+      this.folders.push(clean);
+      this.atomic(this.foldersFile, JSON.stringify({ folders: this.folders }, null, 2));
+    }
+    return this.listFolders();
+  }
+  create(mode = 'rich', content = '', opts = {}) {
     const id = randomUUID();
-    this.meta[id] = { id, mode, tone: DEFAULT_TONE, pinned: false, updated: Date.now() };
+    const folder = typeof opts?.folder === 'string' && opts.folder.trim() ? opts.folder.trim().slice(0, 60) : '';
+    this.meta[id] = { id, mode, tone: DEFAULT_TONE, pinned: false, updated: Date.now(), ...(folder ? { folder } : {}) };
+    if (folder) this.createFolder(folder);
     const file = this.file(id);
     this.atomic(file, content);
     const entry = this._cacheEntry(id, file, content);
@@ -260,6 +286,11 @@ class NoteStore {
     if (typeof patch.pinned === 'boolean') this.meta[id].pinned = patch.pinned;
     if (['outline', 'mindmap'].includes(patch.view)) this.meta[id].view = patch.view;
     if (typeof patch.archived === 'boolean') this.meta[id].archived = patch.archived;
+    if (patch.folder !== undefined) {
+      const f = typeof patch.folder === 'string' ? patch.folder.trim().slice(0, 60) : '';
+      if (f) { this.meta[id].folder = f; this.createFolder(f); }
+      else delete this.meta[id].folder;
+    }
     if (patch.bounds && ['x','y','width','height'].every(k => Number.isFinite(patch.bounds[k]))) this.meta[id].bounds = patch.bounds;
     this.commit(); return this.meta[id];
   }

@@ -133,10 +133,14 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .sideBrand{height:48px;flex:0 0 48px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 16px;border-bottom:1px solid var(--line);font-size:13.5px;letter-spacing:.01em;-webkit-app-region:drag;user-select:none}
 .sideBrand strong{font-weight:700;letter-spacing:-.01em}
 .sideBrand button{-webkit-app-region:no-drag}
-.sideSection{padding:12px 10px 4px;display:flex;flex-direction:column;min-height:0}
-.sidePages{flex:1;overflow:hidden}
-.sideHead{display:flex;align-items:center;justify-content:space-between;padding:0 8px 6px;font-size:10.5px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
-.navList{overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:2px}
+.sideBody{flex:1;min-height:0;overflow-y:auto;padding-bottom:10px;display:flex;flex-direction:column}
+.sideSection{padding:12px 10px 4px;display:flex;flex-direction:column;flex-shrink:0}
+.sidePages{flex:0 0 auto}
+.sideHead{display:flex;align-items:center;justify-content:space-between;padding:0 6px 6px 8px;font-size:10.5px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+.sideAddBtn{width:30px;height:30px;color:var(--ink);opacity:.78}
+.sideAddBtn:hover{opacity:1;color:var(--ink);background:var(--hover);border-color:var(--line)}
+.sideAddBtn svg{width:18px;height:18px;stroke-width:2.2}
+.navList{display:flex;flex-direction:column;gap:2px;padding-right:2px}
 .navRow{display:flex;align-items:center;gap:7px;padding:6.5px 9px;border-radius:10px;border:1px solid transparent;font-size:13px;color:var(--ink);text-align:left;min-height:32px;cursor:pointer;user-select:none;transition:background .15s var(--ease-out),border-color .15s ease,box-shadow .15s ease}
 .navRow:hover{background:var(--hover);border-color:var(--line)}
 .navRow.active{background-color:var(--active);background-image:linear-gradient(135deg,rgba(255,255,255,.10),transparent 65%);border-color:var(--rim-soft);box-shadow:inset 0 1px 0 var(--rim),0 4px 14px rgba(0,0,0,.16);font-weight:600}
@@ -144,14 +148,15 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .navRow.dropBefore{box-shadow:0 -2px 0 0 var(--ink)}
 .navRow.dropAfter{box-shadow:0 2px 0 0 var(--ink)}
 .navRow .navLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.navRow .navToggle{width:22px;height:22px;padding:0;display:grid;place-items:center;color:var(--muted);flex-shrink:0;border-radius:6px;transition:color .15s,background .15s}
+.navRow .navToggle{width:18px;height:20px;padding:0;display:grid;place-items:center;color:var(--muted);flex-shrink:0;border-radius:6px;transition:color .15s,background .15s}
 .navRow .navToggle:not(:disabled):hover{color:var(--ink);background:var(--hover)}
 .navRow .navToggle svg{width:14px;height:14px;stroke-width:2;transition:transform .16s var(--ease-out)}
 .navRow .navToggle.expanded svg{transform:rotate(90deg)}
-.navRow .navToggle.leaf{cursor:default;opacity:.55}
-.navRow .navLeafDot{width:4.5px;height:4.5px;border-radius:50%;background:currentColor;display:block}
-.navRow .navAddChild{width:20px;height:20px;padding:0;display:grid;place-items:center;color:var(--muted);opacity:0;flex-shrink:0;font-size:13px;border-radius:6px}
-.navRow:hover .navAddChild{opacity:1}
+.navRow .navToggle.leaf{cursor:default;pointer-events:none;opacity:0}
+.navRow .navAddChild{width:24px;height:24px;padding:0;display:grid;place-items:center;color:var(--ink);opacity:0;flex-shrink:0;border-radius:7px}
+.navRow .navAddChild svg{width:15px;height:15px;stroke-width:2.1}
+.navRow:hover .navAddChild{opacity:.78}
+.navRow .navAddChild:hover{opacity:1;background:var(--hover)}
 .navEmpty{padding:6px 8px;font-size:12px;color:var(--muted)}
 .sideFooter{padding:10px 10px 12px;border-top:1px solid var(--line)}
 .ghostBtn{width:100%;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);box-shadow:inset 0 1px 0 var(--rim-soft);font-size:12px;color:var(--muted);text-align:center}
@@ -234,7 +239,11 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .editorToolbar button{padding:4.5px 9px;font-size:12px;color:var(--muted);border:1px solid transparent;border-radius:8px}
 .editorToolbar button.iconBtn{padding:0}
 .editorToolbar button:hover{color:var(--ink);border-color:var(--line);background:var(--hover)}
+.editorToolbar .sourceToggleBtn.active{color:var(--ink);background:var(--active);border-color:var(--line-strong)}
+.editorToolbar .sourceToggleBtn.recommended{color:var(--ink);border-color:var(--line-strong);background:var(--surface-elevated)}
 .toolbarSpacer{flex:1}
+.wsSourceEditor{flex:1;width:100%;min-height:360px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:var(--ink);font-family:var(--mono);font-size:13.5px;line-height:1.72;outline:none;resize:vertical}
+.wsSourceEditor:focus{border-color:var(--line-strong)}
 
 /* Status Dots & Pure-Glass Status Picker */
 .statusDot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}

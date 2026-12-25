@@ -12,6 +12,7 @@ import {
   sha256Hex,
   publicShareHeaders,
 } from './protocol.js';
+import { getSession, resolveSessionSecret, timingSafeEqualStr } from './auth.js';
 
 const tokenPath = token => `shares/by-token/${token}.json`;
 const notePath = noteId => `shares/by-note/${noteId}.json`;
@@ -49,7 +50,7 @@ async function isAuthorized(request, adminKey) {
   if (!adminKey) return false;
   const provided = request.headers.get('x-mula-share-key') || request.headers.get('x-sticky-device-key') || '';
   if (!provided) return false;
-  return await sha256Hex(provided) === await sha256Hex(adminKey);
+  return timingSafeEqualStr(await sha256Hex(provided), await sha256Hex(adminKey));
 }
 
 function originDenied(request) {
@@ -70,7 +71,8 @@ function resolvePublicBase(request, configuredBase) {
   return new URL(request.url).origin;
 }
 
-export function createShareHandler({ store, adminKey, publicBaseUrl = '' }) {
+export function createShareHandler({ store, adminKey, publicBaseUrl = '', sessionSecret = '' }) {
+  const effectiveSecret = sessionSecret || resolveSessionSecret({ SHARE_SESSION_SECRET: '', SHARE_ADMIN_KEY: adminKey });
   return {
     async getPublicShare(request, token) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -90,7 +92,73 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '' }) {
         tone: record.tone ?? 0,
         updated: record.updated ?? record.publishedAt,
         publishedAt: record.publishedAt,
+        editedBy: record.editedBy || '',
       }, 200, publicShareHeaders());
+    },
+
+    async updatePublicShare(request, token) {
+      if (originDenied(request)) return json({ error: 'origin_denied' }, 403);
+      if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
+      const session = effectiveSecret ? await getSession(request, effectiveSecret) : null;
+      const keyOk = !session && await isAuthorized(request, adminKey);
+      if (!session && !keyOk) return json({ error: 'unauthorized' }, 401);
+      if (!SHARE_TOKEN_RE.test(token || '')) return json({ error: 'not_found' }, 404);
+      if (!request.headers.get('content-type')?.startsWith('application/json')) {
+        return json({ error: 'content_type' }, 415);
+      }
+      const record = await store.readJson(tokenPath(token));
+      if (!record || record.revoked) return json({ error: 'not_found' }, 404);
+      try {
+        const bytes = await readBoundedBytes(request, MAX_SHARE_JSON_BYTES);
+        const body = JSON.parse(new TextDecoder().decode(bytes));
+        const now = Date.now();
+        const sanitized = sanitizeSharePayload({
+          content: typeof body?.content === 'string' ? body.content : record.content,
+          title: typeof body?.title === 'string' ? body.title : undefined,
+          tone: body?.tone ?? record.tone ?? 0,
+          updated: now,
+          assetKeys: Array.isArray(record.assetKeys) ? record.assetKeys : [],
+        });
+        if (!sanitized) return json({ error: 'invalid_share' }, 400);
+        const editedBy = session?.email || 'owner';
+        const nextRecord = {
+          ...record,
+          title: sanitized.title,
+          content: sanitized.content,
+          tone: sanitized.tone,
+          updated: now,
+          publishedAt: now,
+          editedBy,
+          editedSource: 'web',
+          revoked: false,
+        };
+        await store.writeJson(tokenPath(token), nextRecord);
+        if (record.noteId) {
+          await store.writeJson(notePath(record.noteId), {
+            token,
+            noteId: record.noteId,
+            publishedAt: now,
+            updated: now,
+            editedBy,
+            editedSource: 'web',
+            revoked: false,
+          });
+        }
+        return json({
+          ok: true,
+          share: {
+            token: nextRecord.token,
+            title: nextRecord.title,
+            content: nextRecord.content,
+            tone: nextRecord.tone,
+            updated: nextRecord.updated,
+            publishedAt: nextRecord.publishedAt,
+            editedBy: nextRecord.editedBy,
+          },
+        });
+      } catch (err) {
+        return json({ error: err instanceof SyntaxError ? 'invalid_json' : 'request_rejected' }, err.status || 400);
+      }
     },
 
     async getPublicAsset(request, token, file) {
@@ -139,8 +207,12 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '' }) {
             noteId,
             url: sharePageUrl(base, record.token),
             title: record.title || 'Untitled',
+            content: record.content || '',
+            tone: record.tone ?? 0,
             updated: record.updated ?? record.publishedAt,
             publishedAt: record.publishedAt,
+            editedBy: record.editedBy || '',
+            editedSource: record.editedSource || 'desktop',
           },
         });
       }

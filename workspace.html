@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: note-asset:; connect-src 'none'; object-src 'none'; base-uri 'none'">
-  <title>Workspace · MulaNotes</title>
+  <title>Workspace — MulaNotes</title>
   <link rel="stylesheet" href="workspace.css">
 </head>
 <body>
@@ -14,29 +14,31 @@
       <button id="themeToggle" class="iconBtn" title="Switch light / dark" aria-label="Switch theme">◐</button>
     </div>
 
-    <section class="sideSection">
-      <div class="sideHead">
-        <span>REFER</span>
-        <button id="newReferBtn" class="iconBtn" title="New Refer visual board" aria-label="New Refer board">＋</button>
-      </div>
-      <div id="referNav" class="navList"></div>
-    </section>
+    <div class="sideBody">
+      <section class="sideSection">
+        <div class="sideHead">
+          <span>REFER</span>
+          <button id="newReferBtn" class="iconBtn sideAddBtn" title="New Refer visual board" aria-label="New Refer board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div id="referNav" class="navList"></div>
+      </section>
 
-    <section class="sideSection">
-      <div class="sideHead">
-        <span>BOARDS</span>
-        <button id="newBoardBtn" class="iconBtn" title="New board" aria-label="New board">＋</button>
-      </div>
-      <div id="boardNav" class="navList"></div>
-    </section>
+      <section class="sideSection">
+        <div class="sideHead">
+          <span>BOARDS</span>
+          <button id="newBoardBtn" class="iconBtn sideAddBtn" title="New board" aria-label="New board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div id="boardNav" class="navList"></div>
+      </section>
 
-    <section class="sideSection sidePages">
-      <div class="sideHead">
-        <span>PAGES</span>
-        <button id="newPageBtn" class="iconBtn" title="New page" aria-label="New page">＋</button>
-      </div>
-      <div id="pageNav" class="navList"></div>
-    </section>
+      <section class="sideSection sidePages">
+        <div class="sideHead">
+          <span>PAGES</span>
+          <button id="newPageBtn" class="iconBtn sideAddBtn" title="New page" aria-label="New page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div id="pageNav" class="navList"></div>
+      </section>
+    </div>
 
     <div class="sideFooter">
       <button id="pullStickyBtn" class="ghostBtn" type="button">＋ Add from Sticky Notes</button>
@@ -67,7 +69,7 @@
         <button id="deleteReferBtn" class="iconBtn dangerText" title="Delete this Refer board" aria-label="Delete this Refer board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       </div>
       <div id="pageControls" class="topControls" hidden>
-        <button id="fullViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
+        <button id="fullViewToggle" class="pillBtn" type="button" title="Outline / Mind map (Ctrl+Shift+M)">Mind map</button>
         <button id="fullAddSubpageBtn" class="pillBtn" type="button">＋ Subpage</button>
         <span class="headSep" aria-hidden="true"></span>
         <button id="fullPopoutBtn" class="iconBtn" type="button" title="Open in floating Sticky window" aria-label="Pop out as sticky note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg></button>
@@ -78,13 +80,13 @@
 
     <main id="referView" class="referView" aria-label="Visual reference board" hidden>
       <aside id="referDock" class="referDock" aria-label="Refer tools">
-        <button type="button" class="referToolBtn" data-refer-tool="note" title="Note (N · or double-click canvas)" aria-label="Add note">
+        <button type="button" class="referToolBtn" data-refer-tool="note" title="Note (N / double-click canvas)" aria-label="Add note">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
         </button>
-        <button type="button" class="referToolBtn" data-refer-tool="link" title="Link card (L · or Ctrl+V URL)" aria-label="Add link">
+        <button type="button" class="referToolBtn" data-refer-tool="link" title="Link card (L / Ctrl+V URL)" aria-label="Add link">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         </button>
-        <button type="button" class="referToolBtn" data-refer-tool="image" title="Image (I · or paste/drop files)" aria-label="Add image">
+        <button type="button" class="referToolBtn" data-refer-tool="image" title="Image (I / paste or drop files)" aria-label="Add image">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/></svg>
         </button>
         <button type="button" class="referToolBtn" data-refer-tool="todo" title="To-do list (T)" aria-label="Add to-do list">
@@ -137,22 +139,24 @@
         <div class="editorToolbar">
           <span class="wsFormatTools">
             <button data-format="heading" title="Heading">H</button>
-            <button data-format="bullet" title="Bulleted list">• ≡</button>
+            <button data-format="bullet" class="iconBtn" title="Bulleted list" aria-label="Bulleted list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg></button>
             <button data-format="ordered" title="Numbered list" hidden>1.</button>
             <button data-format="task" title="To-do list">☑</button>
             <button id="pageInsertImage" title="Insert image" hidden>Img</button>
           </span>
           <span id="pageMapTools" class="wsMapTools" hidden>
-            <button data-page-map="child" title="Add child · Tab">＋ Child</button>
-            <button data-page-map="sibling" title="Add sibling · Enter">＋ Sibling</button>
-            <button data-page-map="edit" title="Rename · F2 or double-click">Rename</button>
-            <button data-page-map="delete" class="iconBtn" title="Delete branch · Delete" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+            <button data-page-map="child" title="Add child (Tab)">＋ Child</button>
+            <button data-page-map="sibling" title="Add sibling (Enter)">＋ Sibling</button>
+            <button data-page-map="edit" title="Rename (F2 or double-click)">Rename</button>
+            <button data-page-map="delete" class="iconBtn" title="Delete branch (Delete)" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
           </span>
           <span class="toolbarSpacer"></span>
+          <button id="pageSourceToggle" class="sourceToggleBtn" type="button" title="Toggle Markdown source editor">Source</button>
           <span id="pageSaveStatus" class="saveStatus" role="status"></span>
         </div>
         <div id="pageEditorHost" class="editorHost">
           <div id="pageRich" class="prose"></div>
+          <textarea id="pageSource" class="wsSourceEditor" spellcheck="false" placeholder="Write Markdown…" hidden></textarea>
           <div id="pageMindmap" class="mindmapHost" tabindex="-1" hidden></div>
         </div>
       </div>
@@ -162,7 +166,7 @@
   <aside id="peekDrawer" class="peekDrawer" hidden aria-label="Card side peek">
     <div class="peekHead">
       <div class="peekHeadLeft">
-        <button id="peekViewToggle" class="pillBtn" type="button" title="Outline / Mind map · Ctrl+Shift+M">Mind map</button>
+        <button id="peekViewToggle" class="pillBtn" type="button" title="Outline / Mind map (Ctrl+Shift+M)">Mind map</button>
       </div>
       <div class="peekHeadRight">
         <button id="peekExpandBtn" class="iconBtn" type="button" title="Open as full page" aria-label="Open as full page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg></button>
@@ -180,22 +184,24 @@
       <div class="editorToolbar">
         <span class="wsFormatTools">
           <button data-peek-format="heading" title="Heading">H</button>
-          <button data-peek-format="bullet" title="Bulleted list">• ≡</button>
+          <button data-peek-format="bullet" class="iconBtn" title="Bulleted list" aria-label="Bulleted list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg></button>
           <button data-peek-format="ordered" title="Numbered list" hidden>1.</button>
           <button data-peek-format="task" title="To-do list">☑</button>
           <button id="peekInsertImage" title="Insert image" hidden>Img</button>
         </span>
         <span id="peekMapTools" class="wsMapTools" hidden>
-          <button data-peek-map="child" title="Add child · Tab">＋ Child</button>
-          <button data-peek-map="sibling" title="Add sibling · Enter">＋ Sibling</button>
-          <button data-peek-map="edit" title="Rename · F2 or double-click">Rename</button>
-          <button data-peek-map="delete" class="iconBtn" title="Delete branch · Delete" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
+          <button data-peek-map="child" title="Add child (Tab)">＋ Child</button>
+          <button data-peek-map="sibling" title="Add sibling (Enter)">＋ Sibling</button>
+          <button data-peek-map="edit" title="Rename (F2 or double-click)">Rename</button>
+          <button data-peek-map="delete" class="iconBtn" title="Delete branch (Delete)" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
         </span>
         <span class="toolbarSpacer"></span>
+        <button id="peekSourceToggle" class="sourceToggleBtn" type="button" title="Toggle Markdown source editor">Source</button>
         <span id="peekSaveStatus" class="saveStatus" role="status"></span>
       </div>
       <div id="peekEditorHost" class="editorHost">
         <div id="peekRich" class="prose"></div>
+        <textarea id="peekSource" class="wsSourceEditor" spellcheck="false" placeholder="Write Markdown…" hidden></textarea>
         <div id="peekMindmap" class="mindmapHost" tabindex="-1" hidden></div>
       </div>
     </div>

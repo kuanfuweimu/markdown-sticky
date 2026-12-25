@@ -2,6 +2,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 
+function defaultFetch() {
+  try {
+    const electron = require('electron');
+    if (electron?.net?.fetch) {
+      return (url, options) => electron.net.fetch(url, options);
+    }
+  } catch {}
+  return globalThis.fetch;
+}
+
 function snapshotHash(note) {
   return createHash('sha256')
     .update(String(note?.content || ''))
@@ -91,7 +101,7 @@ class DesktopShare {
     return new ShareClient({
       url: cfg.url,
       headers: { 'X-Mula-Share-Key': secret.adminKey },
-      ...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
+      fetchImpl: this.fetchImpl || defaultFetch(),
     });
   }
 
@@ -111,6 +121,20 @@ class DesktopShare {
           this.writeState(state);
         }
         return { ...status, share: null, dirty: false };
+      }
+      // Pull newer web edits cleanly back into the local note if the remote copy was updated from the browser.
+      const remoteHasWebEdit = remote.editedSource === 'web'
+        && typeof remote.content === 'string'
+        && remote.content !== note.content
+        && Number(remote.updated || 0) > Number(note.updated || 0)
+        && (!cached?.contentHash || cached.contentHash === currentHash);
+      if (remoteHasWebEdit) {
+        const saved = this.store.save(noteId, remote.content, note.revision);
+        const refreshed = this.store.read(saved.id);
+        const pulledHash = snapshotHash(refreshed);
+        state.shares[noteId] = { ...remote, contentHash: pulledHash };
+        this.writeState(state);
+        return { ...status, share: remote, dirty: false, pulledFromWeb: true };
       }
       const merged = {
         ...remote,

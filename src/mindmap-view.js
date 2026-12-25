@@ -2,9 +2,10 @@ import { mindmapTree, isInside } from './mindmap.js';
 import { outlineKey } from './outline.js';
 import * as ops from './mindmap-edit.js';
 
-// Lays the outline out left to right. Nodes show their whole label: text is measured with the real font, and
-// labels wider than MAX_W wrap onto more lines, so each node's height follows its text.
-const ROW_GAP = 8, BRANCH_GAP = 22, TOP_BRANCH_GAP = 26, GAP_X = 52, PAD = 28, MAX_W = 300, MIN_W = 40, LINE = 19, PAD_Y = 4.5;
+// Lays the outline out left to right. Nodes show their whole label: text is measured with the real font.
+// Branch nodes with children stay compact (MAX_W), while leaf nodes with nothing behind them expand horizontally
+// (up to LEAF_MAX_W) so paragraphs settle into 2–3 compact lines for an effortless bird's-eye overview.
+const ROW_GAP = 8, BRANCH_GAP = 20, TOP_BRANCH_GAP = 24, GAP_X = 52, PAD = 28, MAX_W = 300, LEAF_MAX_W = 720, LEAF_SINGLE_W = 460, MIN_W = 40, LINE = 19, PAD_Y = 4.5;
 const FONT = '"Inter",-apple-system,"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif';
 let ctx;
 function measure(text, size, weight) {
@@ -33,26 +34,44 @@ function countLines(label, avail, size, weight) {
   return Math.max(1, lines);
 }
 export function labelWidth(text, size = 13, weight = 400) { return Math.max(MIN_W, Math.min(MAX_W, Math.ceil(measure(text, size, weight)) + 24)); }
-// Node box: width capped at MAX_W, height grows by wrapped lines.
-export function nodeBox(n, depth) {
+// Node box: branch/root nodes cap at MAX_W; leaf nodes with no children behind them expand horizontally to stay within 2–3 compact lines.
+export function nodeBox(n, depth, isLeaf = false) {
   const size = depth ? 13 : 15, weight = depth ? (n.kind === 'heading' ? 600 : 400) : 650;
   // .mm-num and .mm-progress use tabular-nums, where every digit has the width of '0'.
   const numW = n.num ? Math.ceil(measure(n.num.replace(/\d/g, '0'), 13, 500)) + 8 : 0;
   const progW = n.progress ? Math.ceil(measure(`${n.progress.done}/${n.progress.total}`.replace(/\d/g, '0'), 10.5, 600)) + 20 : 0;
   const extra = (n.checked != null ? 20 : 0) + numW + progW + (n.children.length ? 24 : 0) + 26;
   const text = Math.ceil(measure(n.label, size, weight)) + 4;
-  const w = Math.max(MIN_W, Math.min(MAX_W, text + extra));
+  let w;
+  if (depth > 0 && isLeaf) {
+    const oneLineW = text + extra;
+    if (oneLineW <= LEAF_SINGLE_W) {
+      w = Math.max(MIN_W, oneLineW);
+    } else {
+      // Aim for 2 balanced lines first (up to LEAF_MAX_W), falling back cleanly to 3 lines for extra-long notes.
+      let cand = Math.min(LEAF_MAX_W, Math.max(MAX_W, Math.ceil(text / 2) + 28 + extra));
+      while (cand < LEAF_MAX_W && countLines(n.label, Math.max(40, cand - extra), size, weight) > 2) {
+        cand = Math.min(LEAF_MAX_W, cand + 44);
+      }
+      w = cand;
+    }
+  } else {
+    w = Math.max(MIN_W, Math.min(MAX_W, text + extra));
+  }
   const avail = Math.max(40, w - extra);
   const lines = countLines(n.label, avail, size, weight);
   const line = depth ? LINE : 22;
   return { w, h: Math.round(lines * line + PAD_Y * 2 + (depth ? 0 : 2)), lines };
 }
 export function layoutMindmap(root, folded) {
-  const nodes = [], cols = [];
+  const nodes = [], cols = [], branchCols = [];
   const visit = (n, depth, parent) => {
     const open = !(n.pos != null && folded.has(n.pos));
-    const item = { n, depth, parent, ...nodeBox(n, depth), kids: [], collapsed: !open && n.children.length > 0 };
-    nodes.push(item); cols[depth] = Math.max(cols[depth] || 0, item.w);
+    const hasVisibleKids = open && n.children.length > 0;
+    const item = { n, depth, parent, ...nodeBox(n, depth, depth > 0 && !hasVisibleKids), kids: [], collapsed: !open && n.children.length > 0 };
+    nodes.push(item);
+    cols[depth] = Math.max(cols[depth] || 0, item.w);
+    if (hasVisibleKids) branchCols[depth] = Math.max(branchCols[depth] || 0, item.w);
     if (open) for (const c of n.children) item.kids.push(visit(c, depth + 1, item));
     return item;
   };
@@ -74,10 +93,12 @@ export function layoutMindmap(root, folded) {
   place(top);
   const minY = Math.min(...nodes.map(it => it.y));
   const x = [PAD];
-  for (let d = 1; d < cols.length; d++) x[d] = x[d - 1] + cols[d - 1] + GAP_X;
+  // Only branch parents at depth d-1 determine where depth d starts, so wide leaf cards never push sibling subtrees away.
+  for (let d = 1; d < cols.length; d++) x[d] = x[d - 1] + (branchCols[d - 1] || cols[d - 1]) + GAP_X;
   for (const it of nodes) { it.x = x[it.depth]; it.y += PAD - Math.min(0, minY); it.cy = it.y + it.h / 2; }
+  const right = Math.max(...nodes.map(it => it.x + it.w));
   const bottom = Math.max(...nodes.map(it => it.y + it.h));
-  return { nodes, width: x.at(-1) + cols.at(-1) + PAD * 2, height: bottom + PAD };
+  return { nodes, width: right + PAD * 2, height: bottom + PAD };
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -147,6 +168,23 @@ export class MindmapView {
   // easing toward the target each frame while keeping the point under the cursor fixed.
   setZoom(z) { this.zoomTo(z); }
   zoomBy(factor) { this.zoomTo(this.targetZoom * factor); }
+  fitToView() {
+    if (!this.size || !this.host) return;
+    const vw = this.host.clientWidth || 800;
+    const vh = this.host.clientHeight || 600;
+    const pad = 28;
+    const z = Math.min(1.15, Math.max(0.3, Math.min((vw - pad) / Math.max(1, this.size.width), (vh - pad) / Math.max(1, this.size.height))));
+    if (this.zoomFrame) { cancelAnimationFrame(this.zoomFrame); this.zoomFrame = 0; }
+    this.targetZoom = z;
+    this.zoom = z;
+    if (this.canvas) {
+      this.canvas.style.transform = `scale(${z})`;
+      this.sizer.style.width = this.size.width * z + 'px';
+      this.sizer.style.height = this.size.height * z + 'px';
+    }
+    this.host.scrollLeft = Math.max(0, (this.size.width * z - vw) / 2);
+    this.host.scrollTop = Math.max(0, (this.size.height * z - vh) / 2);
+  }
   zoomTo(z, clientX, clientY) {
     this.targetZoom = Math.max(.3, Math.min(3, z));
     const box = this.host.getBoundingClientRect();

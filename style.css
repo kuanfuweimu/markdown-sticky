@@ -28,7 +28,7 @@
 #cloudDialog{width:420px;margin:auto;padding:18px;line-height:1.5;max-height:85vh;overflow-y:auto}#cloudDialog textarea{display:block;width:100%;margin:8px 0 16px;padding:12px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px;resize:vertical}#cloudPairQR{display:block;max-width:100%;height:auto;margin:16px auto;background:#fff}#cloudPairSubmit,#cloudDeviceList button{min-height:44px;padding:10px 14px;border:1px solid var(--line)}#cloudDeviceList>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 /* Tone variables are overwritten per note from JS; these defaults are the black tone so new windows open dark without a flash. */
-body{--paper:#000;--bar:#0d0d0d;--surface:#141414;--ink:#f2f2f2;--tint:255 255 255;color-scheme:dark;--line:rgb(var(--tint)/.11);--hover:rgb(var(--tint)/.075);--press:rgb(var(--tint)/.14);--muted:color-mix(in srgb,var(--ink) 55%,transparent);margin:0;height:100vh;display:flex;flex-direction:column;background-color:color-mix(in srgb,var(--paper) 58%,transparent);background-image:radial-gradient(95% 65% at 15% 0%,rgb(var(--tint)/.085) 0%,transparent 55%),radial-gradient(75% 55% at 90% 100%,rgb(var(--tint)/.045) 0%,transparent 55%);backdrop-filter:grayscale(1);box-shadow:inset 0 1px 0 rgb(var(--tint)/.24),inset 0 -1px 0 rgb(var(--tint)/.08);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
+body{--paper:#000;--bar:#0d0d0d;--surface:#141414;--ink:#f2f2f2;--tint:255 255 255;color-scheme:dark;--line:rgb(var(--tint)/.11);--hover:rgb(var(--tint)/.075);--press:rgb(var(--tint)/.14);--muted:color-mix(in srgb,var(--ink) 55%,transparent);margin:0;height:100vh;display:flex;flex-direction:column;background-color:color-mix(in srgb,var(--paper) 90%,transparent);background-image:radial-gradient(95% 65% at 15% 0%,rgb(var(--tint)/.06) 0%,transparent 55%),radial-gradient(75% 55% at 90% 100%,rgb(var(--tint)/.035) 0%,transparent 55%);backdrop-filter:grayscale(1);box-shadow:inset 0 1px 0 rgb(var(--tint)/.24),inset 0 -1px 0 rgb(var(--tint)/.08);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased}
 ::selection{background:rgb(var(--tint)/.18)}
 button,input{font:inherit;color:inherit}
 button{border:0;background:transparent;border-radius:6px;cursor:pointer}
@@ -37,21 +37,27 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 button:disabled{opacity:.35;cursor:default}
 .icon{width:31px;height:30px;display:inline-flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
 .icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.titlebar{height:40px;min-height:40px;background:color-mix(in srgb,var(--bar) 44%,transparent);backdrop-filter:blur(18px) grayscale(1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1px;padding:0 7px;-webkit-app-region:drag;user-select:none}
+#maximize .icon-restore{display:none}
+#maximize.is-expanded .icon-expand{display:none}
+#maximize.is-expanded .icon-restore{display:block}
+.titlebar button:focus:not(:focus-visible){outline:none}
+.titlebar{height:40px;min-height:40px;background:color-mix(in srgb,var(--bar) 84%,transparent);backdrop-filter:blur(18px) grayscale(1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1px;padding:0 7px;-webkit-app-region:drag;user-select:none}
 .titlebar button{-webkit-app-region:no-drag}
 /* The note title sits quietly in the title bar; hidden while All notes drawer is open. */
 #docTitle{-webkit-app-region:drag;flex:0 1 auto;width:auto;min-width:60px;max-width:calc(100% - 210px);field-sizing:content;margin-left:4px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-overflow:ellipsis;cursor:default;pointer-events:none;transition:opacity var(--t-fast) ease}
 #docTitle::placeholder{color:var(--muted);font-weight:400}
 body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 240px)}
 body:has(#drawer:not([hidden])) #docTitle{opacity:0;pointer-events:none}
-body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editorArea,body:has(#drawer:not([hidden])) #calendarStrip{filter:blur(22px) brightness(.5);transform:scale(.988);pointer-events:none;transition:filter var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out)}
+body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folderBar,body:has(#drawer:not([hidden])) #editorArea,body:has(#drawer:not([hidden])) #calendarStrip{filter:blur(22px) brightness(.5);transform:scale(.988);pointer-events:none;transition:filter var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out)}
 #calView{margin-top:12px}
 #docTitle:focus{outline:none}
 .titleDrag{flex:1;align-self:stretch}
-.formatTools,.mapTools{display:flex;gap:2px;align-items:center}
+.formatTools,.mapTools,.mapZoomTools{display:flex;gap:2px;align-items:center}
+.mapZoomTools{margin-right:4px}
+.mapZoomTools[hidden]{display:none}
 .titlebar .close:hover{background:var(--ink);color:var(--paper)}
 .active{background:var(--press)}
-.toolbar{min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;background:color-mix(in srgb,var(--paper) 18%,transparent);border-bottom:1px solid var(--line);user-select:none}
+.toolbar{min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;background:color-mix(in srgb,var(--paper) 72%,transparent);border-bottom:1px solid var(--line);user-select:none}
 .toolbar button{padding:5px 7px;font-size:13px;white-space:nowrap}
 .toolbar .toolIcon{display:inline-flex;align-items:center;justify-content:center;width:29px;height:28px;padding:0}
 .toolbar .toolIcon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -62,14 +68,17 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editor
 .updateAction:hover{background:var(--ink);opacity:.85}
 .updateClose{width:24px;height:24px;font-size:16px;color:var(--muted)}
 #editorArea{position:relative;flex:1;min-height:0}
-.prose{height:100%;overflow:auto;padding:18px 24px 80px;font-size:15px;line-height:1.8;overflow-wrap:anywhere}
+.prose{height:100%;overflow:auto;padding:24px 30px 88px;font-size:14px;line-height:1.7;color:color-mix(in srgb,var(--ink) 72%,transparent);overflow-wrap:anywhere}
 .tiptap{outline:none;min-height:100%;white-space:pre-wrap}
 .prose p{margin:0 0 12px}
-.prose h1{font-size:26px;line-height:1.3;margin:3px 0 18px;font-weight:650;letter-spacing:-.4px}
-.prose h2{font-size:19px;line-height:1.4;margin:25px 0 12px;font-weight:650}
-.prose h3{font-size:16px;margin:18px 0 9px}.prose h4,.prose h5,.prose h6{font-size:15px}
-/* Each heading level steps down a clear notch so outline depth reads at a glance; deep levels stay bold but body-sized. */
-.prose h3{font-size:17px;font-weight:650;line-height:1.45}.prose h4{font-size:15.5px;font-weight:650;margin:16px 0 8px}.prose h5{font-size:15px;font-weight:600;margin:14px 0 6px}.prose h6{font-size:14px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+.prose strong{color:color-mix(in srgb,var(--ink) 95%,transparent);font-weight:580}
+.prose h1{font-size:30px;line-height:1.22;margin:6px 0 26px;padding-bottom:14px;border-bottom:1px solid rgb(var(--tint)/.16);font-weight:700;letter-spacing:-.025em;color:var(--ink)}
+.prose h2{font-size:19px;line-height:1.35;margin:36px 0 14px;padding-top:14px;border-top:1px solid rgb(var(--tint)/.08);font-weight:650;letter-spacing:-.015em;color:var(--ink)}
+.prose h1+h2{margin-top:20px;padding-top:0;border-top:0}
+.prose h3{font-size:15px;font-weight:620;line-height:1.45;margin:22px 0 8px;color:color-mix(in srgb,var(--ink) 92%,transparent)}
+.prose h4{font-size:14.5px;font-weight:600;margin:16px 0 8px;color:color-mix(in srgb,var(--ink) 86%,transparent)}
+.prose h5{font-size:14px;font-weight:600;margin:14px 0 6px;color:color-mix(in srgb,var(--ink) 82%,transparent)}
+.prose h6{font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 6px}
 /* Outline folding. The toggle sits in the left gutter so text stays aligned with or without it. */
 .prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6,.prose li.outline-parent{position:relative}
 .fold-toggle{position:absolute;left:-21px;top:.5em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);opacity:0;transition:opacity var(--t-fast) ease,background-color var(--t-fast) ease,transform var(--t-base) var(--ease-out);transform:rotate(90deg);user-select:none}
@@ -82,6 +91,11 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editor
 .prose ul,.prose ol{padding-left:0}
 .prose li[data-num]{list-style:none;position:relative;padding-left:var(--num-w,1.6em)}
 .prose li[data-num]::before{content:attr(data-num);position:absolute;left:0;top:0;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);user-select:none;pointer-events:none}
+.prose li.outline-parent[data-depth="0"]{margin-top:16px}
+.prose li.outline-parent[data-depth="0"]:first-child{margin-top:6px}
+.prose li.outline-parent[data-depth="0"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="0"]>div>p{font-size:15.5px;font-weight:620;line-height:1.55;color:color-mix(in srgb,var(--ink) 96%,transparent)}
+.prose li.outline-parent[data-depth="1"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="1"]>div>p{font-size:14.5px;font-weight:560;color:color-mix(in srgb,var(--ink) 88%,transparent)}
+.prose li.outline-parent[data-depth="2"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="2"]>div>p{font-weight:520;color:color-mix(in srgb,var(--ink) 80%,transparent)}
 .prose ul[data-type=taskList] li[data-num]{padding-left:var(--num-w,1.6em)}
 .prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-21px - var(--num-w,1.6em))}
 .prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-45px - var(--num-w,1.6em))}
@@ -108,7 +122,7 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editor
 .mm-canvas.settled .mm-node{animation:none}
 .mm-links{position:absolute;inset:0;overflow:visible;pointer-events:none}
 .mm-links path{fill:none;stroke:rgb(var(--tint)/.28);stroke-width:1.4}
-.mm-node{position:absolute;min-height:28px;display:flex;align-items:center;gap:6px;padding:4.5px 10px;line-height:19px;font-size:13px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 74%,transparent);backdrop-filter:blur(14px) grayscale(1);box-shadow:inset 0 1px 0 rgb(var(--tint)/.12);border-radius:14px;cursor:default;animation:fade-in var(--t-fast) ease-out;transition:box-shadow var(--t-fast) ease,border-color var(--t-fast) ease,opacity var(--t-fast) ease}
+.mm-node{position:absolute;min-height:28px;display:flex;align-items:center;gap:6px;padding:4.5px 10px;line-height:19px;font-size:13px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px) grayscale(1);box-shadow:inset 0 1px 0 rgb(var(--tint)/.12);border-radius:14px;cursor:default;animation:fade-in var(--t-fast) ease-out;transition:box-shadow var(--t-fast) ease,border-color var(--t-fast) ease,opacity var(--t-fast) ease}
 #mindmap:not(.readonly) .mm-node:not(.root){cursor:grab}
 .mm-node:hover{border-color:rgb(var(--tint)/.25)}
 .mm-progress{flex:none;padding:0 6px;border-radius:8px;background:var(--hover);font-size:10.5px;line-height:16px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -138,7 +152,7 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editor
 .mm-node.drop-child{box-shadow:0 0 0 2px var(--ink);background:var(--hover)}
 .mm-node.drop-before:before,.mm-node.drop-after:after{content:"";position:absolute;left:6px;right:6px;height:3px;border-radius:2px;background:var(--ink)}
 .mm-node.drop-before:before{top:-6px}.mm-node.drop-after:after{bottom:-6px}
-.prose ul,.prose ol{margin:9px 0 17px}.prose li{padding-left:2px;margin:4px 0}.prose li p{margin:0}.prose li ul,.prose li ol{margin:5px 0}
+.prose ul,.prose ol{margin:8px 0 18px}.prose li{padding-left:2px;margin:6px 0}.prose li p{margin:0}.prose li ul,.prose li ol{margin:6px 0}
 .prose ul[data-type=taskList]{list-style:none;padding-left:0}
 .prose ul[data-type=taskList] li{display:flex;gap:9px;align-items:flex-start}
 .prose ul[data-type=taskList] li>div{flex:1;min-width:0}
@@ -148,7 +162,28 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) #editor
 .prose blockquote{border-left:3px solid rgb(var(--tint)/.25);margin:16px 0;padding-left:15px;color:var(--muted)}
 .prose code{font-family:"Geist Mono","Cascadia Code",Consolas,monospace;font-size:.88em;background:var(--hover);padding:2px 4px;border-radius:4px}
 .prose pre{white-space:pre-wrap;background:var(--hover);border-radius:6px;padding:12px;tab-size:4}.prose pre code{padding:0;background:none}
-.prose a{color:inherit;text-decoration-color:rgb(var(--tint)/.4);text-underline-offset:3px}
+.prose a{color:color-mix(in srgb,var(--ink) 92%,transparent);text-decoration-color:rgb(var(--tint)/.42);text-underline-offset:3px;cursor:pointer}.prose a:hover{color:var(--ink);text-decoration-color:currentColor}
+.folderBar{display:flex;align-items:center;gap:6px;padding:6px 14px;background:color-mix(in srgb,var(--bar) 82%,transparent);border-bottom:1px solid var(--line);overflow-x:auto;flex-shrink:0;user-select:none}
+.folderBar[hidden]{display:none}
+.folderBarLabel{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--muted);padding-right:8px;border-right:1px solid var(--line);white-space:nowrap;flex-shrink:0}
+.folderBarLabel svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.folderPageTab{padding:4px 10px;border-radius:5px;font-size:12px;color:var(--muted);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.folderPageTab.active{background:var(--press);color:var(--ink);font-weight:500}
+.folderAddPageBtn{padding:4px 8px;border-radius:5px;font-size:12px;color:var(--muted);border:1px dashed var(--line);white-space:nowrap;flex-shrink:0}
+.folderAddPageBtn:hover{color:var(--ink);border-color:rgb(var(--tint)/.3)}
+.folderFilterBar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:2px 0 8px}
+.folderChip{padding:4px 9px;border-radius:5px;font-size:12px;color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.folderChip.active{background:var(--press);color:var(--ink);border-color:rgb(var(--tint)/.26)}
+.folderChipAdd{border-style:dashed}
+.newFolderForm{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.newFolderForm[hidden]{display:none}
+.newFolderForm input{flex:1;min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px;outline:none}
+.newFolderForm button{padding:5px 9px;border:1px solid var(--line);border-radius:5px;font-size:12px}
+.cardFolderList{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 12px;padding:4px 0 4px 8px;border-left:1px solid var(--line)}
+.cardFolderList[hidden]{display:none}
+.cardFolderList button{padding:5px 8px;font-size:12px;color:var(--muted)}
+.cardFolderList button.active{color:var(--ink);font-weight:600;background:var(--hover)}
+.cardFolderList .cardFolderRemove{color:var(--muted);border-top:1px solid var(--line);margin-top:3px;padding-top:6px;border-radius:0}
 .prose hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .prose table{border-collapse:collapse}.prose td,.prose th{border:1px solid var(--line);padding:6px}
 .prose img.note-image{display:block;max-width:100%;max-height:420px;width:auto;height:auto;object-fit:contain;margin:10px 0;border-radius:6px;border:1px solid var(--line);background:var(--surface);cursor:zoom-in;transition:border-color var(--t-fast) ease,box-shadow var(--t-fast) ease}

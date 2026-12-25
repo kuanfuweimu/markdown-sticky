@@ -8,8 +8,9 @@ import { calendarUI } from './calendar.js';
 
 const $ = id => document.getElementById(id);
 let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
-let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, updateState = null;
+let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, unsubscribeWindowState, updateState = null;
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
+let folders = [], activeFolderFilter = '';
 const api = window.notes;
 const refreshCalendar = calendarUI(api, () => note && { id: note.id, title: $('docTitle').value.trim() }, () => {
   dismiss($('menu'));
@@ -188,15 +189,17 @@ function renderEditor(focus = true) {
 function updateChrome() {
   const map = view === 'mindmap';
   document.querySelector('.formatTools').hidden = map; document.querySelector('.mapTools').hidden = !map;
+  const zoomTools = document.querySelector('.mapZoomTools');
+  if (zoomTools) zoomTools.hidden = !map;
   document.querySelectorAll('[data-map]').forEach(b => b.disabled = readOnly);
   $('docTitle').readOnly = readOnly;
   syncTitle();
   document.querySelectorAll('[data-format]').forEach(b => b.disabled = readOnly || map);
   const imgBtn = $('insertImage'); if (imgBtn) imgBtn.disabled = readOnly || map;
   $('viewToggle').setAttribute('aria-pressed', String(map)); $('viewToggle').classList.toggle('active', map);
-  $('viewToggle').title = map ? 'Back to outline · Ctrl+Shift+M' : 'Mind map · Ctrl+Shift+M';
-  $('hint').textContent = map ? (readOnly ? 'Read-only note · Wheel to zoom · Drag the background to move' : 'Wheel zoom · Tab child · Enter sibling · Double-click edit')
-    : readOnly ? 'Has tables, raw HTML or footnotes: read-only to keep it intact' : 'Tab to indent · Ctrl+↑/↓ to fold · Paste images';
+  $('viewToggle').title = map ? 'Back to outline (Ctrl+Shift+M)' : 'Mind map (Ctrl+Shift+M)';
+  $('hint').textContent = map ? (readOnly ? 'Read-only note / Wheel to zoom / Drag background to move' : 'Wheel zoom / Tab child / Enter sibling / Double-click edit')
+    : readOnly ? 'Has tables, raw HTML or footnotes: read-only to keep it intact' : 'Tab to indent / Ctrl+↑↓ to fold / Paste images';
 }
 function scheduleMap() { if (!mapFrame) mapFrame = requestAnimationFrame(() => { mapFrame = 0; if (view === 'mindmap') drawMindmap(); }); }
 let mindmap;
@@ -259,6 +262,7 @@ async function synchronize() {
         status('Updated from file');
       } else note = latest;
       if (switched) refreshCalendar();
+      renderFolderBar();
     } while (syncAgain);
   } catch (error) {
     if (!dirty) status('File unavailable; your open text is kept. ' + (error.message || error), true);
@@ -278,7 +282,125 @@ function format(kind) {
   const chain = rich.chain().focus();
   ({ heading: () => rich.isActive('heading') ? chain.setParagraph().run() : chain.setHeading({ level: autoHeadingLevel(rich.state) }).run(), bold: () => chain.toggleBold().run(), bullet: () => chain.toggleBulletList().run(), ordered: () => chain.toggleOrderedList().run(), task: () => chain.toggleTaskList().run() })[kind]();
 }
-async function refreshList(animate = false) { list = await api.list(); drawList(animate); }
+function applyWindowState(state) {
+  const btn = $('maximize');
+  if (!btn || !state) return;
+  const expanded = !!state.expanded;
+  btn.classList.toggle('is-expanded', expanded);
+  btn.setAttribute('aria-pressed', String(expanded));
+  btn.title = expanded ? '缩小回默认小窗口' : '放大窗口';
+  btn.setAttribute('aria-label', expanded ? 'Restore compact window' : 'Maximize window');
+}
+async function refreshFolders() {
+  const fromApi = await api.folders?.().catch(() => []) || [];
+  const merged = new Set(fromApi.filter(Boolean));
+  for (const n of list) if (n?.folder) merged.add(n.folder);
+  if (note?.folder) merged.add(note.folder);
+  folders = [...merged];
+  if (activeFolderFilter && !folders.includes(activeFolderFilter)) activeFolderFilter = '';
+  renderFolderFilters();
+}
+function renderFolderBar() {
+  const bar = $('folderBar');
+  if (!bar) return;
+  const folderName = (note?.folder || '').trim();
+  if (!folderName) {
+    bar.hidden = true;
+    bar.replaceChildren();
+    return;
+  }
+  const pages = list.filter(n => !n.archived && (n.folder || '') === folderName);
+  if (note && !pages.some(p => p.id === note.id)) {
+    pages.push({ id: note.id, title: $('docTitle')?.value?.trim() || 'Untitled', created: note.created || Date.now(), folder: folderName });
+  }
+  pages.sort((a, b) => (a.created || 0) - (b.created || 0));
+  bar.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'folderBarLabel';
+  label.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>';
+  const labelText = document.createElement('span');
+  labelText.textContent = folderName;
+  label.append(labelText);
+  bar.append(label);
+  for (const p of pages) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'folderPageTab' + (note && p.id === note.id ? ' active' : '');
+    tab.dataset.pageId = p.id;
+    const tabTitle = note && p.id === note.id ? ($('docTitle')?.value?.trim() || p.title || 'Untitled') : (p.title || 'Untitled');
+    tab.textContent = tabTitle;
+    tab.title = tabTitle;
+    tab.onclick = () => openFromList(p.id).catch(report);
+    bar.append(tab);
+  }
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'folderAddPageBtn';
+  addBtn.textContent = '+ Page';
+  addBtn.title = `在「${folderName}」中新建 Page`;
+  addBtn.onclick = () => createPageInFolder(folderName).catch(report);
+  bar.append(addBtn);
+  bar.hidden = false;
+}
+async function createPageInFolder(folderName) {
+  if (!prepareClose()) return;
+  const data = await api.new({ folder: folderName, sameWindow: true });
+  if (data?.id) {
+    await refreshList();
+    showNote(data);
+    dismiss($('drawer'));
+  }
+}
+function renderFolderFilters() {
+  const bar = $('folderFilterBar');
+  if (!bar) return;
+  bar.replaceChildren();
+  const makeChip = (label, active, onClick, extraClass = '') => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'folderChip' + (active ? ' active' : '') + (extraClass ? ' ' + extraClass : '');
+    btn.textContent = label;
+    btn.onclick = onClick;
+    return btn;
+  };
+  bar.append(makeChip('全部', activeFolderFilter === '', () => {
+    activeFolderFilter = '';
+    renderFolderFilters();
+    drawList();
+  }));
+  for (const f of folders) {
+    const count = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
+    bar.append(makeChip(`${f} (${count})`, activeFolderFilter === f, () => {
+      activeFolderFilter = activeFolderFilter === f ? '' : f;
+      renderFolderFilters();
+      drawList();
+    }));
+  }
+  if (activeFolderFilter) {
+    bar.append(makeChip('+ 新建 Page', false, () => createPageInFolder(activeFolderFilter).catch(report), 'folderChipAdd'));
+  }
+  bar.append(makeChip('+ 文件夹', false, () => {
+    const form = $('newFolderForm');
+    if (!form) return;
+    form.hidden = !form.hidden;
+    if (!form.hidden) $('newFolderInput')?.focus();
+  }, 'folderChipAdd'));
+}
+async function assignNoteFolder(targetId, folderName) {
+  if (!targetId) return;
+  closeCardMenu();
+  await api.meta({ folder: folderName }, targetId);
+  if (note && targetId === note.id) note.folder = folderName;
+  await refreshList();
+  renderFolderBar();
+  status(folderName ? `已移入文件夹「${folderName}」` : '已移出文件夹');
+}
+async function refreshList(animate = false) {
+  list = await api.list();
+  await refreshFolders();
+  renderFolderBar();
+  drawList(animate);
+}
 // Puts a note into this window: the first load, or switching notes from All notes without opening a new window.
 function showNote(data, first = false) {
   if (rich) { rich.destroy(); $('rich').replaceChildren(); }
@@ -289,11 +411,13 @@ function showNote(data, first = false) {
   $('mindmap').hidden = view !== 'mindmap'; $('rich').hidden = view === 'mindmap';
   renderEditor(first || view === 'outline');
   refreshCalendar();
+  renderFolderBar();
   $('editorArea').classList.remove('swap-in'); void $('editorArea').offsetWidth; $('editorArea').classList.add('swap-in');
   status('Saved locally');
 }
 function closeCardMenu() {
   cardMenuTarget = null;
+  if ($('cardFolderList')) $('cardFolderList').hidden = true;
   document.querySelectorAll('.noteCard.menu-target').forEach(el => el.classList.remove('menu-target'));
   dismiss($('cardMenu'));
 }
@@ -368,7 +492,7 @@ async function openInNewWindow(id) {
 }
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
-  const items = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (n.title + ' ' + (n.preview || '')).toLowerCase().includes(term));
+  const items = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (!activeFolderFilter || (n.folder || '') === activeFolderFilter) && (n.title + ' ' + (n.preview || '') + ' ' + (n.folder || '')).toLowerCase().includes(term));
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
@@ -381,7 +505,14 @@ function drawList(animate = false) {
     const title = document.createElement('strong'); title.textContent = n.title;
     const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview ? n.preview.split(' · ').join('\n') : 'Empty note';
     if (!n.preview) preview.classList.add('empty');
-    const detail = document.createElement('span'); detail.textContent = `${new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${note && n.id === note.id ? ' · Open here' : ''}${n.archived ? ' · Click to restore' : ''}`;
+    const detail = document.createElement('span');
+    const metaParts = [
+      new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      n.folder || '',
+      note && n.id === note.id ? 'Open here' : '',
+      n.archived ? 'Click to restore' : '',
+    ].filter(Boolean);
+    detail.textContent = metaParts.join(' / ');
     button.append(title, preview, detail);
     button.onclick = e => (canOpenWindow && (e.ctrlKey || e.metaKey) ? openInNewWindow(n.id) : openFromList(n.id)).catch(report);
     if (canOpenWindow) {
@@ -391,7 +522,7 @@ function drawList(animate = false) {
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
     $('noteList').append(button);
   }
-  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = 'No notes here yet.'; $('noteList').append(empty); }
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = activeFolderFilter ? `文件夹「${activeFolderFilter}」下还没有页面。` : 'No notes here yet.'; $('noteList').append(empty); }
 }
 function report(error) { status(error.message || String(error), true); }
 function applyUpdateState(state) {
@@ -436,9 +567,16 @@ bind('pin', async () => {
   play($('pin').firstElementChild, [{ transform: 'scale(1)' }, { transform: 'scale(.78)', offset: .3 }, { transform: 'scale(1.1)', offset: .7 }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' });
 });
 bind('minimize', () => api.minimize());
+if ($('maximize')) bind('maximize', async () => {
+  const btn = $('maximize');
+  const res = await api.maximize?.();
+  if (res && typeof res.expanded === 'boolean') applyWindowState(res);
+  btn?.blur?.();
+});
 bind('viewToggle', () => setView(view === 'mindmap' ? 'outline' : 'mindmap'));
 if ($('mapZoomIn')) bind('mapZoomIn', () => mindmap?.zoomBy(1.2));
 if ($('mapZoomOut')) bind('mapZoomOut', () => mindmap?.zoomBy(1 / 1.2));
+if ($('mapFit')) bind('mapFit', () => mindmap?.fitToView());
 bind('theme', toggleTheme);
 // Closing finishes any open map label edit and saves whatever is on screen; only a real save error keeps the window open.
 function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
@@ -450,8 +588,60 @@ bind('folder', () => api.folder());
 bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
 bind('deleteNote', () => note && deleteNote(note.id));
 bind('cardOpenWindow', () => cardMenuTarget && openInNewWindow(cardMenuTarget.id));
+if ($('cardMoveFolder')) bind('cardMoveFolder', () => {
+  if (!cardMenuTarget) return;
+  const panel = $('cardFolderList');
+  if (!panel) return;
+  if (!panel.hidden) { panel.hidden = true; return; }
+  panel.replaceChildren();
+  const target = cardMenuTarget;
+  for (const f of folders) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = (target.folder || '') === f ? 'active' : '';
+    b.textContent = ((target.folder || '') === f ? '✓ ' : '') + f;
+    b.onclick = () => assignNoteFolder(target.id, f).catch(report);
+    panel.append(b);
+  }
+  if (!folders.length) {
+    const hint = document.createElement('button');
+    hint.type = 'button';
+    hint.disabled = true;
+    hint.textContent = '先点击上方「+ 文件夹」新建';
+    panel.append(hint);
+  }
+  if (target.folder) {
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'cardFolderRemove';
+    rm.textContent = '移出文件夹';
+    rm.onclick = () => assignNoteFolder(target.id, '').catch(report);
+    panel.append(rm);
+  }
+  panel.hidden = false;
+});
 bind('cardArchive', () => archiveFromCard(cardMenuTarget));
 bind('cardDelete', () => cardMenuTarget && deleteNote(cardMenuTarget.id));
+if ($('newFolderForm')) {
+  $('newFolderForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = $('newFolderInput');
+    const name = (input?.value || '').trim();
+    if (!name) return;
+    folders = await api.createFolder?.(name) || folders;
+    input.value = '';
+    $('newFolderForm').hidden = true;
+    activeFolderFilter = name;
+    renderFolderFilters();
+    drawList();
+  });
+}
+if ($('newFolderCancel')) {
+  $('newFolderCancel').onclick = () => {
+    $('newFolderForm').hidden = true;
+    if ($('newFolderInput')) $('newFolderInput').value = '';
+  };
+}
 bind('help', () => { dismiss($('menu')); $('helpDialog').showModal(); });
 bind('helpClose', closeHelp);
 bind('imageDialogClose', closeImagePreview);
@@ -530,7 +720,9 @@ function titleNode() { const first = rich?.state.doc.firstChild; return first?.t
 function syncTitle() {
   const input = $('docTitle');
   if (document.activeElement !== input) input.value = titleNode()?.textContent || '';
-  document.title = (input.value.trim() || 'Untitled') + ' · MulaNotes';
+  document.title = (input.value.trim() || 'Untitled') + ' — MulaNotes';
+  const activeTab = $('folderBar')?.querySelector?.('.folderPageTab.active');
+  if (activeTab) activeTab.textContent = input.value.trim() || 'Untitled';
 }
 function setTitle(text) {
   if (!rich || readOnly) return;
@@ -556,7 +748,15 @@ document.addEventListener('click', e => {
   if (!$('menu').contains(e.target) && !$('more').contains(e.target)) dismiss($('menu'));
   if (!$('cardMenu').contains(e.target)) closeCardMenu();
   const link = e.target.closest('a');
-  if (link) { e.preventDefault(); if (readOnly || e.ctrlKey) api.external(link.getAttribute('href')).catch(report); }
+  if (link) {
+    e.preventDefault();
+    const href = link.getAttribute('href');
+    const sel = window.getSelection();
+    const hasSelection = Boolean(sel && !sel.isCollapsed && sel.toString().length > 0);
+    if (href && /^https?:\/\//i.test(href) && (readOnly || e.ctrlKey || e.metaKey || (!e.altKey && !e.shiftKey && !hasSelection))) {
+      api.external(href).catch(report);
+    }
+  }
 });
 document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
@@ -593,7 +793,7 @@ window.addEventListener('pagehide', prepareClose);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') prepareClose(); });
 window.addEventListener('focus', synchronize);
 document.addEventListener('compositionend', () => { if (!dirty) synchronize(); });
-window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); clearTimeout(saveTimer); });
+window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); unsubscribeWindowState?.(); clearTimeout(saveTimer); });
 document.addEventListener('change', e => {
   if (e.target.matches?.('input[type=checkbox]')) play(e.target, e.target.checked
     ? [{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: .6 }, { transform: 'scale(1)' }]
@@ -606,11 +806,14 @@ window.addEventListener('mulanotes:open-note', e => {
   if (!prepareClose()) return;
   showNote(data);
 });
-api.load().then(data => {
+api.load().then(async data => {
   showNote(data, true);
   unsubscribe = api.onChanged?.(synchronize);
   unsubscribeUpdate = api.onUpdate?.(state => applyUpdateState(state));
+  unsubscribeWindowState = api.onWindowState?.(applyWindowState);
+  api.windowState?.().then(applyWindowState).catch(() => {});
   api.updateStatus?.().then(state => applyUpdateState(state, false)).catch(() => {});
+  await refreshList().catch(() => {});
   synchronize();
 }).catch(report);
 

@@ -358,11 +358,26 @@ test('mind map nodes keep their whole label and wrap long text instead of cuttin
   const t = mindmapTree(e.state.doc);
   const { nodes } = layoutMindmap(t, new Set());
   const big = nodes.find(n => n.n.label === long);
-  assert.ok(big.lines >= 2, 'long label wraps');
+  assert.ok(big.lines >= 2 && big.lines <= 3, 'long leaf wraps cleanly into 2-3 lines');
   assert.ok(big.h > nodes.find(n => n.n.label === 'UI调整').h, 'wrapped node is taller');
-  assert.ok(big.w <= 300, 'width is capped');
+  assert.ok(big.w <= 720, 'leaf width is capped cleanly');
   const sorted = nodes.filter(n => n.depth === 1).sort((a, b) => a.y - b.y);
   for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i].y >= sorted[i - 1].y + sorted[i - 1].h, 'nodes never overlap');
+  e.destroy();
+});
+
+test('wide leaf nodes expand into 2-3 compact lines without pushing sibling subtrees further right', () => {
+  const longLeaf = '决策链路：ToB 偏理性评估与多人审批（证明可靠、精密、可扩展）；ToC 偏情绪触发与即时心动（制造氛围、性格、记忆点）。';
+  const e = rich(`# 总览\n\n## 一、核心差异\n\n- ${longLeaf}\n\n## 二、双面向对照\n\n### 1. Adobe\n\n- Adobe Summit 与 Adobe MAX 视觉系统对照分析说明文档`);
+  const t = mindmapTree(e.state.doc);
+  const { nodes } = layoutMindmap(t, new Set());
+  const leaf = nodes.find(n => n.n.label === longLeaf);
+  const branch = nodes.find(n => n.n.label === '1. Adobe');
+  const grandChild = nodes.find(n => n.n.label.startsWith('Adobe Summit'));
+  assert.ok(leaf.w > 300 && leaf.w <= 720, 'long leaf expands horizontally past 300px');
+  assert.ok(leaf.lines <= 3, 'long leaf settles within 2-3 lines');
+  assert.ok(branch.w <= 300, 'branch node with children stays compact');
+  assert.equal(grandChild.x, branch.x + branch.w + 52, 'wide sibling leaf at depth 2 does not push depth 3 grandchild away');
   e.destroy();
 });
 

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.googleusercontent.com; frame-src 'self' https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; frame-ancestors 'self'">
   <title>MulaNotes</title>
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="stylesheet" href="/style.css">
@@ -34,6 +34,16 @@
         <button id="shareZoomIn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
       </div>
       <button id="shareCopyMd" type="button" title="Copy Markdown">Copy MD</button>
+      <div class="shareAuthGroup" id="shareAuthGroup">
+        <button id="shareSignInBtn" type="button" title="使用 Google 账号或访问密钥登录后在网页端直接修改">登录编辑</button>
+        <span id="shareUserBadge" class="shareUserBadge" hidden>
+          <img id="shareUserAvatar" class="shareUserAvatar" alt="" hidden>
+          <span id="shareUserName"></span>
+        </span>
+        <button id="shareEditToggle" type="button" hidden>编辑</button>
+        <button id="shareSaveBtn" class="primaryBtn" type="button" hidden>保存</button>
+        <button id="shareSignOutBtn" type="button" hidden title="退出登录">退出</button>
+      </div>
       <button id="shareTheme" class="icon" type="button" title="Dark mode" aria-label="Dark mode" aria-pressed="false">
         <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></svg>
         <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
@@ -51,9 +61,29 @@
   </main>
 
   <footer class="shareFooter">
-    <span id="shareStatus">Read-only snapshot</span>
-    <span id="shareHint">Switch between Outline and Mind Map · Click arrows to fold branches</span>
+    <span id="shareStatus">只读快照</span>
+    <span id="shareHint">切换 Outline / Mind Map — 点击左侧箭头折叠分支</span>
   </footer>
+
+  <dialog id="authDialog" class="shareAuthDialog" aria-labelledby="authDialogTitle">
+    <header class="shareAuthHead">
+      <h2 id="authDialogTitle">登录以直接编辑笔记</h2>
+      <button id="authDialogClose" class="icon" type="button" aria-label="关闭">×</button>
+    </header>
+    <p class="shareAuthDesc">登录后可在网页端直接编辑大纲与思维导图，保存后同步更新此分享链接并回传桌面端。</p>
+    <div id="authNotice" class="shareAuthNotice" role="status" hidden></div>
+    <section id="authGoogleSection" class="shareAuthBlock">
+      <div id="googleBtnHost" class="googleBtnHost"></div>
+      <p id="authGoogleHint" class="shareAuthHint" hidden></p>
+    </section>
+    <section id="authKeySection" class="shareAuthBlock shareAuthKeyBlock">
+      <div class="shareAuthDivider"><span>或使用所有者访问密钥</span></div>
+      <form id="authKeyForm" class="shareAuthKeyForm">
+        <input id="authKeyInput" type="password" placeholder="输入 Share Access Key" autocomplete="current-password" required>
+        <button id="authKeySubmit" type="submit" class="primaryBtn">验证并登录</button>
+      </form>
+    </section>
+  </dialog>
 
   <dialog id="imageDialog" aria-label="Image preview">
     <button id="imageDialogClose" type="button" aria-label="Close">×</button>

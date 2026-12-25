@@ -4,6 +4,7 @@ const api = {
   snapshot: () => ipcRenderer.invoke('ws-snapshot'),
   readNote: id => ipcRenderer.invoke('ws-read-note', id),
   saveNote: (id, content, revision) => ipcRenderer.invoke('ws-save-note', id, content, revision),
+  saveNoteSync: (id, content, revision) => ipcRenderer.sendSync('ws-save-note-sync', id, content, revision),
   saveImage: payload => ipcRenderer.invoke('ws-save-image', payload),
   pickImage: () => ipcRenderer.invoke('ws-pick-image'),
   popoutSticky: id => ipcRenderer.invoke('ws-popout-sticky', id),

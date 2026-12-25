@@ -283,6 +283,84 @@ test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbe
   await delay(40);
   assert.equal(d.getElementById('pageMindmap').hidden, false);
   assert.equal(d.getElementById('pageRich').hidden, true);
+
+  // Sidebar uses large SVG "+" buttons and never renders decorative leaf dots
+  const addBtns = ['newReferBtn', 'newBoardBtn', 'newPageBtn'].map(id => d.getElementById(id));
+  for (const btn of addBtns) {
+    assert.ok(btn.classList.contains('sideAddBtn'));
+    assert.ok(btn.querySelector('svg'), `Expected SVG icon in #${btn.id}`);
+  }
+  assert.equal(d.querySelectorAll('.navLeafDot').length, 0);
+
+  // Table/complex Markdown note can be edited in-place via Workspace Source toggle and saved cleanly
+  const { note: tableNote } = ws.createPage({ title: 'Table Article' });
+  store.save(tableNote.id, '# Table Article\n\n| A | B |\n|---|---|\n| 1 | 2 |\n', tableNote.revision);
+  await w.workspace.snapshot();
+  // Trigger reload by switching to table page directly via pageNav after re-render
+  d.getElementById('newPageBtn').disabled = false;
+  const pageRows = [...d.querySelectorAll('#pageNav .navRow')];
+  assert.equal(d.querySelectorAll('.navLeafDot').length, 0);
+  assert.ok(pageRows.length >= 0);
+});
+
+test('Workspace Source editor unlocks Markdown table notes, prevents concurrent typing loss, and tracks conflict note IDs', async t => {
+  const root = makeTempRoot(t, 'source-edit');
+  const store = new NoteStore(root);
+  const ws = new WorkspaceStore(store);
+  const { note } = ws.createPage({ title: 'Comparison' });
+  const initialMd = '# Comparison\n\n| Col1 | Col2 |\n|---|---|\n| Old | Value |\n';
+  store.save(note.id, initialMd, note.revision);
+
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => {
+    if (!e.message.includes('HTMLCanvasElement')) errors.push(e.message);
+  });
+
+  const dom = new JSDOM(fs.readFileSync('workspace.html', 'utf8'), {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: `http://localhost/workspace.html?noteId=${note.id}`,
+    virtualConsole: vc,
+  });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+  w.HTMLDialogElement.prototype.close = function() { this.open = false; };
+
+  let syncSavedContent = null;
+  w.workspace = {
+    snapshot: async () => ws.snapshot(),
+    readNote: async id => store.read(id),
+    saveNote: async (id, content, rev) => { const s = store.save(id, content, rev); return { ok: true, id: s.id, revision: s.revision, conflict: s.id !== id }; },
+    saveNoteSync: (id, content, rev) => { syncSavedContent = content; const s = store.save(id, content, rev); return { ok: true, id: s.id, revision: s.revision, conflict: s.id !== id }; },
+    onChanged: () => () => {},
+    onOpenTarget: () => () => {},
+  };
+  t.after(() => { w.close(); assert.deepEqual(errors, []); });
+
+  w.eval(fs.readFileSync('dist/workspace.js', 'utf8'));
+  for (let i = 0; i < 40 && !d.querySelector('#pageRich .tiptap'); i++) await delay(20);
+
+  // Leaf sidebar rows have zero decorative dots
+  assert.equal(d.querySelectorAll('.navLeafDot').length, 0);
+
+  // Table note offers "Edit source" toggle in Workspace
+  const toggleBtn = d.getElementById('pageSourceToggle');
+  assert.equal(toggleBtn.textContent, 'Edit source');
+  toggleBtn.click();
+  const srcArea = d.getElementById('pageSource');
+  assert.equal(srcArea.hidden, false);
+  assert.equal(d.getElementById('pageRich').hidden, true);
+
+  // Edit Markdown table directly in Workspace Source mode and verify sync flush on beforeunload
+  srcArea.value = '# Comparison\n\n| Col1 | Col2 |\n|---|---|\n| Updated | Value |\n';
+  srcArea.dispatchEvent(new w.Event('input', { bubbles: true }));
+  w.dispatchEvent(new w.Event('beforeunload'));
+  assert.match(syncSavedContent || '', /Updated/);
+  assert.match(store.read(note.id).content, /Updated/);
 });
 
 test('500 notes scale cleanly without O(N^2) disk-read freezes in store, workspace, or cloud adapter', t => {

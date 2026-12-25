@@ -138,7 +138,7 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   const cardMenu = d.getElementById('cardMenu');
   assert.equal(cardMenu.hidden, false);
   assert.ok(cards[1].classList.contains('menu-target'));
-  assert.deepEqual([...cardMenu.querySelectorAll('button')].map(b => b.id), ['cardOpenWindow', 'cardArchive', 'cardDelete']);
+  assert.deepEqual([...cardMenu.querySelectorAll('button')].map(b => b.id), ['cardOpenWindow', 'cardMoveFolder', 'cardArchive', 'cardDelete']);
   assert.equal(d.getElementById('cardOpenWindow').hidden, false);
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await tick(260);
@@ -351,6 +351,95 @@ test('pasting or dropping an image exposed in both files and items inserts it on
   await tick(60);
   assert.equal(savedImages.length, 4, 'dropping two distinct images saves both once each');
   assert.equal(d.querySelectorAll('img.note-image').length, 4, 'dropping two distinct images inserts both once each');
+
+  assert.deepEqual(errors, []);
+  w.close();
+});
+
+test('clicking a link in an editable note opens it externally, while Alt+Click lets you edit without opening', async () => {
+  const tick = (ms = 20) => new Promise(r => setTimeout(r, ms));
+  const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost', virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+  const openedUrls = [];
+  w.notes = {
+    load: async () => ({ id: 'link-note', mode: 'rich', tone: 100, content: '# Links\n\nCheck [Figma Config](https://config.figma.com/) now.', pinned: false, revision: 'r1' }),
+    meta: async () => ({}),
+    list: async () => [],
+    save: () => ({ revision: 'r2' }),
+    onChanged: () => () => {},
+    external: async url => { openedUrls.push(url); },
+  };
+  w.eval(fs.readFileSync('dist/renderer.js', 'utf8'));
+  await tick(40);
+  const anchor = d.querySelector('.tiptap a');
+  assert.ok(anchor, 'rendered markdown link anchor');
+
+  anchor.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }));
+  await tick(10);
+  assert.deepEqual(openedUrls, [], 'Alt+Click should not open external browser');
+
+  anchor.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await tick(10);
+  assert.deepEqual(openedUrls, ['https://config.figma.com/'], 'plain click should open external browser');
+
+  assert.deepEqual(errors, []);
+  w.close();
+});
+
+test('maximize button toggles expanded icon state and folder bar switches pages in the same folder', async () => {
+  const tick = (ms = 25) => new Promise(r => setTimeout(r, ms));
+  const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+  const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost', virtualConsole: vc });
+  const w = dom.window, d = w.document;
+  w.Range.prototype.getClientRects = () => [];
+  w.Range.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 });
+
+  let expanded = false;
+  let windowStateCb = null;
+  const pages = [
+    { id: 'p1', title: 'Page One', folder: '设计调研', created: 1000, updated: 2000, archived: false, content: '# Page One\n\nAlpha' },
+    { id: 'p2', title: 'Page Two', folder: '设计调研', created: 2000, updated: 3000, archived: false, content: '# Page Two\n\nBeta' },
+  ];
+  let current = pages[0];
+  w.notes = {
+    load: async () => ({ ...current, mode: 'rich', tone: 100, pinned: false, revision: 'r1' }),
+    meta: async () => ({}),
+    list: async () => pages.map(p => ({ ...p, preview: '' })),
+    folders: async () => ['设计调研'],
+    createFolder: async name => ['设计调研', name],
+    switch: async id => { current = pages.find(p => p.id === id); return { ...current, mode: 'rich', tone: 100, pinned: false, revision: 'r2' }; },
+    save: () => ({ ok: true, id: current.id, revision: 'r3' }),
+    maximize: async () => { expanded = !expanded; windowStateCb?.({ expanded }); return { expanded }; },
+    windowState: async () => ({ expanded }),
+    onWindowState: cb => { windowStateCb = cb; return () => {}; },
+    onChanged: () => () => {},
+  };
+  w.eval(fs.readFileSync('dist/renderer.js', 'utf8'));
+  await tick(60);
+
+  const maxBtn = d.getElementById('maximize');
+  assert.equal(maxBtn.classList.contains('is-expanded'), false);
+  maxBtn.click();
+  await tick(20);
+  assert.equal(maxBtn.classList.contains('is-expanded'), true);
+  assert.equal(maxBtn.getAttribute('aria-pressed'), 'true');
+  maxBtn.click();
+  await tick(20);
+  assert.equal(maxBtn.classList.contains('is-expanded'), false);
+
+  const folderBar = d.getElementById('folderBar');
+  assert.equal(folderBar.hidden, false, 'folderBar must show for a note in a folder');
+  const tabs = [...folderBar.querySelectorAll('.folderPageTab')];
+  assert.deepEqual(tabs.map(t => t.textContent), ['Page One', 'Page Two']);
+  assert.equal(tabs[0].classList.contains('active'), true);
+
+  tabs[1].click();
+  await tick(50);
+  assert.equal(d.getElementById('docTitle').value, 'Page Two');
+  assert.equal(d.querySelector('#folderBar .folderPageTab.active')?.dataset.pageId, 'p2');
 
   assert.deepEqual(errors, []);
   w.close();

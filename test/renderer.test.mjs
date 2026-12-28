@@ -444,3 +444,12 @@ test('maximize button toggles expanded icon state and folder bar switches pages 
   assert.deepEqual(errors, []);
   w.close();
 });
+
+test('titlebar #docTitle stays directly clickable and supports inline rename', () => {
+  const css = fs.readFileSync('style.css', 'utf8');
+  const rule = css.match(/#docTitle\{[^}]+\}/)?.[0] || '';
+  assert.ok(rule.includes('-webkit-app-region:no-drag'), '#docTitle must not be an OS drag region');
+  assert.ok(rule.includes('pointer-events:auto'), '#docTitle must accept pointer clicks');
+  assert.ok(!rule.includes('pointer-events:none'), '#docTitle must never disable pointer events');
+  assert.ok(rule.includes('cursor:text'), '#docTitle should show text cursor');
+});

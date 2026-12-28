@@ -734,12 +734,32 @@ function setTitle(text) {
   } else if (text) tr.insert(0, state.schema.nodes.heading.create({ level: 1 }, state.schema.text(text)));
   if (tr.docChanged) rich.view.dispatch(tr);
 }
-$('docTitle').addEventListener('input', () => setTitle($('docTitle').value));
-$('docTitle').addEventListener('keydown', e => {
-  if (e.isComposing || e.keyCode === 229) return;
-  if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (view === 'mindmap') $('mindmap').focus(); else rich?.commands.focus('start'); }
+let titleComposing = false;
+$('docTitle').addEventListener('compositionstart', () => { titleComposing = true; });
+$('docTitle').addEventListener('compositionend', () => {
+  titleComposing = false;
+  setTitle($('docTitle').value);
+  syncTitle();
 });
-$('docTitle').addEventListener('blur', syncTitle);
+$('docTitle').addEventListener('input', () => {
+  if (titleComposing) return;
+  setTitle($('docTitle').value);
+  syncTitle();
+});
+$('docTitle').addEventListener('keydown', e => {
+  if (titleComposing || e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' || e.key === 'Escape') {
+    e.preventDefault();
+    setTitle($('docTitle').value);
+    syncTitle();
+    if (view === 'mindmap') $('mindmap').focus();
+    else rich?.commands.focus('start');
+  }
+});
+$('docTitle').addEventListener('blur', () => {
+  if (!titleComposing) setTitle($('docTitle').value);
+  syncTitle();
+});
 document.querySelectorAll('[data-tone]').forEach(b => { b.style.background = palette(b.dataset.tone).vars.paper; b.onclick = () => { setTone(b.dataset.tone); saveTone(0); }; });
 $('tone').oninput = () => { document.body.classList.add('scrubbing'); setTone($('tone').value); saveTone(250); };
 $('tone').onchange = () => { document.body.classList.remove('scrubbing'); saveTone(0); };

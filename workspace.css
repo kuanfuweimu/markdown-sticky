@@ -167,7 +167,8 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .topBar{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;padding:0 148px 0 14px;border-bottom:1px solid var(--line);background-color:var(--topbar-bg);backdrop-filter:blur(32px) grayscale(1);box-shadow:inset 0 -1px 0 var(--rim-soft);overflow:hidden;-webkit-app-region:drag;user-select:none}
 .topBar button,.topBar input:not([readonly]),.topBar select,.topBar label{-webkit-app-region:no-drag}
 .topContext{display:flex;align-items:center;gap:8px;min-width:80px;flex:1 1 140px;overflow:hidden}
-.boardTitleInput{background:none;border:0;border-radius:8px;padding:4px 4px;font-size:15px;font-weight:650;width:100%;min-width:0;max-width:320px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;cursor:default;pointer-events:none;user-select:none}
+.boardTitleInput{background:none;border:0;border-radius:8px;padding:4px 4px;font-size:15px;font-weight:650;width:100%;min-width:0;max-width:320px;overflow:hidden;text-overflow:ellipsis;cursor:text;user-select:text}
+.boardTitleInput:hover,.boardTitleInput:focus{background:var(--hover)}
 .topControls{display:flex;align-items:center;gap:6px;flex-shrink:0;min-width:0}
 .groupByWrap{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .groupByWrap select,#boardSearch{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--ink);box-shadow:inset 0 1px 0 var(--rim-soft);backdrop-filter:blur(20px);transition:background .15s,border-color .15s}
@@ -234,7 +235,7 @@ html[data-theme="light"] .kCard::after,html[data-theme="light"] .kanbanCol::afte
 .subpageChip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:inset 0 1px 0 var(--rim-soft);font-size:12.5px}
 .subpageChip:hover{border-color:var(--line-strong);background:var(--surface-elevated)}
 
-.editorToolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:inset 0 1px 0 var(--rim-soft);margin-bottom:16px}
+.editorToolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:inset 0 1px 0 var(--rim-soft);margin-bottom:16px}
 .wsFormatTools,.wsMapTools{display:flex;align-items:center;gap:4px}
 .editorToolbar button{padding:4.5px 9px;font-size:12px;color:var(--muted);border:1px solid transparent;border-radius:8px}
 .editorToolbar button.iconBtn{padding:0}
@@ -268,9 +269,9 @@ html[data-theme="light"] .statusDot.status-done{background:rgba(0,0,0,.34)}
 
 .saveStatus{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;color:var(--muted);flex-shrink:0}
 .saveStatus svg{width:15px;height:15px}
-.saveStatus[data-state="synced"]{color:var(--muted);opacity:.85}
+.saveStatus[data-state="local"]{color:var(--muted);opacity:.85}
 .saveStatus[data-state="saving"]{color:var(--ink)}
-.saveStatus[data-state="error"]{color:var(--ink)}
+.saveStatus[data-state="error"]{color:var(--ink);width:auto;max-width:100%;height:auto;overflow-wrap:anywhere}
 .saveStatus svg.spin{animation:ws-spin 1s linear infinite}
 @keyframes ws-spin{to{transform:rotate(360deg)}}
 

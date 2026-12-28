@@ -97,22 +97,31 @@ function details(event) {
 async function saveEventContent() {
   if (!selected || savingContent || selected.editable === false) return;
   const textarea = $('eventContent');
+  const id = selected.id;
   const nextContent = textarea ? textarea.value : '';
   savingContent = true;
   if ($('saveContent')) $('saveContent').disabled = true;
   $('detailMessage').textContent = 'Syncing to Google Calendar…';
   $('detailMessage').hidden = false;
   try {
-    const result = await api.saveContent(selected.id, nextContent);
+    const result = await api.saveContent(id, nextContent);
     if (result?.error) throw Error(result.error);
     const saved = typeof result?.description === 'string' ? result.description : nextContent;
-    selected.description = saved;
-    const match = events.find(e => e.id === selected.id);
+    const match = events.find(e => e.id === id);
     if (match) match.description = saved;
-    contentDirty = false;
-    $('detailMessage').textContent = 'Synced to Google Calendar';
+    if (selected?.id !== id) return;
+    if (!match) {
+      contentDirty = true;
+      $('detailMessage').textContent = 'Event unavailable. Copy your draft before closing.';
+      $('detailMessage').hidden = false;
+      return;
+    }
+    selected.description = saved;
+    contentDirty = textarea.value !== nextContent;
+    $('detailMessage').textContent = contentDirty ? 'New changes not yet saved' : 'Synced to Google Calendar';
     $('detailMessage').hidden = false;
   } catch (err) {
+    if (selected?.id !== id) return;
     $('detailMessage').textContent = err.message || 'Could not sync content to Google Calendar.';
     $('detailMessage').hidden = false;
   } finally {
@@ -121,7 +130,7 @@ async function saveEventContent() {
   }
 }
 async function follow(kind) {
-  if (!selected) return;
+  if (!selected || !allowClose()) return;
   try {
     const result = await api[kind](selected.id);
     if (result.error) throw Error(result.error);
@@ -224,7 +233,7 @@ async function load(center=false, clear=false) {
   const stamp=range.start+'/'+range.end;
   if (clear || loadedRange!==stamp) {
     events=[]; hydrated=false; loadedRange=undefined;
-    if ($('details').open) $('details').close();
+    if ($('details').open && !contentDirty && !savingContent) $('details').close();
     draw(); notice('Loading calendar…');
   }
   $('reload').setAttribute('aria-busy','true');
@@ -241,7 +250,11 @@ async function load(center=false, clear=false) {
     if (center) position();
     if ($('details').open) {
       const next=events.find(e=>e.id===selected?.id);
-      if (next) describe(next, { keepInput: contentDirty || savingContent }); else $('details').close();
+      if (next) describe(next, { keepInput: contentDirty || savingContent });
+      else if (contentDirty || savingContent) {
+        $('detailMessage').hidden = false;
+        $('detailMessage').textContent = 'Event unavailable. Copy your draft before closing.';
+      } else $('details').close();
     }
   } catch (error) {
     if(seq===revision) notice((hydrated?'Showing the last available schedule. ':'')+(error.message||'Could not load events.'));
@@ -263,7 +276,14 @@ $('toggle').onclick=()=>sidebar(document.body.classList.contains('closed'));
 $('reload').onclick=()=>load();
 $('all').onclick=()=>filter(false);
 $('linked').onclick=()=>filter(true);
-$('dismiss').onclick=()=>$('details').close();
+function allowClose() {
+  return (!contentDirty && !savingContent) || window.confirm('Leave without saving the latest changes?');
+}
+$('dismiss').onclick=()=>{ if (allowClose()) $('details').close(); };
+$('details').addEventListener('cancel', e => { if (!allowClose()) e.preventDefault(); });
+window.addEventListener('beforeunload', e => {
+  if ($('details').open && !allowClose()) { e.preventDefault(); e.returnValue = false; }
+});
 $('saveContent').onclick=()=>saveEventContent();
 $('eventContent').oninput=()=>{ contentDirty = true; };
 $('eventContent').addEventListener('keydown', e => {

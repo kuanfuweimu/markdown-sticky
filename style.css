@@ -58,7 +58,7 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .mapZoomTools[hidden]{display:none}
 .titlebar .close:hover{background:var(--ink);color:var(--paper)}
 .active{background:var(--press)}
-.toolbar{min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;background:color-mix(in srgb,var(--paper) 72%,transparent);border-bottom:1px solid var(--line);user-select:none}
+.toolbar{overflow-x:auto;scrollbar-width:thin;min-height:43px;display:flex;gap:2px;align-items:center;padding:5px 12px;background:color-mix(in srgb,var(--paper) 72%,transparent);border-bottom:1px solid var(--line);user-select:none}
 .toolbar button{padding:5px 7px;font-size:13px;white-space:nowrap}
 .toolbar .toolIcon{display:inline-flex;align-items:center;justify-content:center;width:29px;height:28px;padding:0}
 .toolbar .toolIcon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}

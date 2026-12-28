@@ -53,9 +53,22 @@ async function isAuthorized(request, adminKey) {
   return timingSafeEqualStr(await sha256Hex(provided), await sha256Hex(adminKey));
 }
 
+const mobileOrigin = 'https://kuanfuweimu.github.io';
+export function mobileShareResponse(request, response) {
+  if (request.headers.get('origin') !== mobileOrigin) return response || new Response(null, { status: 403 });
+  const out = response || new Response(null, { status: 204 });
+  out.headers.set('Access-Control-Allow-Origin', mobileOrigin);
+  out.headers.set('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
+  out.headers.set('Access-Control-Allow-Headers', 'Content-Type, X-Mula-Share-Key');
+  out.headers.append('Vary', 'Origin');
+  return out;
+}
+
 function originDenied(request) {
   const origin = request.headers.get('origin');
   if (!origin) return false;
+  if (origin === mobileOrigin && new URL(request.url).pathname.startsWith('/api/shares/') &&
+      request.headers.has('x-mula-share-key')) return false;
   try {
     return origin !== new URL(request.url).origin;
   } catch {
@@ -111,7 +124,8 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '', sessio
       try {
         const bytes = await readBoundedBytes(request, MAX_SHARE_JSON_BYTES);
         const body = JSON.parse(new TextDecoder().decode(bytes));
-        const now = Date.now();
+        if (body.expectedVersion != null && body.expectedVersion !== record.publishedAt) return json({ error: 'version_conflict' }, 409);
+        const now = Math.max(Date.now(), (record.publishedAt || 0) + 1);
         const sanitized = sanitizeSharePayload({
           content: typeof body?.content === 'string' ? body.content : record.content,
           title: typeof body?.title === 'string' ? body.title : undefined,
@@ -132,7 +146,7 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '', sessio
           editedSource: 'web',
           revoked: false,
         };
-        await store.writeJson(tokenPath(token), nextRecord);
+        await store.writeJson(tokenPath(token), nextRecord, record);
         if (record.noteId) {
           await store.writeJson(notePath(record.noteId), {
             token,
@@ -227,8 +241,11 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '', sessio
           const sanitized = sanitizeSharePayload(body);
           if (!sanitized) return json({ error: 'invalid_share' }, 400);
 
-          const now = Date.now();
           const existingRef = await store.readJson(notePath(noteId));
+          const prior = existingRef?.token && !existingRef.revoked ? await store.readJson(tokenPath(existingRef.token)) : null;
+          if (('expectedVersion' in body && body.expectedVersion !== (prior?.publishedAt ?? null)) ||
+              (body.expectedToken && body.expectedToken !== prior?.token)) return json({ error: 'version_conflict' }, 409);
+          const now = Math.max(Date.now(), (prior?.publishedAt || 0) + 1);
           const keepToken = existingRef && !existingRef.revoked && existingRef.token && !body.rotate;
           const token = keepToken ? existingRef.token : randomShareToken();
 
@@ -247,7 +264,7 @@ export function createShareHandler({ store, adminKey, publicBaseUrl = '', sessio
             publishedAt: now,
             revoked: false,
           };
-          await store.writeJson(tokenPath(token), record);
+          await store.writeJson(tokenPath(token), record, keepToken ? prior : null);
           await store.writeJson(notePath(noteId), {
             token,
             noteId,

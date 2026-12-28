@@ -56,21 +56,29 @@ function setTone(tone) {
   const dark = palette(note.tone).dark, theme = $('theme');
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   theme.classList.toggle('isDark', dark); theme.setAttribute('aria-pressed', String(dark));
-  theme.title = dark ? 'Light mode · Ctrl+Shift+L' : 'Dark mode · Ctrl+Shift+L'; theme.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode');
+  theme.title = dark ? 'Light mode / Ctrl+Shift+L' : 'Dark mode / Ctrl+Shift+L'; theme.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode');
 }
 function toggleTheme() {
   if (!note) return;
   setTone(flipTone(note.tone)); saveTone(0);
   play($('theme').firstElementChild, [{ transform: 'rotate(-90deg) scale(.6)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: EASE_OUT });
 }
-let toneTimer;
-function saveTone(delay) { clearTimeout(toneTimer); toneTimer = setTimeout(() => api.meta({ tone: note.tone }).catch(report), delay); }
+let toneTimer, toneVersion = 0;
+function saveTone(delay) {
+  clearTimeout(toneTimer);
+  const { id, tone } = note, version = ++toneVersion;
+  toneTimer = setTimeout(async () => {
+    try { await api.meta({ tone }, id); }
+    catch (err) { report(err); }
+    finally { if (version === toneVersion) toneTimer = null; }
+  }, delay);
+}
 function changed(md) { content = md; dirty = true; editVersion++; status('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 350); }
 // `force` is for closing and leaving: an IME composition (sometimes stuck after the window loses focus) must not
 // block the save, so the text as currently shown is saved instead of waiting for the composition to end.
 function flush(force = false) {
   clearTimeout(saveTimer);
-  if (deletingId && note && deletingId === note.id) return true;
+  if (deletingId && note && deletingId === note.id) return false;
   if (rich?.view.composing) {
     if (!force) { saveTimer = setTimeout(flush, 350); return false; }
     const md = rich.getMarkdown();
@@ -81,6 +89,11 @@ function flush(force = false) {
   if (result.ok) {
     dirty = false; editVersion++;
     note.id = result.id || note.id; note.revision = result.revision || note.revision;
+    const cached = list.find(n => n.id === note.id);
+    if (cached) {
+      cached.title = $('docTitle').value.trim() || 'Untitled';
+      cached.searchText = content;
+    }
     if (result.conflict) refreshCalendar();
     status(result.conflict ? 'External edit kept; your changes saved as a separate note' : 'Saved locally');
     return true;
@@ -148,12 +161,14 @@ async function importImageFiles(files, dropPos = null) {
   if (!files?.length) return;
   if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
   if (!api.saveImage) throw new Error('Image storage is unavailable');
+  const target = rich;
   const saved = [];
   for (const file of files) {
     const bytes = await readFileBytes(file);
     const res = await api.saveImage({ bytes, mime: file.type || '', name: file.name || '' });
     if (res?.src) saved.push({ src: res.src, alt: '' });
   }
+  if (rich !== target || view === 'mindmap') { status('Note changed. Insert the image again.', true); return; }
   if (saved.length) insertImageNodes(saved, dropPos);
 }
 function renderEditor(focus = true) {
@@ -237,14 +252,16 @@ async function synchronize() {
   try {
     do {
       syncAgain = false;
-      if (isOpen($('drawer'))) await refreshList();
+      if (isOpen($('drawer')) || note.folder) await refreshList();
       // An open map label edit counts as unsaved typing.
       if (dirty || rich?.view.composing || mindmap?.editing || (deletingId && deletingId === note.id)) continue;
-      const version = editVersion, id = note.id;
+      const version = editVersion, id = note.id, toneAtLoad = toneVersion, pendingTone = !!toneTimer;
       const latest = await api.load();
       // Input can arrive while IPC is pending. A late reload must not discard it.
       if (dirty || rich?.view.composing || mindmap?.editing || version !== editVersion || id !== note.id) continue;
       const switched = latest.id !== note.id;
+      if (!switched && (toneTimer || pendingTone || toneAtLoad !== toneVersion || document.body.classList.contains('scrubbing'))) latest.tone = note.tone;
+      const toneChanged = latest.tone != null && String(latest.tone) !== $('tone').value;
       if (latest.content !== content) {
         const focused = rich.isFocused, selection = rich.state.selection, scroll = $('editorArea').scrollTop;
         // Keep folds whose position still starts a foldable block after an external edit.
@@ -261,6 +278,7 @@ async function synchronize() {
         $('editorArea').scrollTop = scroll;
         status('Updated from file');
       } else note = latest;
+      if (toneChanged) setTone(note.tone);
       if (switched) refreshCalendar();
       renderFolderBar();
     } while (syncAgain);
@@ -288,7 +306,7 @@ function applyWindowState(state) {
   const expanded = !!state.expanded;
   btn.classList.toggle('is-expanded', expanded);
   btn.setAttribute('aria-pressed', String(expanded));
-  btn.title = expanded ? '缩小回默认小窗口' : '放大窗口';
+  btn.title = expanded ? 'Restore window' : 'Maximize window';
   btn.setAttribute('aria-label', expanded ? 'Restore compact window' : 'Maximize window');
 }
 async function refreshFolders() {
@@ -309,11 +327,11 @@ function renderFolderBar() {
     bar.replaceChildren();
     return;
   }
-  const pages = list.filter(n => !n.archived && (n.folder || '') === folderName);
+  const pages = list.filter(n => !n.archived && !n.inWorkspace && (n.folder || '') === folderName);
   if (note && !pages.some(p => p.id === note.id)) {
     pages.push({ id: note.id, title: $('docTitle')?.value?.trim() || 'Untitled', created: note.created || Date.now(), folder: folderName });
   }
-  pages.sort((a, b) => (a.created || 0) - (b.created || 0));
+  pages.sort((a, b) => (a.created || 0) - (b.created || 0) || a.id.localeCompare(b.id));
   bar.replaceChildren();
   const label = document.createElement('span');
   label.className = 'folderBarLabel';
@@ -336,8 +354,8 @@ function renderFolderBar() {
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
   addBtn.className = 'folderAddPageBtn';
-  addBtn.textContent = '+ Page';
-  addBtn.title = `在「${folderName}」中新建 Page`;
+  addBtn.textContent = '+ Note';
+  addBtn.title = `New note in ${folderName}`;
   addBtn.onclick = () => createPageInFolder(folderName).catch(report);
   bar.append(addBtn);
   bar.hidden = false;
@@ -363,13 +381,13 @@ function renderFolderFilters() {
     btn.onclick = onClick;
     return btn;
   };
-  bar.append(makeChip('全部', activeFolderFilter === '', () => {
+  bar.append(makeChip('All', activeFolderFilter === '', () => {
     activeFolderFilter = '';
     renderFolderFilters();
     drawList();
   }));
   for (const f of folders) {
-    const count = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
+    const count = list.filter(n => (!n.inWorkspace || n.archived) && !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
     bar.append(makeChip(`${f} (${count})`, activeFolderFilter === f, () => {
       activeFolderFilter = activeFolderFilter === f ? '' : f;
       renderFolderFilters();
@@ -377,9 +395,9 @@ function renderFolderFilters() {
     }));
   }
   if (activeFolderFilter) {
-    bar.append(makeChip('+ 新建 Page', false, () => createPageInFolder(activeFolderFilter).catch(report), 'folderChipAdd'));
+    bar.append(makeChip('+ Note', false, () => createPageInFolder(activeFolderFilter).catch(report), 'folderChipAdd'));
   }
-  bar.append(makeChip('+ 文件夹', false, () => {
+  bar.append(makeChip('+ Folder', false, () => {
     const form = $('newFolderForm');
     if (!form) return;
     form.hidden = !form.hidden;
@@ -393,7 +411,7 @@ async function assignNoteFolder(targetId, folderName) {
   if (note && targetId === note.id) note.folder = folderName;
   await refreshList();
   renderFolderBar();
-  status(folderName ? `已移入文件夹「${folderName}」` : '已移出文件夹');
+  status(folderName ? `Moved to ${folderName}` : 'Removed from folder');
 }
 async function refreshList(animate = false) {
   list = await api.list();
@@ -403,6 +421,7 @@ async function refreshList(animate = false) {
 }
 // Puts a note into this window: the first load, or switching notes from All notes without opening a new window.
 function showNote(data, first = false) {
+  if (note && note.id !== data.id && $('shareDialog')?.open) $('shareDialog').close();
   if (rich) { rich.destroy(); $('rich').replaceChildren(); }
   if (mindmap) { mindmap.editing = null; $('mindmap').replaceChildren(); mindmap.selected = null; }
   note = data; content = note.content; dirty = false; editVersion++;
@@ -446,21 +465,29 @@ async function deleteNote(id) {
   closeCardMenu();
   dismiss($('menu'));
   const isCurrent = !!(note && id === note.id);
-  const wasDirty = dirty;
+  if (!window.confirm((api.platform === 'web' ? 'Delete this note from synced devices?' : 'Move this note to the Recycle Bin?') + ' Shared links remain active until you stop sharing.')) return;
+  if (isCurrent && !prepareClose()) return;
+  if (isCurrent && note.id !== id) {
+    status('Delete cancelled. Both versions are in All notes.', true);
+    return;
+  }
+  deletingId = id;
   if (isCurrent) {
-    deletingId = id;
-    clearTimeout(saveTimer);
-    if (mindmap?.editing) mindmap.editing = null;
+    rich?.setEditable(false);
+    $('docTitle').disabled = true;
+    $('mindmap').inert = true;
   }
   try {
     const result = await api.delete(id);
     if (result?.next) showNote(result.next);
     if (isOpen($('drawer'))) await refreshList();
     status(result?.trashed ? 'Moved to Recycle Bin' : 'Note deleted');
-  } catch (error) {
-    if (isCurrent && wasDirty) { dirty = true; saveTimer = setTimeout(flush, 350); }
-    throw error;
   } finally {
+    if (isCurrent) {
+      rich?.setEditable(!readOnly);
+      $('docTitle').disabled = false;
+      $('mindmap').inert = false;
+    }
     if (deletingId === id) deletingId = null;
   }
 }
@@ -492,7 +519,7 @@ async function openInNewWindow(id) {
 }
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
-  const items = list.filter(n => !n.inWorkspace && !!n.archived === $('showArchived').checked && (!activeFolderFilter || (n.folder || '') === activeFolderFilter) && (n.title + ' ' + (n.preview || '') + ' ' + (n.folder || '')).toLowerCase().includes(term));
+  const items = list.filter(n => (!n.inWorkspace || n.archived) && !!n.archived === $('showArchived').checked && (!activeFolderFilter || (n.folder || '') === activeFolderFilter) && (n.title + ' ' + (n.searchText ?? n.content ?? n.preview ?? '') + ' ' + (n.folder || '')).toLowerCase().includes(term));
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
@@ -503,7 +530,7 @@ function drawList(animate = false) {
     button.dataset.id = n.id;
     button.style.setProperty('--i', i);
     const title = document.createElement('strong'); title.textContent = n.title;
-    const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview ? n.preview.split(' · ').join('\n') : 'Empty note';
+    const preview = document.createElement('p'); preview.className = 'preview'; preview.textContent = n.preview ? n.preview.split(' \u00b7 ').join('\n') : 'Empty note';
     if (!n.preview) preview.classList.add('empty');
     const detail = document.createElement('span');
     const metaParts = [
@@ -522,7 +549,7 @@ function drawList(animate = false) {
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
     $('noteList').append(button);
   }
-  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = activeFolderFilter ? `文件夹「${activeFolderFilter}」下还没有页面。` : 'No notes here yet.'; $('noteList').append(empty); }
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = term ? 'No matches. Clear the search or change the filter.' : activeFolderFilter ? 'No notes in this folder.' : 'No notes here yet.'; $('noteList').append(empty); }
 }
 function report(error) { status(error.message || String(error), true); }
 function applyUpdateState(state) {
@@ -607,14 +634,14 @@ if ($('cardMoveFolder')) bind('cardMoveFolder', () => {
     const hint = document.createElement('button');
     hint.type = 'button';
     hint.disabled = true;
-    hint.textContent = '先点击上方「+ 文件夹」新建';
+    hint.textContent = 'Create a folder with + Folder first.';
     panel.append(hint);
   }
   if (target.folder) {
     const rm = document.createElement('button');
     rm.type = 'button';
     rm.className = 'cardFolderRemove';
-    rm.textContent = '移出文件夹';
+    rm.textContent = 'Remove from folder';
     rm.onclick = () => assignNoteFolder(target.id, '').catch(report);
     panel.append(rm);
   }
@@ -693,7 +720,9 @@ editorArea.addEventListener('drop', e => {
 $('insertImage').onmousedown = e => e.preventDefault();
 bind('insertImage', async () => {
   if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  const target = rich;
   const items = await api.pickImage?.();
+  if (target !== rich) { status('Note changed. Insert the image again.', true); return; }
   if (items?.length) insertImageNodes(items);
 });
 bind('updateAction', handleUpdatePrimaryAction);
@@ -862,12 +891,12 @@ if (cloudButton && api.cloudStatus) {
     const showSetup = !!api.cloudConfigure && (editingCloudRepo || !cloudStatus.configured);
     const when = formatCloudTime(cloudStatus.at);
     const shortLabel = cloudStatus.configured
-      ? (cloudStatus.state === 'syncing' ? 'Syncing…' : cloudStatus.state === 'error' ? 'Sync issue' : 'Auto-synced')
+      ? (cloudStatus.state === 'syncing' ? 'Syncing…' : cloudStatus.state === 'error' ? 'Sync issue' : cloudStatus.state === 'synced' ? 'Auto-synced' : 'Waiting to sync')
       : 'Not configured';
     const detailText = cloudStatus.configured
       ? (isGitHub
-        ? `${cloudStatus.message || 'Auto-synced'}${when && cloudStatus.state === 'synced' ? ` · ${when}` : ''} · ${cloudStatus.repo} (${cloudStatus.branch || 'main'})`
-        : `${cloudStatus.message || 'Auto-synced'}${when && cloudStatus.state === 'synced' ? ` · ${when}` : ''}`)
+        ? `${cloudStatus.message || shortLabel}${when && cloudStatus.state === 'synced' ? ` / ${when}` : ''} / ${cloudStatus.repo} (${cloudStatus.branch || 'main'})`
+        : `${cloudStatus.message || shortLabel}${when && cloudStatus.state === 'synced' ? ` / ${when}` : ''}`)
       : (cloudStatus.message || 'Not configured');
 
     $('cloudLabel').textContent = shortLabel;
@@ -876,7 +905,7 @@ if (cloudButton && api.cloudStatus) {
       const iconKind = !cloudStatus.configured ? 'off'
         : cloudStatus.state === 'syncing' ? 'syncing'
         : cloudStatus.state === 'error' ? 'error'
-        : 'synced';
+        : cloudStatus.state === 'synced' ? 'synced' : 'pending';
       cloudIcon.dataset.state = iconKind;
       cloudIcon.title = shortLabel;
       cloudIcon.innerHTML = iconKind === 'synced'
@@ -956,7 +985,7 @@ if (cloudButton && api.cloudStatus) {
       });
       $('cloudToken').value = '';
       editingCloudRepo = false;
-      setCloudNotice('Connected · syncing notes in background…');
+      setCloudNotice('Connected / syncing notes in background…');
       displayCloud(next);
     } catch (error) {
       setCloudNotice(error.message || String(error), true);
@@ -992,7 +1021,7 @@ if (cloudButton && api.cloudStatus) {
     const result = await api.cloudDevices(); $('cloudDeviceList').replaceChildren();
     for (const device of result.devices.filter(d => !d.revoked)) {
       const row = document.createElement('div'), name = document.createElement('span'), revoke = document.createElement('button');
-      name.textContent = device.name + ' · ' + new Date(device.created).toLocaleDateString(); revoke.textContent = 'Disconnect';
+      name.textContent = device.name + ' / ' + new Date(device.created).toLocaleDateString(); revoke.textContent = 'Disconnect';
       revoke.onclick = async () => { revoke.disabled = true; try { await api.cloudRevoke(device.id); row.remove(); } catch (e) { report(e); revoke.disabled = false; } };
       row.append(name, revoke); $('cloudDeviceList').append(row);
     }
@@ -1006,6 +1035,7 @@ const shareBtn = $('shareBtn'), shareMenuBtn = $('shareSettings'), shareDialog =
 if (shareDialog && api.shareStatus) {
   if (shareBtn) shareBtn.hidden = false;
   if (shareMenuBtn) shareMenuBtn.hidden = false;
+  let shareRequest = 0, shareNoteId = null;
   let shareState = { configured: false, url: '', share: null, dirty: false }, editingServer = false, shareBusy = false;
 
   const setShareNotice = (msg = '', error = false) => {
@@ -1023,6 +1053,7 @@ if (shareDialog && api.shareStatus) {
     const showSetup = editingServer || !shareState.configured;
     $('shareSetup').hidden = !showSetup;
     $('shareUnpublished').hidden = showSetup || !!shareState.share;
+    $('shareChoices').hidden = !shareState.conflict || showSetup;
     $('sharePublished').hidden = showSetup || !shareState.share;
     $('shareConfigCancel').hidden = !shareState.configured;
     if (showSetup) {
@@ -1030,11 +1061,13 @@ if (shareDialog && api.shareStatus) {
     } else if (shareState.share) {
       $('shareUrlInput').value = shareState.share.url || '';
       const when = formatShareTime(shareState.share.publishedAt || shareState.share.updated);
-      $('shareSnapshotMeta').textContent = when
-        ? `Public read-only link · Auto-synced ${when}. Edits update automatically on this link.`
-        : 'Public read-only link · Edits update automatically on this link.';
+      $('shareSnapshotMeta').textContent = shareState.conflict ? 'Waiting for a version choice.'
+        : shareState.offline || shareState.dirty ? 'Local changes are waiting to be published.'
+        : when
+        ? `Public read-only link / Auto-synced ${when}. Edits update automatically on this link.`
+        : 'Public read-only link / Edits update automatically on this link.';
     }
-    for (const id of ['sharePublish', 'shareRevoke', 'shareConfigSave']) {
+    for (const id of ['sharePublish', 'shareRevoke', 'shareConfigSave', 'shareCopyLink', 'shareOpenLink', 'shareUseLocal', 'shareUseRemote']) {
       const el = $(id); if (el) el.disabled = shareBusy;
     }
   };
@@ -1055,31 +1088,42 @@ if (shareDialog && api.shareStatus) {
     if (!note) return;
     if (!prepareClose()) { shake($('status')); return; }
     dismiss($('menu'));
+    const id = note.id, request = ++shareRequest;
+    shareNoteId = id;
+    const current = () => request === shareRequest && note?.id === id;
+    shareState = { configured: false, url: '', share: null, dirty: false };
+    $('shareUrlInput').value = '';
+    $('shareSnapshotMeta').textContent = '';
     editingServer = false;
     setShareNotice('Checking share status…');
     shareBusy = true;
     renderShareDialog();
+    $('shareSetup').hidden = true;
     shareDialog.showModal();
     try {
-      shareState = await api.shareGet(note.id);
-      setShareNotice(shareState.warning ? `Offline cache: ${shareState.warning}` : '');
+      const result = await api.shareGet(id);
+      if (!current()) return;
+      shareState = result;
+      setShareNotice(result.warning || '', !!result.warning);
     } catch (error) {
       const st = await api.shareStatus().catch(() => ({ configured: false, url: '' }));
+      if (!current()) return;
       shareState = { ...st, share: null, dirty: false };
       setShareNotice(error.message || String(error), true);
     } finally {
-      shareBusy = false;
-      renderShareDialog();
+      if (current()) { shareBusy = false; renderShareDialog(); }
     }
   };
 
   const runShareAction = async fn => {
-    if (shareBusy) return;
+    if (shareBusy || note?.id !== shareNoteId) return;
     shareBusy = true;
     renderShareDialog();
-    try { await fn(); }
-    catch (error) { setShareNotice(error.message || String(error), true); }
-    finally { shareBusy = false; renderShareDialog(); }
+    const request = shareRequest, id = shareNoteId;
+    const current = () => request === shareRequest && note?.id === id;
+    try { await fn(current, id); }
+    catch (error) { if (current()) setShareNotice(error.message || String(error), true); }
+    finally { if (current()) { shareBusy = false; renderShareDialog(); } }
   };
 
   if (shareBtn) bind('shareBtn', openShareDialog);
@@ -1099,43 +1143,63 @@ if (shareDialog && api.shareStatus) {
   bind('shareEditServerB', openServerConfig);
   bind('shareConfigCancel', () => { editingServer = false; setShareNotice(''); renderShareDialog(); });
 
-  bind('shareConfigSave', () => runShareAction(async () => {
+  bind('shareConfigSave', () => runShareAction(async (current, id) => {
     const res = await api.shareConfigure({
       url: $('shareServiceUrl').value,
       adminKey: $('shareAccessKey').value,
     });
+    if (!current()) return;
     $('shareAccessKey').value = '';
     editingServer = false;
     shareState = { ...shareState, ...res };
-    if (note) {
-      try { shareState = await api.shareGet(note.id); }
-      catch (err) { setShareNotice(err.message || String(err), true); return; }
-    }
-    setShareNotice('Share server saved');
+    const state = await api.shareGet(id);
+    if (!current()) return;
+    shareState = state;
+    setShareNotice(state.warning || 'Share server saved', !!state.warning);
   }));
 
-  bind('sharePublish', () => runShareAction(async () => {
+  for (const [button, resolve] of [['shareUseLocal', 'local'], ['shareUseRemote', 'remote']]) {
+    bind(button, () => runShareAction(async (current, id) => {
+      if (!shareState.conflict || !prepareClose()) return;
+      if (!current()) return;
+      const result = await api.sharePublish(id, { resolve, version: shareState.share.publishedAt });
+      if (!current()) return;
+      shareState = result;
+      setShareNotice(result.warning || 'Both versions saved. Check All notes for the copy.', !!result.warning);
+      await synchronize();
+    }));
+  }
+  bind('sharePublish', () => runShareAction(async (current, id) => {
     if (!note || !prepareClose()) return;
     setShareNotice('Creating link…');
-    shareState = await api.sharePublish(note.id);
+    if (!current()) return;
+    const result = await api.sharePublish(id);
+    if (!current()) return;
+    shareState = result;
+    if (shareState.conflict) { setShareNotice(shareState.warning, true); return; }
     const copied = await copyShareUrl(shareState.share?.url);
-    setShareNotice(copied ? 'Share link created and copied to clipboard' : 'Share link created');
+    if (current()) setShareNotice(copied ? 'Share link created and copied to clipboard' : 'Share link created');
   }));
 
   bind('shareCopyLink', async () => {
+    if (shareBusy || shareNoteId !== note?.id) return;
+    const request = shareRequest;
     const copied = await copyShareUrl(shareState.share?.url);
-    setShareNotice(copied ? 'Link copied to clipboard' : 'Select and copy the link above');
+    if (request === shareRequest && shareNoteId === note?.id) setShareNotice(copied ? 'Link copied to clipboard' : 'Select and copy the link above');
   });
 
   bind('shareOpenLink', async () => {
+    if (shareBusy || shareNoteId !== note?.id) return;
     if (shareState.share?.url) await api.external?.(shareState.share.url);
   });
 
-  bind('shareRevoke', () => runShareAction(async () => {
+  bind('shareRevoke', () => runShareAction(async (current, id) => {
     if (!note) return;
     setShareNotice('Stopping share…');
-    shareState = await api.shareRevoke(note.id);
-    setShareNotice('Link stopped · visitors can no longer view this note');
+    const result = await api.shareRevoke(id);
+    if (!current()) return;
+    shareState = result;
+    setShareNotice('Link stopped / visitors can no longer view this note');
   }));
 }
 

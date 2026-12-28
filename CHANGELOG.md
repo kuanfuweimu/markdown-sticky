@@ -1,5 +1,23 @@
 # 更新日志
 
+## 1.22.1 — 2026-12-28
+
+### 中文
+
+- 工作区切换页面和关闭侧栏前先保存。保存失败时保留草稿。表格源码、画布待办和日程详情在刷新时保留输入。
+- 删除前确认并保存，回收站失败时保留文件。归档的工作区笔记可以恢复。桌面分享检测网页版本冲突，允许选择版本并保留副本。
+- 支持全文搜索、看板改名、按列名筛选、插图和有序列表。修复文件夹跨端同步、页签标题、色调和等待上传提示。
+- 移动版补齐文件夹和缩进操作。网页编辑与分享服务的新版保护需要对应服务部署后生效。
+- Windows x64 压缩包不含数据目录。使用自动更新时保留现有数据。手动更新请先正常退出，只替换程序文件。
+
+### English
+
+- Workspace saves before changing pages or closing a side panel. Failed saves retain drafts. Source edits, Refer tasks and calendar text survive refreshes.
+- Confirm and save before recycling notes. A failed recycle keeps the file. Archived workspace notes can be restored. Desktop sharing detects web conflicts and keeps both versions when resolving them.
+- Search full text, rename boards, filter by column label and use visible image and numbered list controls. Folder sync, tab titles, tone and pending upload feedback are improved.
+- Mobile adds folder and indentation controls. Web editor and server protections require a matching service deployment.
+- The Windows x64 archive excludes user data. Automatic updates preserve the existing library. For manual upgrades, quit normally and replace only application files.
+
 ## 1.21.6 — 2026-12-25
 
 - **Workspace 侧边栏与交互全面优化**：
@@ -19,7 +37,7 @@
 - **Workspace 新增对齐 Milanote 的「Refer」视觉参考画板（情绪板 / 灵感板）**：
   - 侧边栏新增独立 **REFER** 分区（支持多画板与无限层级嵌套子画板、拖拽重排与顶栏面包屑返回），完全不干扰原有看板与便签。
   - **无限自由画布与左侧纯图标工具栏**：支持 **Note**（双击空白处即放）、**Link**（粘贴任意公开 URL 生成单一不可拆解的书签卡片，自动读取 Windows 系统代理抓取 OG 标题/简介与封面图并双击浏览器打开）、**Image**（剪贴板粘贴、从资源管理器直接拖入多张图片或弹窗选择，自动存入 `data/notes/assets/` 并支持双击全屏灯箱预览）、**To-do**（实时 `done/total` 进度清单）、**Column**（Milanote 标志性竖向堆叠栏，卡片拖入自动排列、拖出恢复自由摆放）、**Sub-board**（嵌套子画板卡片，双击进入）、**Color Swatch**（HEX 色卡与一键复制色值）以及 **Line**（卡片间贝塞尔箭头连线与双击标签）。
-  - 支持框选多选、拖拽吸附参考线、四角等比缩放、一键 **Tidy** 整理成网格、平滑锚点缩放（`Ctrl+滚轮`，适配 Windows 高 DPI 缩放比）、`Space` 拖动平移、右键菜单与完整 `Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
+  - 支持框选多选、拖拽吸附参考线、拖动右下角调整卡片尺寸（图片保持比例）、一键 **Tidy** 整理成网格、平滑锚点缩放（`Ctrl+滚轮`，适配 Windows 高 DPI 缩放比）、`Space` 拖动平移、右键菜单与完整 `Ctrl+Z` / `Ctrl+Shift+Z` 撤销重做。
   - **全自动云同步**：所有 Refer 画板结构（`workspace.json`）及引用的本地图片/外链封面（`notes/assets/*`）均随私有 GitHub 仓库双向同步，移动端 `BrowserWorkspace` 合并时完整保留 Refer 数据。
 - **Added Milanote-aligned Visual Refer Boards (Moodboards) to MulaNotes Workspace**:
   - Added a dedicated **REFER** section in the Workspace sidebar with nested sub-boards, drag-reordering, and breadcrumb navigation.

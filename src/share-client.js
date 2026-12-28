@@ -49,7 +49,7 @@ export class ShareClient {
     });
   }
 
-  async publish(note, { readAsset, rotate = false } = {}) {
+  async publish(note, { readAsset, rotate = false, expectedVersion, expectedToken } = {}) {
     const requiredAssets = assetsIn(note);
     for (const rel of requiredAssets) {
       if (typeof readAsset !== 'function') throw new Error(`Image missing: ${rel}`);
@@ -62,6 +62,7 @@ export class ShareClient {
       content: note.content,
       tone: clampShareTone(note.tone),
       updated: note.updated || Date.now(),
+      expectedVersion, expectedToken,
       ...(rotate ? { rotate: true } : {}),
     };
     const res = await this.request(`/api/shares/${encodeURIComponent(note.id)}`, {

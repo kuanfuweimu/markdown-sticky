@@ -39,6 +39,7 @@ let currentTone = 0;
 let editor = null;
 let mindmap = null;
 let view = initialView();
+let snapshotVersion = null;
 let snapshotMarkdown = '';
 let draftMarkdown = '';
 let snapshotTitle = 'Shared note';
@@ -157,7 +158,7 @@ function setEditMode(next) {
     if (el) el.setAttribute('aria-readonly', String(!editMode));
   }
   if (view === 'mindmap') drawMindmap();
-  setFooterStatus(editMode ? (dirty ? '有未保存的修改 (Ctrl+S 保存)' : '网页编辑模式已开启') : '只读快照');
+  setFooterStatus(!editMode && dirty ? '仍有未保存的修改' : editMode ? (dirty ? '有未保存的修改 (Ctrl+S 保存)' : '网页编辑模式已开启') : '只读快照');
   updateChrome();
 }
 
@@ -221,6 +222,7 @@ function installReadOnlyImageResolver(token) {
 
 function mountSnapshot(token, data) {
   shareToken = token;
+  snapshotVersion = data.publishedAt ?? null;
   snapshotMarkdown = typeof data.content === 'string' ? data.content : '';
   draftMarkdown = snapshotMarkdown;
   dirty = false;
@@ -283,10 +285,11 @@ async function saveRemoteEdits() {
       method: 'PUT',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ content, title, tone: currentTone }),
+      body: JSON.stringify({ content, title, tone: currentTone, expectedVersion: snapshotVersion }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (res.status === 409) throw Error('另一端已更新，请先复制当前草稿再重新加载。');
       if (res.status === 401) {
         authConfig = { ...authConfig, signedIn: false, user: null };
         setEditMode(false);
@@ -296,12 +299,13 @@ async function saveRemoteEdits() {
       throw new Error(payload?.error || `HTTP ${res.status}`);
     }
     snapshotMarkdown = payload?.share?.content ?? content;
-    draftMarkdown = snapshotMarkdown;
-    snapshotTitle = payload?.share?.title || title;
-    dirty = false;
+    snapshotVersion = payload?.share?.publishedAt ?? snapshotVersion;
+    draftMarkdown = editor.getMarkdown();
+    dirty = draftMarkdown !== snapshotMarkdown;
+    snapshotTitle = dirty ? extractTitle(draftMarkdown) : payload?.share?.title || title;
     $('shareTitle').textContent = snapshotTitle;
     $('shareMeta').textContent = formatSnapshotDate(payload?.share?.updated || Date.now());
-    setFooterStatus('已保存到云端');
+    setFooterStatus(dirty ? '还有未保存的修改 (Ctrl+S 保存)' : '已保存到云端');
   } catch (err) {
     setFooterStatus('保存失败: ' + (err.message || String(err)), true);
   } finally {
@@ -424,11 +428,11 @@ function bindEvents() {
   $('shareEditToggle').onclick = () => setEditMode(!editMode);
   $('shareSaveBtn').onclick = () => saveRemoteEdits();
   $('shareSignOutBtn').onclick = async () => {
+    if (saving || (dirty && !window.confirm('草稿尚未保存，仍要退出登录吗？'))) return;
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     authConfig = { ...authConfig, signedIn: false, user: null };
-    dirty = false;
     setEditMode(false);
-    setFooterStatus('已退出登录');
+    setFooterStatus(dirty ? '已退出登录，草稿仍未保存。请重新登录。' : '已退出登录');
   };
   $('authDialogClose').onclick = () => $('authDialog').close();
   $('authDialog').addEventListener('click', e => { if (e.target === $('authDialog')) $('authDialog').close(); });
@@ -500,7 +504,7 @@ function bindEvents() {
     }
   });
   window.addEventListener('beforeunload', e => {
-    if (editMode && dirty) {
+    if (dirty || saving || mindmap?.editing) {
       e.preventDefault();
       e.returnValue = '';
     }

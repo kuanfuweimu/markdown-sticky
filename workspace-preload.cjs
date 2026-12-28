@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const api = {
+  referSaveDrafts: (boardId, patches) => ipcRenderer.sendSync('ws-refer-save-drafts', boardId, patches),
+  markEditing: ids => ipcRenderer.send('ws-editing', ids),
   snapshot: () => ipcRenderer.invoke('ws-snapshot'),
   readNote: id => ipcRenderer.invoke('ws-read-note', id),
   saveNote: (id, content, revision) => ipcRenderer.invoke('ws-save-note', id, content, revision),

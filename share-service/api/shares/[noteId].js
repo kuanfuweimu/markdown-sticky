@@ -1,5 +1,5 @@
 import { createBlobShareStore } from '../../lib/store.js';
-import { createShareHandler } from '../../lib/handler.js';
+import { createShareHandler, mobileShareResponse } from '../../lib/handler.js';
 
 const handler = createShareHandler({
   store: createBlobShareStore(),
@@ -12,13 +12,15 @@ function noteIdFrom(request) {
 }
 
 export async function GET(request) {
-  return handler.manageNoteShare(request, noteIdFrom(request));
+  return mobileShareResponse(request, await handler.manageNoteShare(request, noteIdFrom(request)));
 }
 
 export async function PUT(request) {
-  return handler.manageNoteShare(request, noteIdFrom(request));
+  return mobileShareResponse(request, await handler.manageNoteShare(request, noteIdFrom(request)));
 }
 
 export async function DELETE(request) {
-  return handler.manageNoteShare(request, noteIdFrom(request));
+  return mobileShareResponse(request, await handler.manageNoteShare(request, noteIdFrom(request)));
 }
+
+export function OPTIONS(request) { return mobileShareResponse(request); }

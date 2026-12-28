@@ -144,7 +144,56 @@ export class ReferCanvas {
     this.bindEvents();
   }
 
+  draftPatches() {
+    const changes = {};
+    if (!this.board) return changes;
+    for (const input of this.worldEl.querySelectorAll('.referNoteBody,.referNoteTitle,.referColTitle,.referImageCaption,.referTodoInput')) {
+      const card = this.board.cards[input.closest('[data-card-id]')?.dataset.cardId];
+      if (!card) continue;
+      const key = input.matches('.referTodoInput') ? 'items' : input.matches('.referNoteBody') ? 'body'
+        : input.matches('.referImageCaption') ? 'caption' : 'title';
+      if (key === 'items') {
+        const item = card.items.find(it => it.id === input.dataset.itemId);
+        if (!item || item.text === input.value) continue;
+        const patch = changes[card.id] ||= {};
+        patch.items = (patch.items || card.items).map(it => it.id === item.id ? { ...it, text: input.value } : it);
+      } else if (input.value !== (card[key] || '')) {
+        (changes[card.id] ||= {})[key] = input.value;
+      }
+    }
+    return changes;
+  }
+
+  canLeave() {
+    const patches = this.draftPatches();
+    if (!Object.keys(patches).length) return true;
+    const result = this.api.referSaveDrafts?.(this.board.id, patches);
+    if (!result?.ok) {
+      this.setStatus(result?.error || 'Save failed. Keep this board open.');
+      return false;
+    }
+    for (const [id, patch] of Object.entries(patches)) Object.assign(this.board.cards[id], patch);
+    return true;
+  }
+
   setData(board, allReferBoards = []) {
+    if (this.board?.id === board?.id && this.board) {
+      const active = this.worldEl.ownerDocument.activeElement;
+      if (active && this.worldEl.contains(active) && active.matches('input,textarea')) {
+        if (this.pendingBlur !== active) {
+          this.pendingBlur = active;
+          active.addEventListener('blur', () => {
+            this.pendingBlur = null;
+            if (this.board?.id === board.id) this.onMutated?.();
+          }, { once: true });
+        }
+        return;
+      }
+      for (const [id, patch] of Object.entries(this.draftPatches())) {
+        const incoming = board.cards?.[id];
+        if (!incoming || Object.keys(patch).some(key => JSON.stringify(patch[key]) !== JSON.stringify(incoming[key]))) return;
+      }
+    }
     const switched = this.board?.id !== board?.id;
     this.board = board ? { ...board, cards: { ...(board.cards || {}) }, lines: { ...(board.lines || {}) } } : null;
     this.allReferBoards = allReferBoards;
@@ -187,7 +236,7 @@ export class ReferCanvas {
     const h = this.getHistory(this.board.id);
     if (!h.undo.length) return false;
     const prev = h.undo.pop();
-    h.redo.push(cloneBoardState(this.board));
+    h.redo.push({ ...cloneBoardState(this.board), newChild: prev.newChild });
     await this.api.referReplaceState(this.board.id, prev);
     await this.onMutated?.();
     this.setStatus('Undone');
@@ -199,7 +248,7 @@ export class ReferCanvas {
     const h = this.getHistory(this.board.id);
     if (!h.redo.length) return false;
     const next = h.redo.pop();
-    h.undo.push(cloneBoardState(this.board));
+    h.undo.push({ ...cloneBoardState(this.board), newChild: next.newChild });
     await this.api.referReplaceState(this.board.id, next);
     await this.onMutated?.();
     this.setStatus('Redone');
@@ -353,6 +402,7 @@ export class ReferCanvas {
       });
       if (!name) return;
       this.pushUndoSnapshot();
+      const before = this.getHistory(this.board.id).undo.at(-1);
       const card = await this.api.referCreateCard(this.board.id, {
         type: 'board',
         x: pt.x,
@@ -360,6 +410,7 @@ export class ReferCanvas {
         title: name,
         icon: '◫',
       });
+      before.newChild = card.targetBoardId;
       this.selection = new Set([card.id]);
       await this.onMutated?.();
       return;
@@ -708,6 +759,7 @@ export class ReferCanvas {
         const label = await this.openPrompt({
           title: 'Line Label',
           label: 'Label (optional)',
+          allowEmpty: true,
           defaultValue: line.label || '',
           confirmLabel: 'Save',
         });
@@ -740,6 +792,25 @@ export class ReferCanvas {
       }
       this.guidesSvgEl.appendChild(line);
     }
+  }
+
+  saveTodoItems(cardId, nextItems, focusIndex = null) {
+    const card = this.board?.cards[cardId], el = this.cardEls.get(cardId);
+    if (!card || !el) return false;
+    if (nextItems.length > 200) { this.setStatus('This list already has 200 tasks.'); return false; }
+    const result = this.api.referSaveDrafts(this.board.id, { [cardId]: { items: nextItems } });
+    if (!result?.ok) { this.setStatus(result?.error || 'Could not save tasks.'); return false; }
+    this.pushUndoSnapshot();
+    // Commit the current list before the next action can read a stale closure.
+    card.items.splice(0, card.items.length, ...nextItems);
+    if (focusIndex != null) {
+      const replacement = this.buildCardEl(card, !!card.columnId);
+      el.replaceWith(replacement);
+      replacement.querySelectorAll('.referTodoInput')[focusIndex]?.focus({ preventScroll: true });
+      this.renderLines();
+    }
+    this.onMutated?.();
+    return true;
   }
 
   buildCardEl(card, inColumn = false) {
@@ -860,7 +931,8 @@ export class ReferCanvas {
       const title = document.createElement('input');
       title.className = 'referNoteTitle';
       title.type = 'text';
-      title.value = card.title || 'To-do';
+      title.value = card.title || '';
+      title.placeholder = 'To-do';
       title.addEventListener('pointerdown', e => e.stopPropagation());
       title.addEventListener('change', async () => {
         this.pushUndoSnapshot();
@@ -878,10 +950,8 @@ export class ReferCanvas {
 
       const list = document.createElement('div');
       list.className = 'referTodoList';
-      const saveItems = async nextItems => {
-        this.pushUndoSnapshot();
-        await this.api.referUpdateCards(this.board.id, { [card.id]: { items: nextItems } });
-        await this.onMutated?.();
+      const saveItems = (nextItems, focusIndex) => {
+        if (el.isConnected && this.cardEls.get(card.id) === el) this.saveTodoItems(card.id, nextItems, focusIndex);
       };
       items.forEach((it, idx) => {
         const row = document.createElement('div');
@@ -897,6 +967,8 @@ export class ReferCanvas {
         const txt = document.createElement('input');
         txt.type = 'text';
         txt.className = 'referTodoInput';
+        txt.dataset.itemId = it.id;
+        txt.maxLength = 400;
         txt.placeholder = 'Task…';
         txt.value = it.text || '';
         txt.addEventListener('pointerdown', e => e.stopPropagation());
@@ -905,14 +977,15 @@ export class ReferCanvas {
           saveItems(next);
         });
         txt.addEventListener('keydown', e => {
+          if (e.isComposing) return;
           if (e.key === 'Enter') {
             e.preventDefault();
             const next = [...items.map((x, k) => (k === idx ? { ...x, text: txt.value } : x))];
             next.splice(idx + 1, 0, { id: `td-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, text: '', done: false });
-            saveItems(next);
+            saveItems(next, idx + 1);
           } else if (e.key === 'Backspace' && !txt.value && items.length > 1) {
             e.preventDefault();
-            saveItems(items.filter((_, k) => k !== idx));
+            saveItems(items.filter((_, k) => k !== idx), Math.max(0, idx - 1));
           }
         });
         row.appendChild(cb);
@@ -927,7 +1000,7 @@ export class ReferCanvas {
       addBtn.textContent = '＋ Add item';
       addBtn.addEventListener('pointerdown', e => e.stopPropagation());
       addBtn.addEventListener('click', () => {
-        saveItems([...items, { id: `td-${Date.now()}`, text: '', done: false }]);
+        saveItems([...items, { id: `td-${Date.now()}`, text: '', done: false }], items.length);
       });
       el.appendChild(addBtn);
     } else if (card.type === 'swatch') {
@@ -990,7 +1063,8 @@ export class ReferCanvas {
       const title = document.createElement('input');
       title.className = 'referColTitle';
       title.type = 'text';
-      title.value = card.title || 'Column';
+      title.value = card.title || '';
+      title.placeholder = 'Column';
       title.placeholder = 'Column title…';
       title.addEventListener('pointerdown', e => e.stopPropagation());
       title.addEventListener('change', async () => {
@@ -1432,7 +1506,7 @@ export class ReferCanvas {
 
     // Global paste (URL -> atomic Link Card, image -> Image Card) & keyboard shortcuts when Refer view is active
     document.addEventListener('paste', async e => {
-      if (!this.isActive()) return;
+      if (!this.isActive() || document.querySelector('dialog[open]') || this.lightboxEl?.hidden === false) return;
       const active = document.activeElement;
       if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return;
       const files = [...(e.clipboardData?.files || [])].filter(f => f.type?.startsWith('image/'));
@@ -1450,7 +1524,11 @@ export class ReferCanvas {
     });
 
     document.addEventListener('keydown', e => {
-      if (!this.isActive()) return;
+      if (!this.isActive() || document.querySelector('dialog[open]')) return;
+      if (this.lightboxEl?.hidden === false) {
+        if (e.key === 'Escape') this.closeLightbox();
+        return;
+      }
       const active = document.activeElement;
       const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
       if (e.code === 'Space' && !editing) {

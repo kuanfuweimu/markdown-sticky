@@ -109,6 +109,7 @@ export async function manageShareRoute(request, env, authorized, readBody) {
         noteId: row.note_id,
         url: sharePageUrl(url.origin, row.token),
         title: payload.title || 'Untitled',
+        content: payload.content, tone: payload.tone,
         updated: payload.updated ?? row.updated,
         publishedAt: row.updated,
       },
@@ -120,8 +121,10 @@ export async function manageShareRoute(request, env, authorized, readBody) {
     const body = JSON.parse(new TextDecoder().decode(await readBody(request, MAX_SHARE_JSON_BYTES)));
     const sanitized = sanitizeSharePayload(body);
     if (!sanitized) return json({ error: 'invalid_share' }, 400);
-    const now = Date.now();
-    const existing = await env.DB.prepare('SELECT token, created FROM shares WHERE note_id = ? AND revoked = 0 ORDER BY updated DESC LIMIT 1').bind(noteId).first();
+    const existing = await env.DB.prepare('SELECT token, created, updated FROM shares WHERE note_id = ? AND revoked = 0 ORDER BY updated DESC LIMIT 1').bind(noteId).first();
+    if (('expectedVersion' in body && body.expectedVersion !== (existing?.updated ?? null)) ||
+        (body.expectedToken && body.expectedToken !== existing?.token)) return json({ error: 'version_conflict' }, 409);
+    const now = Math.max(Date.now(), (existing?.updated || 0) + 1);
     const token = existing && !body.rotate ? existing.token : randomShareToken();
     const payload = JSON.stringify({
       title: sanitized.title,
@@ -131,8 +134,9 @@ export async function manageShareRoute(request, env, authorized, readBody) {
     });
     const assetKeys = JSON.stringify(sanitized.assetKeys);
     if (existing && !body.rotate) {
-      await env.DB.prepare('UPDATE shares SET payload = ?, asset_keys = ?, updated = ? WHERE token = ?')
-        .bind(payload, assetKeys, now, token).run();
+      const result = await env.DB.prepare('UPDATE shares SET payload = ?, asset_keys = ?, updated = ? WHERE token = ? AND updated = ? AND revoked = 0')
+        .bind(payload, assetKeys, now, token, existing.updated).run();
+      if (result.meta?.changes === 0) return json({ error: 'version_conflict' }, 409);
     } else {
       if (existing) {
         await env.DB.prepare('UPDATE shares SET revoked = 1, updated = ? WHERE note_id = ? AND revoked = 0').bind(now, noteId).run();

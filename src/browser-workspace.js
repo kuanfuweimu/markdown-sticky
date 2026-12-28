@@ -187,7 +187,7 @@ export class BrowserWorkspace {
       .sort((a, b) => (a.order || 0) - (b.order || 0) || (b.updated || 0) - (a.updated || 0));
 
     const unassignedNotes = noteList
-      .filter(n => !n.archived && !activeItems[n.id])
+      .filter(n => !n.archived && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 
     return { boards, items: activeItems, pages, unassignedNotes };

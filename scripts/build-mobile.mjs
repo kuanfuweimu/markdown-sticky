@@ -9,11 +9,15 @@ await build({ entryPoints: ['src/browser-entry.js'], bundle: true, format: 'iife
 await build({ entryPoints: ['src/share-entry.js'], bundle: true, format: 'iife', outfile: 'mobile-dist/dist/share.js', target: 'es2022', minify: true });
 let html = fs.readFileSync('index.html', 'utf8')
   .replace('width=device-width, initial-scale=1', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
-  .replace("img-src 'self' data: note-asset:; connect-src 'none'", "img-src 'self' data: blob:; connect-src 'self' https://api.github.com")
+  .replace("img-src 'self' data: note-asset:; connect-src 'none'", "img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://mulanotes-share.vercel.app https://notes.kuanfuweimu.com")
   .replace('<title>MulaNotes</title>', '<title>MulaNotes</title><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/mobile.css">')
   .replace('src="dist/renderer.js"', 'src="dist/mobile.js"')
-  .replace('<span class="spacer"></span><button id="viewToggle"', '<button data-format="outdent" title="Outdent" aria-label="Outdent">⇤</button><button data-format="indent" title="Indent" aria-label="Indent">⇥</button><button id="mapZoomOut" title="Zoom out" aria-label="Zoom out">−</button><button id="mapZoomIn" title="Zoom in" aria-label="Zoom in">+</button><span class="spacer"></span><button id="viewToggle"')
+  .replace(/<button id="maximize"[^>]*>[\s\S]*?<\/button>/, '')
+  .replace('<span class="formatTools">', '<span class="formatTools"><button data-format="outdent" title="Outdent" aria-label="Outdent">⇤</button><button data-format="indent" title="Indent" aria-label="Indent">⇥</button>')
   .replace('<p>Closing a window keeps its content;', '<p><strong>Mobile.</strong> Use the bottom bar to switch between Notes, Board (Kanban &amp; Pages), and Calendar. Use the toolbar to indent lists. Drag the mind map to pan, pinch or use + / − to zoom. Open Cloud sync under ⋯ to connect your private GitHub repository for automatic sync.</p><p>Closing a window keeps its content;');
+if (!html.includes('data-format="indent"') || !html.includes('data-format="outdent"') || html.includes('id="maximize"')) {
+  throw Error('Unexpected mobile toolbar');
+}
 fs.writeFileSync('mobile-dist/index.html', html);
 fs.copyFileSync('style.css', 'mobile-dist/style.css'); fs.copyFileSync('web/mobile.css', 'mobile-dist/mobile.css');
 fs.copyFileSync('web/share.html', 'mobile-dist/share.html'); fs.copyFileSync('web/share.css', 'mobile-dist/share.css');

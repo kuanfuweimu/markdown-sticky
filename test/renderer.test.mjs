@@ -95,6 +95,7 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
     { id: '22222222-2222-2222-2222-222222222222', tone: 0, mode: 'rich', pinned: false, updated: 2, title: 'Second', preview: 'Other', content: '# Second\n\nOther', revision: 'r2' },
     { id: '33333333-3333-3333-3333-333333333333', tone: 18, mode: 'rich', pinned: false, updated: 1, title: 'Third', preview: 'Keep', content: '# Third\n\nKeep', revision: 'r3' },
   ];
+  w.confirm = () => true;
   let activeId = items[0].id, saves = 0;
   const deleted = [], archived = [], opened = [], switched = [];
   w.notes = {
@@ -194,7 +195,7 @@ test('All notes card right-click menu deletes and archives notes, and ⋯ menu d
   d.getElementById('cardDelete').click();
   w.dispatchEvent(new w.Event('blur'));
   await tick(60);
-  assert.equal(saves, savesBefore, 'deleting the current note does not resurrect dirty edits on blur');
+  assert.equal(saves, savesBefore + 1, 'save the latest edits exactly once before recycling the note');
   assert.equal(d.getElementById('docTitle').value, 'Third');
   assert.equal(d.querySelectorAll('.noteCard').length, 1);
 

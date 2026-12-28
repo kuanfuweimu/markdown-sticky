@@ -116,6 +116,7 @@ class DesktopAdapter {
     const file = s.file(note.id);
     s.atomic(file, note.content);
     Object.assign(s.meta[note.id], {
+      folder: note.folder ?? s.meta[note.id].folder ?? '',
       tone: note.tone,
       archived: note.archived,
       updated: note.updated,
@@ -330,9 +331,7 @@ class DesktopCloud {
     clearTimeout(this.debounceTimer);
     this.debounceTimer = null;
     const result = await this.engine.sync();
-    if (this.store.pruneIdenticalConflicts?.() > 0) {
-      this.pendingResync = true;
-    }
+    // Keep existing conflict copies. Identical text does not imply identical metadata or usage.
     if (this.pendingResync || result?.state === 'pending') {
       this.pendingResync = false;
       this.scheduleSync(600);

@@ -79,7 +79,7 @@ class NoteStore {
     const revision = revisionOf(content);
     const { title, preview } = summarizeContent(content);
     const s = stat || (() => { try { return fs.statSync(file); } catch { return { mtimeMs: Date.now(), size: Buffer.byteLength(content, 'utf8') }; } })();
-    const entry = { mtimeMs: s.mtimeMs, size: s.size, content, revision, title, preview };
+    const entry = { created: s.birthtimeMs, mtimeMs: s.mtimeMs, size: s.size, content, revision, title, preview };
     this.cache.set(id, entry);
     return entry;
   }
@@ -227,7 +227,7 @@ class NoteStore {
           throw error;
         }
       }
-      return [{ ...m, title: entry.title, preview: entry.preview }];
+      return [{ ...m, created: m.created || entry.created || 0, title: entry.title, preview: entry.preview, searchText: entry.content }];
     }).sort((a, b) => b.updated - a.updated);
   }
   listFolders() {
@@ -249,7 +249,7 @@ class NoteStore {
   create(mode = 'rich', content = '', opts = {}) {
     const id = randomUUID();
     const folder = typeof opts?.folder === 'string' && opts.folder.trim() ? opts.folder.trim().slice(0, 60) : '';
-    this.meta[id] = { id, mode, tone: DEFAULT_TONE, pinned: false, updated: Date.now(), ...(folder ? { folder } : {}) };
+    this.meta[id] = { id, mode, tone: DEFAULT_TONE, pinned: false, created: Date.now(), updated: Date.now(), ...(folder ? { folder } : {}) };
     if (folder) this.createFolder(folder);
     const file = this.file(id);
     this.atomic(file, content);
@@ -328,6 +328,10 @@ class NoteStore {
     const file = this.file(id);
     if (fs.existsSync(file)) fs.unlinkSync(file);
     fs.rmSync(file + '.bak', { force: true });
+    this.forgetRecycled(id);
+  }
+  forgetRecycled(id) {
+    if (fs.existsSync(this.file(id))) throw Error('Note still exists');
     delete this.meta[id];
     this.revisions.delete(id);
     this.present.delete(id);

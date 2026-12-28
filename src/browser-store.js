@@ -36,7 +36,7 @@ export class BrowserStore {
   apply(note) {
     const previous = this.read(note.id);
     if (previous && !previous.deleted && !sameContent(previous, note)) this.storage.setItem('markdown-sticky:recovery:' + note.id, JSON.stringify(previous));
-    const saved = { ...payload(note), revision: previous && sameContent(previous, note) ? previous.revision : this.uuid() };
+    const saved = { ...payload(note), created: previous?.created || previous?.updated || note.updated || Date.now(), revision: previous && sameContent(previous, note) ? previous.revision : this.uuid() };
     this.storage.setItem(PREFIX + note.id, JSON.stringify(saved)); return saved;
   }
   read(id) { const raw = this.storage.getItem(PREFIX + id); return raw ? JSON.parse(raw) : null; }
@@ -46,7 +46,18 @@ export class BrowserStore {
       return { ...n, title: lines[0]?.replace(/^#+\s*/, '') || 'Untitled', preview: lines.slice(1).join(' / ').slice(0, 160) };
     }).sort((a, b) => b.updated - a.updated);
   }
-  create(content = '') { const n = this.apply({ id: this.uuid(), content, tone: 100, updated: Date.now() }); this.notify(); return n; }
+  folders() {
+    const local = JSON.parse(this.storage.getItem('markdown-sticky:folders') || '[]');
+    return [...new Set([...local, ...this.list().map(n => n.folder)].filter(Boolean))];
+  }
+  createFolder(name) {
+    const folders = new Set(this.folders());
+    const clean = String(name || '').trim().slice(0, 60);
+    if (clean) folders.add(clean);
+    this.storage.setItem('markdown-sticky:folders', JSON.stringify([...folders]));
+    return [...folders];
+  }
+  create(content = '', folder = '') { const n = this.apply({ id: this.uuid(), content, folder, tone: 100, updated: Date.now() }); this.notify(); return n; }
   save(id, content, revision) {
     if (typeof content !== 'string' || content.length > 5_000_000) throw Error('Note is too large');
     const previous = this.read(id);
@@ -57,6 +68,7 @@ export class BrowserStore {
   update(id, patch) {
     const note = this.read(id); if (!note || note.deleted) throw Error('Note not found');
     const allowed = {};
+    if (typeof patch.folder === 'string') allowed.folder = patch.folder.trim().slice(0, 60);
     if (Number.isFinite(patch.tone)) allowed.tone = Math.max(0, Math.min(100, patch.tone));
     if (typeof patch.archived === 'boolean') allowed.archived = patch.archived;
     if (!Object.keys(allowed).length) return note;

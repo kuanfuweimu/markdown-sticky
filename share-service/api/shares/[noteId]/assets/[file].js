@@ -1,5 +1,5 @@
 import { createBlobShareStore } from '../../../../lib/store.js';
-import { createShareHandler } from '../../../../lib/handler.js';
+import { createShareHandler, mobileShareResponse } from '../../../../lib/handler.js';
 
 const handler = createShareHandler({
   store: createBlobShareStore(),
@@ -15,5 +15,7 @@ function paramsFrom(request) {
 
 export async function PUT(request) {
   const { noteId, file } = paramsFrom(request);
-  return handler.uploadShareAsset(request, noteId, file);
+  return mobileShareResponse(request, await handler.uploadShareAsset(request, noteId, file));
 }
+
+export function OPTIONS(request) { return mobileShareResponse(request); }

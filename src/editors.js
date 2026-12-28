@@ -122,7 +122,7 @@ function stripCodeForDetection(md) {
   return out.join('\n');
 }
 export function requiresSource(md) {
-  if (hasUnsupportedImage(md)) return true;
   const cleaned = stripCodeForDetection(md);
+  if (hasUnsupportedImage(cleaned)) return true;
   return /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\/?>|^\s*\|.*\||^\s*\[\^|^---\s*\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)|^\s*[^\n]+\|[^\n]*\r?\n\s*[:| -]+\|/m.test(cleaned);
 }

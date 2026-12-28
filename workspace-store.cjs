@@ -323,7 +323,7 @@ class WorkspaceStore {
       .sort((a, b) => (a.order || 0) - (b.order || 0) || (b.updated || 0) - (a.updated || 0));
 
     const unassignedNotes = noteList
-      .filter(n => !n.archived && !activeItems[n.id])
+      .filter(n => !n.archived && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 
     const referBoards = this.activeReferBoards().map(rb => {
@@ -653,7 +653,7 @@ class WorkspaceStore {
     return true;
   }
 
-  replaceReferBoardState(boardId, { cards = {}, lines = {} } = {}) {
+  replaceReferBoardState(boardId, { cards = {}, lines = {}, newChild } = {}) {
     const b = this.requireReferBoard(boardId);
     const cleanCards = {};
     for (const [id, raw] of Object.entries(cards || {})) {
@@ -671,6 +671,21 @@ class WorkspaceStore {
         label: String(raw.label || '').slice(0, 80),
         style: raw.style === 'dashed' ? 'dashed' : 'solid',
       };
+    }
+    const child = newChild && this.data.referBoards?.[newChild];
+    if (child && child.parentId === boardId) {
+      const references = cards => Object.values(cards || {}).some(c => c.targetBoardId === newChild);
+      if (references(cleanCards) && child.undoneCreation) {
+        child.deleted = false;
+        delete child.undoneCreation;
+        child.updatedAt = Date.now();
+      } else if (references(b.cards) && !references(cleanCards) && !child.deleted &&
+          !Object.keys(child.cards || {}).length &&
+          !this.activeReferBoards().some(x => x.parentId === newChild || (x.id !== boardId && references(x.cards)))) {
+        child.deleted = true;
+        child.undoneCreation = true;
+        child.updatedAt = Date.now();
+      }
     }
     b.cards = cleanCards;
     b.lines = cleanLines;
@@ -724,6 +739,7 @@ class WorkspaceStore {
     for (const item of Object.values(this.data.items)) {
       if (item && !item.deleted && item.boardId === boardId) {
         item.boardId = null;
+        if (!item.isPage) item.deleted = true;
         item.updatedAt = now;
       }
     }

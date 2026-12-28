@@ -53,7 +53,7 @@ Click the board icon in the title bar or press **Ctrl+Alt+B** to open the indepe
 Click the calendar icon in the title bar or press **Ctrl+Alt+C**. After sign-in you can also choose **⋯ → Google Calendar → View calendar**. The separate window follows the light or dark theme of the note that opened it. Its day, three-day and Monday-based week views display the primary calendar, including invitations and recurring events. The visible window checks for changes about once a minute.
 
 - Use **T** for today, **D** for day, **3** for three days, **W** for week and the arrow keys to move between periods. Pick a date in the mini month for that day's agenda. Click a date heading to zoom into that day.
-- Choose **Linked to notes** to filter events. Select an event for details and use **Open note** to edit its schedule from the linked note, or **Open in Google** to view it in Google Calendar. Viewing an event does not link it or change it.
+- Choose **Linked to notes** to filter events. Select an event for details and use **Open note** to edit its schedule from the linked note. **Open in Google** is available from the linked note. Viewing an event does not link it or change it.
 
 ### First connection
 
@@ -80,11 +80,18 @@ For code or AI tools writing directly to this folder, use UTF-8 and the app's `<
 
 All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it.
 
+### Search and organization
+
+Search titles, full text and folder names in **All notes**. **+ Note** creates a sticky note in the selected folder. Use **Pages** for workspace pages. Edit a board title to rename it and filter cards by column or option label. **Saved locally** confirms local storage. Check **Cloud sync** for upload status.
+
+Drag the bottom-right handle in **Refer** to resize a card. Note, link and swatch cards support separate width and height adjustments. Images keep their aspect ratio. Ctrl + wheel zooms the canvas.
+
+
 ## Updates
 
-The packaged app checks GitHub Releases automatically in the background (starting shortly after launch and every 6 hours), downloads new `win-x64` packages into `data/runtime/updates/`, verifies the SHA-256 checksum against `SHA256SUMS.txt` (or the GitHub asset digest), and rejects any archive containing path traversal or a `data/` directory.
+The packaged app checks GitHub Releases automatically in the background (starting shortly after launch and hourly), downloads new `win-x64` packages into `data/runtime/updates/`, verifies the SHA-256 checksum against `SHA256SUMS.txt` (or the GitHub asset digest), and rejects any archive containing path traversal or a `data/` directory.
 
-When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. You can also check manually or turn **Auto-update** off at the bottom of the ⋯ menu.
+When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. Background checks run automatically.
 
 ## Scope
 
@@ -92,7 +99,7 @@ Supports headings, bold, italic, strikethrough, bulleted and numbered lists, nes
 
 Motion follows macOS conventions: enter animations ease out, exits are shorter and ease in, and the system "reduce motion" setting is respected.
 
-Notes stay on this computer by default. Optional cloud sync uploads notes and images only after it is enabled; paired mobile devices can then sync. GitHub update checks can be switched off in the ⋯ menu. No tray icon, auto-start or installer; the app is not commercially code-signed.
+Notes stay on this computer by default. Optional cloud sync uploads notes and images only after it is enabled; paired mobile devices can then sync. GitHub update checks run automatically. No tray icon, auto-start or installer; the app is not commercially code-signed.
 
 ## Development
 
@@ -155,7 +162,7 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 点击标题栏日历图标或按 **Ctrl+Alt+C**。登录后也可以选择 **⋯ → Google Calendar → View calendar**。独立窗口沿用打开它的便签的浅色或深色模式。日、三日、周视图展示 Google 主日历，包括受邀及重复日程。周一为每周起点，窗口可见时约每分钟刷新。
 
 - 按 **T** 回到今天，**D**、**3**、**W** 分别切换日、三日、周视图，左右方向键切换时段。在小月历点选日期查看当天议程，点击时间轴顶部的日期进入单日视图。
-- 选择 **Linked to notes** 筛选已关联日程。点开日程详情后可通过 **Open note** 回到便签修改日程，或用 **Open in Google** 在 Google Calendar 中查看。浏览日程不会自动关联或修改事件。
+- 选择 **Linked to notes** 筛选已关联日程。点开日程详情后可通过 **Open note** 回到便签修改日程。**Open in Google** 位于已关联便签的日程中。浏览日程不会自动关联或修改事件。
 
 #### 首次连接
 
@@ -182,11 +189,17 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。
 
+### 搜索与整理
+
+在 **All notes** 中搜索标题、完整正文或文件夹名称。**+ Note** 在所选文件夹中新建便签。工作区的 **Pages** 用于组织页面。编辑看板标题可以改名，按列名或属性选项显示名可筛选卡片。**Saved locally** 只确认本地保存，云同步进度见 **Cloud sync**。
+
+在 **Refer** 中拖动右下角把手改变卡片尺寸。便签、链接和色卡可分别调整宽高，图片随宽度等比变化。Ctrl + 滚轮只改变画布视图。
+
 ### 自动更新
 
-打包版应用会在启动后及每 6 小时自动检查 GitHub Releases；发现新版本后静默下载 `win-x64` 压缩包到 `data/runtime/updates/`，强制比对 `SHA256SUMS.txt`（或资产摘要）的 SHA-256 校验和，并拒绝包含路径穿越或 `data/` 目录的压缩包。
+打包版应用会在启动后及每小时自动检查 GitHub Releases；发现新版本后静默下载 `win-x64` 压缩包到 `data/runtime/updates/`，强制比对 `SHA256SUMS.txt`（或资产摘要）的 SHA-256 校验和，并拒绝包含路径穿越或 `data/` 目录的压缩包。
 
-更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。也可以在 ⋯ 菜单底部手动检查更新或关闭 **Auto-update**。
+更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。后台检查自动运行。
 
 ### 范围
 
@@ -194,7 +207,7 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 动效遵循 macOS 习惯：进入缓出，退出更短且缓入，并尊重系统“减少动态效果”设置。
 
-便签默认保存在本机；开启可选云同步后才上传便签和图片，配对手机可参与同步。GitHub 更新检查可在 ⋯ 菜单关闭。没有托盘图标、自启动或安装器，也没有商业代码签名。
+便签默认保存在本机；开启可选云同步后才上传便签和图片，配对手机可参与同步。GitHub 更新检查自动运行。没有托盘图标、自启动或安装器，也没有商业代码签名。
 
 ### 开发
 

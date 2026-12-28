@@ -248,12 +248,14 @@ export class BrowserCalendar {
       }
     }
 
-    // Reconcile pendingContentEdits: if Desktop already applied an edit (snapshot updatedAt >= edit.updatedAt and remote no longer has it), clear it locally
+    // A newer calendar snapshot alone cannot acknowledge offline edits.
     const nextPending = { ...(this.data.pendingContentEdits || {}) };
     const remotePending = remote.pendingContentEdits && typeof remote.pendingContentEdits === 'object' ? remote.pendingContentEdits : {};
     const snapTs = Number.isFinite(nextSnapshot?.updatedAt) ? nextSnapshot.updatedAt : 0;
     for (const [eventId, localEdit] of Object.entries(nextPending)) {
-      if (!remotePending[eventId] && snapTs >= (localEdit?.updatedAt || 0)) {
+      const confirmed = remote.eventsSnapshot?.events?.find(ev => ev.id === eventId);
+      if (!remotePending[eventId] && confirmed && confirmed.description === localEdit.description &&
+          remote.eventsSnapshot.updatedAt >= localEdit.updatedAt && snapTs >= localEdit.updatedAt) {
         delete nextPending[eventId];
         changed = true;
       }

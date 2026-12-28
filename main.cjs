@@ -163,10 +163,22 @@ function bindWindowToNote(w, target) {
   if (process.platform !== 'win32') w.setBackgroundColor(toneHex(target.tone));
   return target;
 }
-async function trashNoteFile(file) {
-  if (!fs.existsSync(file)) return false;
-  try { await shell.trashItem(file); return true; }
-  catch { return false; }
+const deleting = new Set();
+async function recycleNote(id, owner) {
+  if (deleting.has(id)) throw Error('Deletion already in progress.');
+  if ((windows.has(id) && windows.get(id) !== owner) ||
+      (owner !== workspaceWindow && workspaceWindow?.editingIds?.includes(id))) {
+    throw Error('Close the other editor for this note first.');
+  }
+  const file = store.file(id);
+  if (!fs.existsSync(file)) throw Error('Note is no longer available.');
+  deleting.add(id);
+  try {
+    await shell.trashItem(file);
+    if (fs.existsSync(file)) throw Error('Could not move the note to the Recycle Bin.');
+    store.forgetRecycled(id);
+    workspace?.onNoteDeleted(id);
+  } finally { deleting.delete(id); }
 }
 const DEFAULT_COMPACT_SIZE = { width: 450, height: 590 };
 function isWindowExpanded(win) {
@@ -221,6 +233,7 @@ function openNote(id, fromWin = null) {
   win.on('focus', () => {
     try { refreshNotes(); } catch (error) { console.error('Note refresh failed:', error.message); }
     cloud?.syncOnFocus();
+    if (share?.isShared(win.noteId)) share.scheduleAutoUpdate(win.noteId, 800);
   });
 }
 function launch() {
@@ -365,11 +378,22 @@ else {
       if (payload.open) showWorkspace(w, { noteId: w.noteId });
       return { ok: true };
     });
+    ipcMain.on('ws-editing', (e, ids) => { wsSender(e).editingIds = ids; });
+    ipcMain.on('ws-refer-save-drafts', (e, id, patches) => {
+      try {
+        wsSender(e);
+        const board = workspace.requireReferBoard(id);
+        if (Object.keys(patches).some(k => !board.cards[k])) throw Error('Card is no longer available.');
+        workspace.updateReferCards(id, patches);
+        e.returnValue = { ok: true };
+      } catch (error) { e.returnValue = { ok: false, error: error.message }; }
+    });
     ipcMain.handle('ws-snapshot', e => { wsSender(e); refreshNotes(); return workspace.snapshot({ sync: false }); });
     ipcMain.handle('ws-read-note', (e, id) => { wsSender(e); refreshNotes(); return store.read(id); });
     ipcMain.handle('ws-save-note', (e, id, content, revision) => {
       wsSender(e);
       try {
+        if (deleting.has(id)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(id, content, revision);
         notifyNotesChanged();
         cloud?.scheduleSync();
@@ -382,6 +406,7 @@ else {
     ipcMain.on('ws-save-note-sync', (e, id, content, revision) => {
       try {
         wsSender(e);
+        if (deleting.has(id)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(id, content, revision);
         notifyNotesChanged();
         cloud?.scheduleSync();
@@ -414,15 +439,7 @@ else {
     ipcMain.handle('ws-delete-note', async (e, id) => {
       wsSender(e);
       refreshNotes();
-      const file = store.file(id);
-      await trashNoteFile(file);
-      store.delete(id);
-      workspace.onNoteDeleted(id);
-      const other = windows.get(id);
-      if (other) {
-        windows.delete(id);
-        if (!other.isDestroyed()) other.destroy();
-      }
+      await recycleNote(id, workspaceWindow);
       notifyNotesChanged();
       cloud?.scheduleSync();
       return { ok: true };
@@ -482,7 +499,10 @@ else {
       return { ok: true };
     });
     ipcMain.handle('ws-external', (e, url) => { wsSender(e); if (typeof url === 'string' && /^https?:\/\//i.test(url)) return shell.openExternal(url); });
-    share = new DesktopShare({ store, safeStorage });
+    share = new DesktopShare({ store, safeStorage, onUpdate: (_id, result) => {
+      if (result.pulledFromWeb) { notifyNotesChanged(); cloud?.scheduleSync(); }
+    } });
+    share.resume();
     ipcMain.handle('share-status', e => { sender(e); return share.status(); });
     ipcMain.handle('share-configure', (e, payload) => { sender(e); return share.configure(payload || {}); });
     ipcMain.handle('share-get', (e, id) => { const w = sender(e); return share.get(id || w.noteId); });
@@ -507,6 +527,7 @@ else {
     ipcMain.on('save', (e, content, revision) => {
       try {
         const w = sender(e), previousId = w.noteId;
+        if (deleting.has(previousId)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(previousId, content, revision);
         if (saved.id !== previousId) { windows.delete(previousId); w.noteId = saved.id; windows.set(saved.id, w); }
         e.returnValue = { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== previousId };
@@ -655,15 +676,8 @@ else {
       const w = sender(e);
       const id = targetId === undefined ? w.noteId : targetId;
       refreshNotes();
-      const file = store.file(id);
-      const trashed = await trashNoteFile(file);
-      store.delete(id);
-      workspace?.onNoteDeleted(id);
-      const other = windows.get(id);
-      if (other && other !== w) {
-        windows.delete(id);
-        if (!other.isDestroyed()) other.destroy();
-      }
+      await recycleNote(id, w);
+      const trashed = true;
       let next = null;
       if (id === w.noteId) {
         windows.delete(id);

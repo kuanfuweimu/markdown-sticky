@@ -74,12 +74,14 @@ class DesktopShare {
   isShared(noteId) {
     if (!this.status().configured || !noteId) return false;
     const state = this.readState();
-    return !!state.shares[noteId]?.token;
+    const entry = state.shares[noteId];
+    return !!entry?.token && (!entry.server || entry.server === this.status().url);
   }
 
   configure({ url, adminKey }) {
     const cleanUrl = normalizeHttpsUrl(url);
     const existing = this.readConfig();
+    if (existing?.url && cleanUrl !== existing.url && !adminKey?.trim()) throw Error("Enter a key for this server");
     const key = typeof adminKey === 'string' && adminKey.trim()
       ? adminKey.trim()
       : (existing?.protected && this.safeStorage.isEncryptionAvailable()
@@ -88,6 +90,11 @@ class DesktopShare {
     if (!key) throw new Error('Enter the share access key');
     if (!this.safeStorage.isEncryptionAvailable()) throw new Error('Windows credential encryption unavailable');
     const encrypted = this.safeStorage.encryptString(JSON.stringify({ adminKey: key })).toString('base64');
+    if (existing?.url && cleanUrl !== existing.url) {
+      const state = this.readState();
+      for (const entry of Object.values(state.shares)) entry.server ||= existing.url;
+      this.writeState(state);
+    }
     this.store.atomic(this.configPath, JSON.stringify({ url: cleanUrl, protected: encrypted }));
     return this.status();
   }
@@ -105,125 +112,122 @@ class DesktopShare {
     });
   }
 
-  async get(noteId) {
-    const status = this.status();
-    if (!status.configured) return { ...status, share: null, dirty: false };
-    const note = this.store.read(noteId);
-    const currentHash = snapshotHash(note);
+  remember(id, value) {
     const state = this.readState();
-    const cached = state.shares[noteId] || null;
-    try {
-      const client = await this.client();
-      const remote = await client.get(noteId);
-      if (!remote) {
-        if (cached) {
-          delete state.shares[noteId];
-          this.writeState(state);
-        }
-        return { ...status, share: null, dirty: false };
-      }
-      // Pull newer web edits cleanly back into the local note if the remote copy was updated from the browser.
-      const remoteHasWebEdit = remote.editedSource === 'web'
-        && typeof remote.content === 'string'
-        && remote.content !== note.content
-        && Number(remote.updated || 0) > Number(note.updated || 0)
-        && (!cached?.contentHash || cached.contentHash === currentHash);
-      if (remoteHasWebEdit) {
-        const saved = this.store.save(noteId, remote.content, note.revision);
-        const refreshed = this.store.read(saved.id);
-        const pulledHash = snapshotHash(refreshed);
-        state.shares[noteId] = { ...remote, contentHash: pulledHash };
-        this.writeState(state);
-        return { ...status, share: remote, dirty: false, pulledFromWeb: true };
-      }
-      const merged = {
-        ...remote,
-        contentHash: cached && cached.token === remote.token && cached.publishedAt === remote.publishedAt ? cached.contentHash : null,
-      };
-      state.shares[noteId] = merged;
-      this.writeState(state);
-      // If local content drifted while offline, automatically sync it now.
-      if (merged.contentHash && merged.contentHash !== currentHash) {
-        try {
-          return await this.publish(noteId);
-        } catch (error) {
-          return { ...status, share: remote, dirty: true, warning: error.message };
-        }
-      }
-      return {
-        ...status,
-        share: remote,
-        dirty: false,
-      };
-    } catch (error) {
-      if (cached) {
-        return {
-          ...status,
-          share: cached,
-          dirty: cached.contentHash ? cached.contentHash !== currentHash : false,
-          offline: true,
-          warning: error.message,
-        };
-      }
-      throw error;
-    }
+    if (value) {
+      const { content, ...meta } = value;
+      state.shares[id] = { ...meta, server: this.status().url };
+    } else delete state.shares[id];
+    this.writeState(state);
   }
 
-  async publish(noteId, { rotate = false } = {}) {
-    const existing = this.inFlight.get(noteId);
-    if (existing) return existing;
-    const task = (async () => {
-      const note = this.store.read(noteId);
-      const client = await this.client();
+  serialize(id, work) {
+    const previous = this.inFlight.get(id) || Promise.resolve();
+    const task = previous.catch(() => {}).then(work).finally(() => {
+      if (this.inFlight.get(id) === task) this.inFlight.delete(id);
+    });
+    this.inFlight.set(id, task);
+    return task;
+  }
+
+  get(id) { return this.serialize(id, () => this.reconcile(id)); }
+
+  publish(id, options = {}) {
+    return this.serialize(id, () => this.reconcile(id, { ...options, create: true }));
+  }
+
+  async reconcile(id, { create = false, rotate = false, resolve, version } = {}) {
+    const status = this.status();
+    if (!status.configured) return { ...status, share: null, dirty: false };
+    const entry = this.readState().shares[id];
+    const cached = entry?.server && entry.server !== status.url ? null : entry;
+    const client = await this.client();
+    try {
+      const remote = await client.get(id);
+      const note = this.store.read(id);
+      const hash = snapshotHash(note);
+      if (!remote && !create) {
+        if (cached) this.remember(id, null);
+        return { ...status, share: null, dirty: false };
+      }
+      const changed = remote && (!cached || remote.token !== cached.token ||
+        remote.publishedAt !== cached.publishedAt || (remote.editedSource === 'web' &&
+        typeof remote.content === 'string' && snapshotHash(remote) !== cached.contentHash));
+      const same = remote && typeof remote.content === 'string' && remote.content === note.content &&
+        (remote.tone == null || note.tone === remote.tone);
+      if (changed && !same) {
+        const canPull = cached?.contentHash === hash && cached.token === remote.token && typeof remote.content === 'string';
+        const choice = version === remote.publishedAt ? resolve : null;
+        if (!canPull && (!['local', 'remote'].includes(choice) || typeof remote.content !== 'string')) {
+          return { ...status, share: remote, dirty: true, conflict: true,
+            warning: 'Both versions are kept. Choose which version to share.' };
+        }
+        if (!canPull) {
+          const source = choice === 'remote' ? note : remote;
+          const copy = this.store.create('rich', source.content, { folder: note.folder });
+          if (Number.isFinite(source.tone)) this.store.update(copy.id, { tone: source.tone });
+        }
+        if (canPull || choice === 'remote') {
+          const saved = this.store.save(id, remote.content, note.revision);
+          if (saved.id !== id) throw Error('Concurrent change preserved separately. Refresh before sharing.');
+          if (Number.isFinite(remote.tone)) this.store.update(id, { tone: remote.tone });
+          this.remember(id, { ...remote, contentHash: snapshotHash(this.store.read(id)) });
+          const result = { ...status, share: remote, dirty: false, pulledFromWeb: true };
+          this.onUpdate(id, result);
+          return result;
+        }
+      }
+      if (remote && !rotate && (same || (!changed && hash === cached?.contentHash))) {
+        this.remember(id, { ...remote, contentHash: hash });
+        return { ...status, share: remote, dirty: false };
+      }
       const share = await client.publish(note, {
-        rotate,
+        rotate, expectedVersion: remote?.publishedAt ?? null, expectedToken: remote?.token,
         readAsset: rel => {
           const asset = this.store.resolveAsset(rel);
           return asset ? new Uint8Array(fs.readFileSync(asset.filePath)) : null;
         },
       });
-      const state = this.readState();
-      state.shares[noteId] = { ...share, contentHash: snapshotHash(note) };
-      this.writeState(state);
-      const result = { ...this.status(), share, dirty: false };
-      this.onUpdate(noteId, result);
+      this.remember(id, { ...share, contentHash: hash });
+      const dirty = snapshotHash(this.store.read(id)) !== hash;
+      if (dirty) this.scheduleAutoUpdate(id, 600);
+      const result = { ...status, share, dirty };
+      this.onUpdate(id, result);
       return result;
-    })().finally(() => {
-      this.inFlight.delete(noteId);
-    });
-    this.inFlight.set(noteId, task);
-    return task;
+    } catch (error) {
+      if (!cached || create) throw error;
+      return { ...status, share: cached, dirty: true, offline: true, warning: error.message };
+    }
   }
 
-  scheduleAutoUpdate(noteId, delayMs = 2000) {
-    if (!this.isShared(noteId)) return false;
-    const prev = this.autoTimers.get(noteId);
-    if (prev) clearTimeout(prev);
+  scheduleAutoUpdate(id, delayMs = 2000) {
+    if (this.stopped || !this.isShared(id)) return false;
+    clearTimeout(this.autoTimers.get(id));
     const timer = setTimeout(async () => {
-      this.autoTimers.delete(noteId);
-      if (!this.isShared(noteId)) return;
-      let note;
-      try { note = this.store.read(noteId); } catch { return; }
-      const state = this.readState();
-      const cached = state.shares[noteId];
-      if (!cached) return;
-      const hash = snapshotHash(note);
-      if (cached.contentHash && cached.contentHash === hash) return;
+      this.autoTimers.delete(id);
+      if (!this.isShared(id) || !this.store.present.has(id) || this.store.meta[id]?.cloudDeleted) return;
       try {
-        await this.publish(noteId);
-        // If edits happened during the publish request, schedule one more pass.
-        try {
-          const latest = this.store.read(noteId);
-          if (snapshotHash(latest) !== hash) this.scheduleAutoUpdate(noteId, 600);
-        } catch {}
+        const result = await this.get(id);
+        if (!result.offline) return;
       } catch {}
+      if (!this.autoTimers.has(id)) this.scheduleAutoUpdate(id, Math.min(60000, Math.max(5000, delayMs * 2)));
     }, delayMs);
     timer.unref?.();
-    this.autoTimers.set(noteId, timer);
+    this.autoTimers.set(id, timer);
     return true;
   }
 
-  async revoke(noteId) {
+  resume() {
+    if (!this.status().configured) return;
+    let delay = 0;
+    for (const id of Object.keys(this.readState().shares)) {
+      if (!this.autoTimers.has(id) && !this.inFlight.has(id)) this.scheduleAutoUpdate(id, delay += 500);
+    }
+  }
+
+  revoke(id) { return this.serialize(id, () => this.stopSharing(id)); }
+
+  async stopSharing(noteId) {
     const prev = this.autoTimers.get(noteId);
     if (prev) {
       clearTimeout(prev);
@@ -240,6 +244,7 @@ class DesktopShare {
   }
 
   stop() {
+    this.stopped = true;
     for (const timer of this.autoTimers.values()) clearTimeout(timer);
     this.autoTimers.clear();
   }

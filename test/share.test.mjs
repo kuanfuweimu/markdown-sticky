@@ -102,6 +102,13 @@ test('Vercel share handler enforces auth, manual snapshot updates, image allowli
   const first = (await firstRes.json()).share;
   assert.match(first.url, /^https:\/\/notes\.kuanfuweimu\.com\/s\/[A-Za-z0-9_-]{16,64}$/);
 
+  const stale = await handler.manageNoteShare(new Request(first.url.replace('/s/' + first.token, '/api/shares/' + noteId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Mula-Share-Key': 'synthetic-admin-secret' },
+    body: JSON.stringify({ content: 'stale', expectedVersion: first.publishedAt - 1 }),
+  }), noteId);
+  assert.equal(stale.status, 409);
+
   // Public GET works with ZERO auth and sets noindex + no-referrer
   const pub1 = await handler.getPublicShare(new Request(`https://notes.kuanfuweimu.com/api/share/${first.token}`), first.token);
   assert.equal(pub1.status, 200);

@@ -4,7 +4,7 @@ export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{1
 export function payload(note) {
   if (note.deleted) return { id: note.id, deleted: true };
   return { id: note.id, content: note.content || '', tone: Number.isFinite(note.tone) ? note.tone : 100,
-    archived: !!note.archived, conflictOf: note.conflictOf || null, updated: note.updated || 0 };
+    folder: typeof note.folder === 'string' ? note.folder.trim().slice(0, 60) : '', archived: !!note.archived, conflictOf: note.conflictOf || null, updated: note.updated || 0 };
 }
 function normContent(text) {
   return String(text || '').replace(/\r\n/g, '\n').trimEnd();
@@ -13,7 +13,7 @@ function comparable(note) {
   if (!note) return null;
   if (note.deleted) return { id: note.id, deleted: true };
   return { id: note.id, content: normContent(note.content), tone: Number.isFinite(note.tone) ? note.tone : 100,
-    archived: !!note.archived, conflictOf: note.conflictOf || null };
+    folder: typeof note.folder === 'string' ? note.folder.trim().slice(0, 60) : '', archived: !!note.archived, conflictOf: note.conflictOf || null };
 }
 export const same = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
 export function shouldCreateConflictCopy(local, remoteNote, existingNotes, parentId) {
@@ -91,7 +91,7 @@ export class SyncEngine {
         for (let attempt = 0; attempt < 5; attempt++) {
           const base = this.adapter.bases()[id] || null;
           let local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
-          if (!base && !server && local && !local.deleted && !local.content && !local.archived) break;
+          if (!base && !server && local && !local.deleted && !local.content && !local.folder && !local.archived) break;
           if (server && (!Number.isSafeInteger(server.version) || server.version < 1)) throw Error('Invalid cloud version');
           if (server) validateNote(server.note, id);
           // Never interpret a missing server row as deletion: tombstones are explicit.
@@ -125,7 +125,7 @@ export class SyncEngine {
           break;
         }
       }
-      const pending = Object.entries(this.adapter.snapshot()).some(([id, n]) => (n.content || n.deleted || this.adapter.bases()[id]) && !same(n, this.adapter.bases()[id]?.note));
+      const pending = Object.entries(this.adapter.snapshot()).some(([id, n]) => (n.content || n.folder || n.deleted || this.adapter.bases()[id]) && !same(n, this.adapter.bases()[id]?.note));
       const result = { state: pending ? 'pending' : 'synced', message: pending ? 'Local changes waiting to sync' : conflicts ? `Synced / ${conflicts} conflict copies kept` : 'Synced', conflicts, at: Date.now() };
       this.onStatus(result); this.adapter.notify?.(); return result;
     } catch (error) {

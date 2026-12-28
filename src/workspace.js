@@ -38,7 +38,7 @@ function initTheme() {
 const PLUS_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 const SYNC_ICONS = {
-  synced: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 20 11a4 4 0 0 1-2.5 8Z"/><path d="m10 14 2 2 4-4"/></svg>',
+  local: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
   saving: '<svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
   readonly: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>',
@@ -107,12 +107,13 @@ function openConfirm({ title = 'Confirm', message = '', confirmLabel = 'Delete' 
   });
 }
 
-function openPrompt({ title, label, placeholder = '', defaultValue = '', confirmLabel = 'Create' }) {
+function openPrompt({ title, label, allowEmpty = false, placeholder = '', defaultValue = '', confirmLabel = 'Create' }) {
   return new Promise(resolve => {
     const dlg = $('promptDialog');
     $('promptTitle').textContent = title;
     const input = $('promptInput');
     $('promptLabel').firstChild.textContent = label;
+    input.required = !allowEmpty;
     input.placeholder = placeholder;
     input.value = defaultValue;
     dlg.querySelector('button[type="submit"]').textContent = confirmLabel;
@@ -122,7 +123,7 @@ function openPrompt({ title, label, placeholder = '', defaultValue = '', confirm
       if (dlg.open) dlg.close();
       resolve(val);
     };
-    const onSubmit = e => { e.preventDefault(); done(input.value.trim() || null); };
+    const onSubmit = e => { e.preventDefault(); done(input.value.trim() || (allowEmpty ? '' : null)); };
     const onCancel = e => { e.preventDefault(); done(null); };
     const onCloseBtn = () => done(null);
     const onBackdrop = e => { if (e.target === dlg) done(null); };
@@ -192,6 +193,8 @@ class NoteEditorPanel {
     this.view = 'outline'; // 'outline' | 'source' | 'mindmap'
     this.dirty = false;
     this.dirtySeq = 0;
+    this.generation = 0;
+    this.request = 0;
     this.saving = false;
     this.saveTimer = null;
     this.editor = null;
@@ -255,7 +258,9 @@ class NoteEditorPanel {
 
     this.insertImageBtn?.addEventListener('click', async () => {
       if (!this.editor || this.readOnly) return;
+      const target = this.editor;
       const picked = await api.pickImage();
+      if (this.editor !== target || this.view !== 'outline') return;
       if (!picked?.length) return;
       for (const img of picked) {
         this.editor.chain().focus().insertContent({ type: 'image', attrs: { src: img.src, alt: img.alt || '' } }).run();
@@ -279,6 +284,13 @@ class NoteEditorPanel {
       });
     }
 
+    this.richHost.addEventListener('click', e => {
+      const a = e.target.closest('a');
+      if (!a) return;
+      e.preventDefault();
+      if (e.altKey || e.shiftKey || !window.getSelection()?.isCollapsed) return;
+      if (/^https?:\/\//i.test(a.href)) api.external?.(a.href);
+    });
     this.richHost.addEventListener('paste', e => {
       if (this.readOnly || !this.editor) return;
       const files = [...(e.clipboardData?.files || [])].filter(f => f.type?.startsWith('image/'));
@@ -291,9 +303,11 @@ class NoteEditorPanel {
   }
 
   async importImages(files) {
+    const target = this.editor;
     for (const file of files) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const saved = await api.saveImage({ bytes, mime: file.type, name: file.name });
+      if (target !== this.editor || this.view !== 'outline') return;
       this.editor?.chain().focus().insertContent({ type: 'image', attrs: { src: saved.src, alt: '' } }).run();
     }
     this.markDirty();
@@ -312,7 +326,7 @@ class NoteEditorPanel {
 
   currentMarkdown() {
     if (this.view === 'source' && this.sourceEl) return this.sourceEl.value;
-    if (this.readOnly) return this.rawContent;
+    if (this.readOnly || this.keepSource) return this.rawContent;
     return this.editor ? this.editor.getMarkdown() : this.rawContent;
   }
 
@@ -347,9 +361,10 @@ class NoteEditorPanel {
     const target = next === 'mindmap' ? 'mindmap' : next === 'source' ? 'source' : 'outline';
     if (prev === 'source' && target !== 'source' && this.sourceEl) {
       this.rawContent = this.sourceEl.value;
+      this.keepSource = true;
       this.syncRichFromRaw();
     } else if (prev !== 'source' && target === 'source') {
-      if (!this.readOnly && this.editor) this.rawContent = this.editor.getMarkdown();
+      if (!this.readOnly && !this.keepSource && this.editor) this.rawContent = this.editor.getMarkdown();
       if (this.sourceEl) {
         this.applying = true;
         try { this.sourceEl.value = this.rawContent; }
@@ -363,6 +378,10 @@ class NoteEditorPanel {
     if (this.sourceEl) this.sourceEl.hidden = !isSource;
     this.mindmapHost.hidden = !isMap;
     this.titleInput.disabled = !isSource && this.readOnly;
+    for (const selector of [this.formatSelector, this.mapSelector].filter(Boolean)) {
+      document.querySelectorAll(selector).forEach(b => { b.disabled = this.readOnly; });
+    }
+    if (this.insertImageBtn) this.insertImageBtn.disabled = this.readOnly || isMap || isSource;
     this.containerEl?.classList.toggle('mindmap-mode', isMap);
     const fmtWrap = this.mapToolsEl?.previousElementSibling;
     if (fmtWrap?.classList.contains('wsFormatTools')) fmtWrap.hidden = isMap || isSource;
@@ -373,7 +392,7 @@ class NoteEditorPanel {
     this.updateSourceToggleUi();
     if (isSource) {
       this.sourceEl?.focus({ preventScroll: true });
-      if (!this.dirty) this.setStatus('Synced');
+      if (!this.dirty) this.setStatus('Saved locally');
     } else if (isMap && this.editor) {
       if (!this.mindmap) {
         this.mindmap = new MindmapView(this.mindmapHost, {
@@ -388,25 +407,27 @@ class NoteEditorPanel {
       this.mindmap.render();
       this.mindmapHost.focus({ preventScroll: true });
     } else if (!this.dirty) {
-      this.setStatus(this.readOnly ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Synced');
+      this.setStatus(this.readOnly ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Saved locally');
     }
   }
 
-  setStatus(text) {
+  setStatus(text, failed = false) {
     if (!this.statusEl) return;
     const raw = String(text || '');
     const lower = raw.toLowerCase();
-    const kind = lower.startsWith('saving') ? 'saving'
+    const kind = failed ? 'error' : lower.startsWith('saving') ? 'saving'
       : lower.startsWith('read-only') || lower.startsWith('preview') ? 'readonly'
       : lower.includes('fail') || lower.includes('error') ? 'error'
-      : 'synced';
+      : 'local';
     this.statusEl.dataset.state = kind;
-    this.statusEl.title = raw || 'Synced';
-    this.statusEl.setAttribute('aria-label', raw || 'Synced');
-    this.statusEl.innerHTML = SYNC_ICONS[kind];
+    this.statusEl.title = raw || 'Saved locally';
+    this.statusEl.setAttribute('aria-label', raw || 'Saved locally');
+    if (failed) this.statusEl.textContent = raw;
+    else this.statusEl.innerHTML = SYNC_ICONS[kind];
   }
 
   markDirty() {
+    if (this.view !== 'source') this.keepSource = false;
     this.dirty = true;
     this.dirtySeq++;
     this.setStatus('Saving…');
@@ -414,70 +435,71 @@ class NoteEditorPanel {
     this.saveTimer = setTimeout(() => this.flush(), 350);
   }
 
-  flushSync() {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = null;
-    if (!this.dirty || !this.noteId) return true;
-    if (this.readOnly && this.view !== 'source') return true;
-    const md = this.currentMarkdown();
-    if (typeof api?.saveNoteSync === 'function') {
-      const res = api.saveNoteSync(this.noteId, md, this.revision);
-      if (res?.ok) {
-        if (res.id && res.id !== this.noteId) {
-          this.noteId = res.id;
-          this.onNoteIdChanged?.(res.id);
-        }
-        this.revision = res.revision;
-        this.rawContent = md;
-        this.dirty = false;
-        return true;
-      }
+  finishLabel() {
+    if (this.mindmap?.editing) this.mindmap.finishEdit(true, null, false);
+  }
+
+  acceptSave(res, md, seq) {
+    if (!res?.ok) {
+      this.setStatus(res?.error || 'Save failed', true);
       return false;
     }
-    this.flush();
-    return false;
+    if (res.id && res.id !== this.noteId) {
+      this.noteId = res.id;
+      this.onNoteIdChanged?.(res.id);
+      markEditing();
+    }
+    this.revision = res.revision;
+    if (this.dirtySeq === seq) {
+      this.rawContent = md;
+      this.dirty = false;
+      this.setStatus(res.conflict ? 'External edit kept. Saved a separate note.' : 'Saved locally');
+    }
+    return true;
+  }
+
+  flushSync() {
+    this.finishLabel();
+    clearTimeout(this.saveTimer);
+    if (!this.dirty || !this.noteId) return true;
+    if (this.saving || !api.saveNoteSync) {
+      void this.flush();
+      return false;
+    }
+    try {
+      const md = this.currentMarkdown();
+      return this.acceptSave(api.saveNoteSync(this.noteId, md, this.revision), md, this.dirtySeq);
+    } catch (err) {
+      this.setStatus(err.message, true);
+      return false;
+    }
   }
 
   async flush() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = null;
-    if (!this.dirty || !this.noteId) return true;
-    if (this.readOnly && this.view !== 'source') return true;
-    if (!this.editor && this.view !== 'source') return true;
-    if (this.saving) return true;
-    this.saving = true;
-    const seq = this.dirtySeq;
-    const targetId = this.noteId;
-    try {
-      const md = this.currentMarkdown();
-      const res = await api.saveNote(targetId, md, this.revision);
-      if (res?.ok) {
-        if (res.id && res.id !== this.noteId) {
-          this.noteId = res.id;
-          this.onNoteIdChanged?.(res.id);
-        }
-        this.revision = res.revision;
-        this.rawContent = md;
-        if (this.dirtySeq === seq) {
-          this.dirty = false;
-          this.setStatus('Saved (auto-syncing)');
-        }
-        return true;
+    while (this.dirty && this.noteId) {
+      if (!this.saving) {
+        const generation = this.generation, seq = this.dirtySeq;
+        const id = this.noteId, rev = this.revision, md = this.currentMarkdown();
+        this.saving = (async () => {
+          try {
+            const res = await api.saveNote(id, md, rev);
+            if (this.generation !== generation || this.noteId !== id) return false;
+            return this.acceptSave(res, md, seq);
+          } catch (err) {
+            this.setStatus(err.message || 'Save failed', true);
+            return false;
+          }
+        })().finally(() => { this.saving = null; });
       }
-      this.setStatus(res?.error || 'Save failed');
-      return false;
-    } catch (err) {
-      this.setStatus(err.message || 'Save failed');
-      return false;
-    } finally {
-      this.saving = false;
-      if (this.dirty && this.dirtySeq !== seq && this.noteId === targetId) {
-        this.saveTimer = setTimeout(() => this.flush(), 200);
-      }
+      if (!await this.saving) return false;
     }
+    return true;
   }
 
   destroy() {
+    this.request++;
+    this.generation++;
     clearTimeout(this.saveTimer);
     this.editor?.destroy();
     this.editor = null;
@@ -486,17 +508,30 @@ class NoteEditorPanel {
     this.richHost.innerHTML = '';
     if (this.sourceEl) { this.sourceEl.value = ''; this.sourceEl.hidden = true; }
     this.noteId = null;
+    markEditing();
     this.revision = null;
     this.rawContent = '';
     this.dirty = false;
   }
 
-  async load(noteId, { preserveView = false } = {}) {
-    if (this.noteId && this.noteId !== noteId) await this.flush();
+  async load(noteId, { preserveView = false, refresh = false } = {}) {
+    const request = ++this.request;
+    if (this.noteId === noteId && !refresh) return true;
+    if (!refresh) {
+      this.finishLabel();
+      if (!await this.flush() || request !== this.request) return false;
+    }
+    const seq = this.dirtySeq;
     const note = await api.readNote(noteId);
+    if (request !== this.request || this.dirty || this.saving || this.dirtySeq !== seq ||
+        this.editor?.view.composing || this.mindmap?.editing) return false;
+    this.generation++;
+    this.view = preserveView ? this.view : 'outline';
     this.noteId = note.id;
+    markEditing();
     this.revision = note.revision;
     this.rawContent = note.content || '';
+    this.keepSource = true;
     this.readOnly = requiresSource(this.rawContent);
     this.dirty = false;
     this.applying = true;
@@ -532,18 +567,22 @@ class NoteEditorPanel {
     } finally {
       this.applying = false;
     }
-    this.setView(preserveView ? this.view : 'outline');
-    this.setStatus(this.readOnly && this.view !== 'source' ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Synced');
+    // New source is authoritative, never serialize the previous editor into it.
+    this.setView(this.view);
+    this.setStatus(this.readOnly && this.view !== 'source' ? 'Preview (contains tables/HTML — click Edit source to edit)' : 'Saved locally');
     this.renderProperties();
     this.renderExtras();
+    return true;
   }
 
   async refreshIfClean() {
-    if (!this.noteId || this.dirty || this.saving) return;
+    if (!this.noteId || this.dirty || this.saving || this.editor?.view.composing || this.mindmap?.editing) return;
+    const id = this.noteId, seq = this.dirtySeq, req = this.request;
     try {
-      const latest = await api.readNote(this.noteId);
+      const latest = await api.readNote(id);
+      if (id !== this.noteId || seq !== this.dirtySeq || this.dirty || this.saving || req !== this.request) return;
       if (latest.revision !== this.revision) {
-        await this.load(this.noteId, { preserveView: true });
+        await this.load(id, { preserveView: true, refresh: true });
       } else {
         this.renderProperties();
         this.renderExtras();
@@ -821,6 +860,10 @@ const peekPanel = new NoteEditorPanel({
   containerEl: $('peekDrawer'),
   onNoteIdChanged: id => { activePeekId = id; },
 });
+
+function markEditing() {
+  api.markEditing?.([fullPanel.noteId, peekPanel.noteId].filter(Boolean));
+}
 
 function currentBoard() {
   return snap.boards.find(b => b.id === activeBoardId) || snap.boards[0] || null;
@@ -1164,8 +1207,21 @@ function renderBoard() {
   const titleIn = document.createElement('input');
   titleIn.className = 'boardTitleInput';
   titleIn.value = board.name;
-  titleIn.readOnly = true;
-  titleIn.tabIndex = -1;
+  titleIn.title = 'Rename board';
+  titleIn.maxLength = 80;
+  titleIn.onchange = async () => {
+    const name = titleIn.value.trim();
+    if (!name || name === board.name) { titleIn.value = board.name; return; }
+    try {
+      await api.updateBoard(board.id, { name });
+      await reloadSnapshot();
+    } catch (err) { titleIn.value = board.name; window.alert(err.message); }
+  };
+  titleIn.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') titleIn.value = board.name;
+    if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); titleIn.blur(); }
+  };
   titleIn.setAttribute('aria-label', 'Board name');
   ctx.append(titleIn);
 
@@ -1207,7 +1263,11 @@ function renderBoard() {
       if (!q) return true;
       return (it.title || '').toLowerCase().includes(q)
         || (it.preview || '').toLowerCase().includes(q)
-        || JSON.stringify(it.props || {}).toLowerCase().includes(q);
+        || (col.name || '').toLowerCase().includes(q)
+        || (board.properties || []).some(prop => {
+          const value = it.props?.[prop.id];
+          return value != null && [value].flat().some(v => optionLabel(board, prop.id, v).toLowerCase().includes(q));
+        });
     });
 
     const countEl = document.createElement('span');
@@ -1368,8 +1428,12 @@ async function promptAndCreateCard(boardId, columnId) {
 }
 
 async function showRefer(referId) {
-  await closePeek();
-  await fullPanel.flush();
+  if (activeMode === 'refer' && !referCanvas.canLeave()) return;
+  if (!await closePeek()) return;
+  fullPanel.finishLabel();
+  if (!await fullPanel.flush() || fullPanel.dirty) return;
+  if (fullPanel.noteId) fullPanel.destroy();
+  fullPanel.request++;
   activeMode = 'refer';
   if (referId) activeReferId = referId;
   else if (!activeReferId || !(snap.referBoards || []).some(b => b.id === activeReferId)) {
@@ -1392,7 +1456,11 @@ async function showRefer(referId) {
 }
 
 async function showBoard(boardId) {
-  await fullPanel.flush();
+  if (activeMode === 'refer' && !referCanvas.canLeave()) return;
+  fullPanel.finishLabel();
+  if (!await fullPanel.flush() || fullPanel.dirty) return;
+  if (fullPanel.noteId) fullPanel.destroy();
+  fullPanel.request++;
   activeMode = 'board';
   activeBoardId = boardId || currentBoard()?.id || null;
   $('referView').hidden = true;
@@ -1406,7 +1474,9 @@ async function showBoard(boardId) {
 }
 
 async function showPage(noteId) {
-  await closePeek();
+  if (activeMode === 'refer' && !referCanvas.canLeave()) return;
+  if (!await closePeek()) return;
+  if (!await fullPanel.load(noteId)) return;
   activeMode = 'page';
   activePageId = noteId;
   $('referView').hidden = true;
@@ -1417,21 +1487,24 @@ async function showPage(noteId) {
   $('pageControls').hidden = false;
   $('topContext').replaceChildren();
   renderSidebar();
-  await fullPanel.load(noteId);
+
 }
 
 async function openPeek(noteId) {
+  if (!await peekPanel.load(noteId)) return;
   activePeekId = noteId;
   $('peekDrawer').hidden = false;
-  await peekPanel.load(noteId);
 }
 
 async function closePeek() {
-  if (!activePeekId) return;
-  await peekPanel.flush();
+  if (!activePeekId) { peekPanel.request++; return true; }
+  const request = ++peekPanel.request;
+  peekPanel.finishLabel();
+  if (!await peekPanel.flush() || peekPanel.dirty || request !== peekPanel.request) return false;
   activePeekId = null;
   $('peekDrawer').hidden = true;
   peekPanel.destroy();
+  return true;
 }
 
 function renderPropertyDialog() {
@@ -1532,7 +1605,7 @@ async function reloadSnapshot() {
     renderBoard();
     if (activePeekId) {
       if (snap.items[activePeekId]) await peekPanel.refreshIfClean();
-      else await closePeek();
+      else if (!peekPanel.dirty) await closePeek();
     }
   } else if (activeMode === 'page') {
     if (activePageId && snap.items[activePageId]) {
@@ -1629,7 +1702,7 @@ $('deleteBoardBtn').onclick = async () => {
     confirmLabel: 'Delete board',
   });
   if (!ok) return;
-  await closePeek();
+  if (!await closePeek()) return;
   await api.deleteBoard(board.id);
   activeBoardId = null;
   await reloadSnapshot();
@@ -1663,13 +1736,14 @@ $('peekCloseBtn').onclick = closePeek;
 $('peekExpandBtn').onclick = () => { if (activePeekId) showPage(activePeekId); };
 $('peekPopoutBtn').onclick = async () => {
   if (!activePeekId) return;
-  await peekPanel.flush();
+  peekPanel.finishLabel();
+  if (!await peekPanel.flush() || peekPanel.dirty) return;
   await api.popoutSticky(activePeekId);
 };
 $('peekDetachBtn').onclick = async () => {
   if (!activePeekId) return;
   const id = activePeekId;
-  await closePeek();
+  if (!await closePeek()) return;
   await api.detachFromBoard(id);
   await reloadSnapshot();
 };
@@ -1679,19 +1753,21 @@ $('peekDeleteBtn').onclick = async () => {
   const title = snap.items[id]?.title || 'Untitled';
   const ok = await openConfirm({
     title: `Delete "${title}"?`,
-    message: 'This moves the note file to the Recycle Bin.',
+    message: 'This moves the note file to the Recycle Bin. Shared links remain active until you stop sharing.',
     confirmLabel: 'Delete note',
   });
   if (!ok) return;
-  await closePeek();
-  await api.deleteNote(id);
+  peekPanel.finishLabel();
+  if (!await peekPanel.flush() || peekPanel.noteId !== id || !await closePeek()) return;
+  try { await api.deleteNote(id); } catch (err) { window.alert(err.message); return; }
   await reloadSnapshot();
 };
 
 // Full Page actions
 $('fullPopoutBtn').onclick = async () => {
   if (!activePageId) return;
-  await fullPanel.flush();
+  fullPanel.finishLabel();
+  if (!await fullPanel.flush() || fullPanel.dirty) return;
   await api.popoutSticky(activePageId);
 };
 $('fullAddSubpageBtn').onclick = async () => {
@@ -1705,7 +1781,8 @@ $('fullAddSubpageBtn').onclick = async () => {
 $('fullRemoveBtn').onclick = async () => {
   if (!activePageId) return;
   const id = activePageId;
-  await fullPanel.flush();
+  fullPanel.finishLabel();
+  if (!await fullPanel.flush() || fullPanel.dirty) return;
   await api.detachFromBoard(id);
   await api.removeFromPages(id);
   await reloadSnapshot();
@@ -1717,12 +1794,13 @@ $('fullDeleteBtn').onclick = async () => {
   const title = snap.items[id]?.title || 'Untitled';
   const ok = await openConfirm({
     title: `Delete "${title}"?`,
-    message: 'This moves the note file to the Recycle Bin.',
+    message: 'This moves the note file to the Recycle Bin. Shared links remain active until you stop sharing.',
     confirmLabel: 'Delete note',
   });
   if (!ok) return;
-  await fullPanel.flush();
-  await api.deleteNote(id);
+  fullPanel.finishLabel();
+  if (!await fullPanel.flush() || fullPanel.dirty || fullPanel.noteId !== id) return;
+  try { await api.deleteNote(id); } catch (err) { window.alert(err.message); return; }
   await reloadSnapshot();
   await showBoard(activeBoardId);
 };
@@ -1750,9 +1828,9 @@ document.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('beforeunload', () => {
-  fullPanel.flushSync();
-  peekPanel.flushSync();
+window.addEventListener('beforeunload', e => {
+  const page = fullPanel.flushSync(), peek = peekPanel.flushSync();
+  if (!page || !peek || !referCanvas.canLeave()) { e.preventDefault(); e.returnValue = false; }
 });
 
 async function handleOpenTarget(target) {

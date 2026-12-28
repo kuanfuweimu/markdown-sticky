@@ -1,5 +1,19 @@
 # 开发日志
 
+## 2026-12-28 — 1.22.1
+
+### 中文
+
+按保存与冲突、功能入口、使用体验的顺序检查 40 项。工作区保存队列绑定笔记 ID 和编辑序号，回收操作先检查其他编辑器，再由系统回收。分享提交时携带期望版本，断网后按上一次成功发布的内容摘要重试。日历以内容匹配确认待提交编辑。旧版冲突副本不会再因正文相同被自动隐藏。
+
+独立审查发现聚焦时保护输入会拦住待办行增删。补丁改为先同步保存列表，再只重绘当前卡片并恢复焦点。修复旧看板删除后无法重新挂载便签、连线标签清空和弹窗快捷键冲突。验证包括隔离存储、延迟回包、模拟失败、离线重启、撤销重做与移动版构建。没有操作真实回收站或生产账号。独立分享服务需单独部署。
+
+### English
+
+The 40 checks cover draft safety and conflicts, feature access and usability. Workspace writes track note identity and edit sequence. Recycling checks open editors before calling the OS. Share updates use version preconditions and retry from the last published digest. Mobile calendar acknowledgements compare content. Existing conflict copies remain visible even if their text matches.
+
+An independent review caught a focused-input guard that suppressed task list updates. Commit changes before rebuilding the affected card and restoring focus. Detached notes can be attached again, line labels can be cleared and modal dialogs block canvas shortcuts. Tests use isolated stores, delayed replies, simulated failures, offline restart, undo and redo, and mobile builds. No live recycle or production account test was performed. Share infrastructure deploys separately.
+
 ## 2026-12-25 — v1.21.6 — Workspace 侧边栏视觉清理、Source 原地编辑与保存/鉴权加固
 
 - **侧边栏视觉与布局修复（`workspace.html`、`workspace.css`、`src/workspace.js`）**：移除 `REFER` 与 `PAGES` 叶子节点前的 `.navLeafDot` 装饰圆点；将 `#newReferBtn`、`#newBoardBtn`、`#newPageBtn` 及行内 `.navAddChild` / 看板列头 `+` 升级为 `18px` / `15px` 高对比度 SVG 加号图标与 `30px` 热区；用 `.sideBody` 统一承载三组导航并支持垂直滚动，解决看板过多时挤压 `PAGES` 与底边截断的问题；同步替换工具栏 `• ≡` 为 SVG 图标并清理工作台 `·` 分隔符。

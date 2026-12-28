@@ -320,7 +320,7 @@ export class GitHubSyncEngine {
     for (const id of ids) {
       const base = bases[id] || null;
       const local = snapshot[id] || (base ? { id, deleted: true } : null);
-      if (!base && local && !local.deleted && !local.content && !local.archived) continue;
+      if (!base && local && !local.deleted && !local.content && !local.folder && !local.archived) continue;
       if (local && (!base || !same(local, base.note))) return true;
     }
     return this.hasExtraPending();
@@ -419,6 +419,7 @@ export class GitHubSyncEngine {
         id,
         content,
         tone: Number.isFinite(meta?.tone) ? meta.tone : 100,
+        folder: meta?.folder,
         archived: !!meta?.archived,
         conflictOf: meta?.conflictOf || null,
         updated: Number.isFinite(meta?.updated) ? meta.updated : Date.now(),
@@ -486,7 +487,7 @@ export class GitHubSyncEngine {
           const remote = records.get(id) || null;
           let local = readLocal(id, false);
 
-          if (!base && !remote && local && !local.deleted && !local.content && !local.archived) continue;
+          if (!base && !remote && local && !local.deleted && !local.content && !local.folder && !local.archived) continue;
           if (!remote && base) {
             // Never interpret missing server history as deletion when a sync base already exists.
             throw new Error('Cloud history is missing; local notes are kept');
@@ -588,6 +589,7 @@ export class GitHubSyncEngine {
               id,
               title: extractTitle(sent.content),
               tone: sent.tone,
+              folder: sent.folder,
               archived: sent.archived,
               conflictOf: sent.conflictOf,
               updated: sent.updated,

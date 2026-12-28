@@ -27,20 +27,26 @@ export function createBlobShareStore() {
         const result = await get(pathname, { access: 'private', useCache: false });
         if (!result || result.statusCode !== 200 || !result.stream) return null;
         const bytes = await streamToUint8Array(result.stream);
-        return JSON.parse(new TextDecoder().decode(bytes));
+        const record = JSON.parse(new TextDecoder().decode(bytes));
+        Object.defineProperty(record, '_etag', { value: result.blob.etag });
+        return record;
       } catch (err) {
         if (err?.name === 'BlobNotFoundError' || err?.status === 404) return null;
         throw err;
       }
     },
-    async writeJson(pathname, data) {
+    async writeJson(pathname, data, previous) {
       const { put } = await blobMod();
       await put(pathname, JSON.stringify(data), {
+        ...(previous?._etag ? { ifMatch: previous._etag } : {}),
         access: 'private',
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: 'application/json',
         cacheControlMaxAge: 0,
+      }).catch(err => {
+        if (err.name === 'BlobPreconditionFailedError') throw Object.assign(new Error('conflict'), { status: 409 });
+        throw err;
       });
     },
     async deletePath(pathname) {
@@ -79,7 +85,10 @@ export function createMemoryShareStore() {
       const raw = map.get(pathname);
       return raw ? JSON.parse(raw) : null;
     },
-    async writeJson(pathname, data) {
+    async writeJson(pathname, data, previous) {
+      if (previous && map.get(pathname) !== JSON.stringify(previous)) {
+        throw Object.assign(new Error('conflict'), { status: 409 });
+      }
       map.set(pathname, JSON.stringify(data));
     },
     async deletePath(pathname) {

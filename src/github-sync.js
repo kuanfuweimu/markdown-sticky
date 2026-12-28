@@ -116,7 +116,7 @@ export class GitHubClient {
     });
     if (!res.ok && !allowStatuses.includes(res.status)) {
       if (res.status === 429) {
-        throw new Error('GitHub rate limit reached · will auto-retry shortly');
+        throw new Error('GitHub rate limit reached / will auto-retry shortly');
       }
       if (res.status === 403) {
         const retryAfter = res.headers?.get?.('retry-after');
@@ -124,7 +124,7 @@ export class GitHubClient {
         let detail = '';
         try { detail = String((await res.json())?.message || ''); } catch {}
         if (retryAfter || remaining === '0' || /rate limit|abuse|secondary/i.test(detail)) {
-          throw new Error('GitHub rate limit reached · will auto-retry shortly');
+          throw new Error('GitHub rate limit reached / will auto-retry shortly');
         }
         throw new Error('GitHub token lacks repository access');
       }
@@ -629,7 +629,11 @@ export class GitHubSyncEngine {
                   } catch {}
                 }
               }
-              const changed = await this.adapter.applyExtraFile?.(name, remoteText);
+              // Do not let a newer timestamp discard simultaneous canvas edits.
+              const incoming = name === 'workspace.json'
+                ? preserveReferEdits(this.adapter.extraFiles()?.[name], remoteText, base?.text)
+                : remoteText;
+              const changed = await this.adapter.applyExtraFile?.(name, incoming);
               if (changed) pulledAny = true;
             }
             const currentExtras = this.adapter.extraFiles() || {};
@@ -706,7 +710,7 @@ export class GitHubSyncEngine {
           message: pending
             ? 'Syncing local changes…'
             : conflicts
-              ? `Auto-synced · ${conflicts} conflict copies kept`
+              ? `Auto-synced / ${conflicts} conflict copies kept`
               : 'Auto-synced',
           conflicts,
           at: Date.now(),
@@ -720,10 +724,37 @@ export class GitHubSyncEngine {
     } catch (error) {
       const result = {
         state: 'error',
-        message: error.message || 'Offline · changes saved locally, will auto-sync',
+        message: error.message || 'Offline / changes saved locally, will auto-sync',
       };
       this.onStatus(result);
       throw error;
     }
   }
+}
+
+export function preserveReferEdits(localText, remoteText, baseText) {
+  if (!localText || !remoteText || localText === remoteText) return remoteText;
+  const local = JSON.parse(localText), remote = JSON.parse(remoteText);
+  const base = baseText ? JSON.parse(baseText) : {};
+  const shape = board => JSON.stringify([board?.name, board?.deleted, board?.parentId, board?.cards, board?.lines]);
+  for (const [id, theirs] of Object.entries(remote.referBoards || {})) {
+    const ours = local.referBoards?.[id], original = base.referBoards?.[id];
+    if (!ours || !theirs || shape(ours) === shape(theirs)) continue;
+    // A single writer wins even when device clocks disagree or a save shares a millisecond.
+    if (original && shape(theirs) === shape(original)) {
+      remote.referBoards[id] = ours;
+      continue;
+    }
+    if (original && shape(ours) === shape(original)) {
+      if ((theirs.updatedAt || 0) <= (ours.updatedAt || 0)) theirs.updatedAt = (ours.updatedAt || 0) + 1;
+      continue;
+    }
+    const loser = (theirs.updatedAt || 0) > (ours.updatedAt || 0) ? ours : theirs;
+    if (loser.deleted || !Object.keys(loser.cards || {}).length) continue;
+    const copy = { ...loser, parentId: null, name: loser.name + ' (conflict)', conflictOf: id };
+    if ([...Object.values(local.referBoards), ...Object.values(remote.referBoards)].some(b => b?.conflictOf === id && shape(b) === shape(copy))) continue;
+    copy.id = 'refer-' + crypto.randomUUID();
+    remote.referBoards[copy.id] = copy;
+  }
+  return JSON.stringify(remote);
 }

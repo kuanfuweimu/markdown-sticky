@@ -44,7 +44,7 @@ function showWorkspace(from, target = null) {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f2f2f2' : '#141414', height: 48 },
     }),
-    title: 'Workspace · MulaNotes',
+    title: 'Workspace / MulaNotes',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'workspace-preload.cjs'),
@@ -86,7 +86,7 @@ function showSchedule(from) {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f2f1ee' : '#242423', height: 48 },
     }),
-    title: 'Calendar · MulaNotes',
+    title: 'Calendar / MulaNotes',
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'schedule-preload.cjs'), contextIsolation: true,
       sandbox: true, nodeIntegration: false, spellcheck: false },
@@ -112,7 +112,7 @@ function refreshNotes() {
     for (const id of changed) share?.scheduleAutoUpdate(id);
   }
 }
-const welcome = () => `# MulaNotes\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note · **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
+const welcome = () => `# MulaNotes\n\nJust write. Headings and lists format themselves as you type.\n\n## Try lists and indenting\n\n1. Put the cursor at the end of this line and press Enter\n2. Press Tab on an item to nest it\n3. Press Shift+Tab to move it back out\n\n- [ ] Write down the most important thing for today\n- [ ] Open ⋯ and drag the tone slider to shade this note\n- [x] Everything saves automatically as .md\n\nPress Enter on an empty item to end a list.\n\n**Ctrl+N** new note / **Ctrl+S** save\n\nUse the buttons at the top right to keep a note on top or see all notes.`;
 const toneHex = tone => { const v = Math.round((100 - Math.max(0, Math.min(100, Number(tone) || 0))) * 2.55).toString(16).padStart(2, '0'); return '#' + v + v + v; };
 // Keeps a Start menu entry pointing at this copy of the app, with the AppUserModelID so pinned tiles and taskbar windows group together.
 function ensureStartMenuShortcut() {
@@ -300,7 +300,7 @@ else {
           let json;
           if (action === 'import') {
             const choice = await dialog.showOpenDialog(w, {
-              title: 'Google Calendar · Desktop app OAuth JSON', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'],
+              title: 'Google Calendar / Desktop app OAuth JSON', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'],
             });
             if (choice.canceled) return { cancelled: true };
             const file = choice.filePaths[0];
@@ -359,6 +359,10 @@ else {
         throw new Error('Invalid workspace window');
       }
       return workspaceWindow;
+    };
+    const isWorkspaceNote = id => {
+      const it = workspace?.data.items[id];
+      return it && !it.deleted && (it.boardId || it.isPage);
     };
     const findBoardByName = name => {
       const clean = typeof name === 'string' ? name.trim().toLowerCase() : '';
@@ -422,15 +426,16 @@ else {
       if (it && !it.deleted && it.boardId) workspace.detachFromBoard(noteId);
       return store.update(noteId, { folder: '' });
     };
-    const syncBoardNameToNotes = (boardId, boardName) => {
-      if (!workspace) return;
-      if (boardName) store.createFolder(boardName);
-      for (const it of Object.values(workspace.data?.items || {})) {
-        if (it && !it.deleted && it.boardId === boardId && store.meta[it.noteId]) {
-          store.update(it.noteId, { folder: boardName || '' });
-        }
-      }
-    };
+    ipcMain.handle('focus-other-editor', (e, id) => {
+      const source = workspaceWindow?.webContents === e.sender ? wsSender(e) : sender(e);
+      const sticky = windows.get(id);
+      const target = sticky && sticky !== source ? sticky : workspaceWindow?.editingIds?.includes(id) && workspaceWindow;
+      if (!target || target === source || target.isDestroyed()) return false;
+      if (target.isMinimized()) target.restore();
+      target.show();
+      target.focus();
+      return true;
+    });
     ipcMain.handle('workspace-open', (e, target) => showWorkspace(sender(e), target || null));
     ipcMain.handle('workspace-boards', e => {
       const w = sender(e);
@@ -522,26 +527,25 @@ else {
     ipcMain.handle('ws-create-board', (e, payload) => { wsSender(e); const b = workspace.createBoard(payload); if (b?.name) store.createFolder(b.name); notifyNotesChanged(); return b; });
     ipcMain.handle('ws-update-board', (e, boardId, patch) => {
       wsSender(e);
-      const updated = workspace.updateBoard(boardId, patch);
-      if (patch && typeof patch.name === 'string' && updated?.name) {
-        syncBoardNameToNotes(boardId, updated.name);
-        notifyNotesChanged();
-        cloud?.scheduleSync();
-      }
-      return updated;
-    });
-    ipcMain.handle('ws-delete-board', (e, boardId) => {
-      wsSender(e);
-      const affected = Object.values(workspace.data?.items || {})
-        .filter(it => it && !it.deleted && it.boardId === boardId)
-        .map(it => it.noteId);
-      const ok = workspace.deleteBoard(boardId);
-      for (const noteId of affected) {
-        if (store.meta[noteId]) store.update(noteId, { folder: '' });
-      }
+      if (typeof patch?.name !== 'string') return workspace.updateBoard(boardId, patch);
+      const result = workspace.changeFolder(workspace.requireBoard(boardId).name, patch.name, boardId);
       notifyNotesChanged();
       cloud?.scheduleSync();
-      return ok;
+      return result;
+    });
+    ipcMain.handle('ws-delete-board', (e, id) => {
+      wsSender(e);
+      workspace.changeFolder(workspace.requireBoard(id).name, null, id);
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return true;
+    });
+    ipcMain.handle('changeFolder', (e, name, next) => {
+      sender(e);
+      workspace.changeFolder(name, next);
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return listUnifiedFolders();
     });
     ipcMain.handle('ws-reorder-boards', (e, boardIds) => { wsSender(e); return workspace.reorderBoards(boardIds); });
     ipcMain.handle('ws-reorder-pages', (e, pageIds, parentId) => { wsSender(e); return workspace.reorderPages(pageIds, parentId); });
@@ -638,7 +642,7 @@ else {
       const w = sender(e); refreshNotes();
       if (store.meta[w.noteId]?.cloudDeleted) {
         windows.delete(w.noteId);
-        const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+        const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
         return enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
       }
       return enrichNote(store.read(w.noteId));
@@ -803,7 +807,7 @@ else {
         if (targetId === w.noteId) {
           try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
           windows.delete(targetId);
-          const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+          const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
           next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
         }
       }
@@ -820,7 +824,7 @@ else {
       let next = null;
       if (id === w.noteId) {
         windows.delete(id);
-        const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
+        const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
         next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
       }
       notifyNotesChanged();

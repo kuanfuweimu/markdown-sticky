@@ -17,9 +17,9 @@
   </header>
   <nav class="toolbar">
     <span class="formatTools"><button data-format="heading" title="Heading">H</button>
-    <button data-format="bullet" title="Bulleted list">• ≡</button><button data-format="ordered" title="Numbered list">1.</button><button data-format="task" title="To-do list">☑</button></span>
+    <button data-format="bullet" title="Bulleted list">≡</button><button data-format="ordered" title="Numbered list">1.</button><button data-format="task" title="To-do list">☑</button></span>
     <span class="mapTools" hidden><button data-map="child" title="Add child / Tab">＋ Child</button><button data-map="sibling" title="Add sibling / Enter">＋ Sibling</button><button data-map="edit" title="Rename / F2 or double-click">Rename</button><button data-map="delete" class="toolIcon" title="Delete branch / Delete" aria-label="Delete branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button></span>
-    <span class="spacer"></span><span class="mapZoomTools" hidden><button id="mapZoomOut" class="toolIcon" title="Zoom out (Ctrl+-)" aria-label="Zoom out">−</button><button id="mapFit" title="Fit map to window" aria-label="Fit map to window">Fit</button><button id="mapZoomIn" class="toolIcon" title="Zoom in (Ctrl+=)" aria-label="Zoom in">＋</button></span><button id="viewToggle" class="icon" aria-label="Mind map view" aria-pressed="false" title="Mind map / Ctrl+Shift+M"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="19" cy="19" r="2.2"/><path d="M7.2 12H16.8M7 11c4-1 4-6 9.8-6M7 13c4 1 4 6 9.8 6"/></svg></button><button id="shareBtn" class="icon" hidden aria-label="Share link" title="Share link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></button><button id="more" class="icon" aria-label="More options" title="More options">⋯</button>
+    <button id="sourceToggle" hidden>Edit source</button><span class="spacer"></span><span class="mapZoomTools" hidden><button id="mapZoomOut" class="toolIcon" title="Zoom out (Ctrl+-)" aria-label="Zoom out">−</button><button id="mapFit" title="Fit map to window" aria-label="Fit map to window">Fit</button><button id="mapZoomIn" class="toolIcon" title="Zoom in (Ctrl+=)" aria-label="Zoom in">＋</button></span><button id="viewToggle" class="icon" aria-label="Mind map view" aria-pressed="false" title="Mind map / Ctrl+Shift+M"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="19" cy="19" r="2.2"/><path d="M7.2 12H16.8M7 11c4-1 4-6 9.8-6M7 13c4 1 4 6 9.8 6"/></svg></button><button id="shareBtn" class="icon" hidden aria-label="Share link" title="Share link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></button><button id="more" class="icon" aria-label="More options" title="More options">⋯</button>
   </nav>
   <div id="folderBar" class="folderBar" hidden aria-label="Folder pages"></div>
   <div id="updateBanner" class="updateBanner" hidden role="region" aria-label="Software update">
@@ -28,7 +28,7 @@
     <button id="updateDismiss" class="icon updateClose" title="Dismiss" aria-label="Dismiss update notice">×</button>
   </div>
   <button id="calendarStrip" hidden aria-label="Edit linked Google Calendar event"><span id="calendarWhen"></span><span id="calendarSummary"></span></button>
-  <main id="editorArea"><div id="rich" class="prose"></div><div id="mindmap" tabindex="-1" aria-label="Mind map" hidden></div></main>
+  <main id="editorArea"><textarea id="noteSource" hidden spellcheck="false" aria-label="Markdown source"></textarea><div id="rich" class="prose"></div><div id="mindmap" tabindex="-1" aria-label="Mind map" hidden></div></main>
   <footer><span id="status" role="status">Loading…</span><span id="hint">Tab to indent / Enter continues lists</span></footer>
   <aside id="menu" class="popover" hidden>
     <div class="tone">
@@ -42,6 +42,11 @@
     <button id="cloudSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 20 11a4 4 0 0 1-2.5 8Z"/></svg><span>Cloud sync</span><span id="cloudLabel" class="srOnly">Not configured</span><span id="cloudStatusIcon" class="cloudStatusIcon" aria-hidden="true"></span></button>
     <div class="menuSection">
       <button id="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg><span>Open notes folder</span></button>
+      <div id="updatePreferences" hidden>
+        <button type="button" id="checkNow">Check for updates</button>
+        <label><input id="autoUpdates" type="checkbox" checked> Auto-update</label>
+      </div>
+      <button id="sourceMenu">Toggle Markdown source</button>
       <button id="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.2-2.3 3.7"/><path d="M12 17.5h.01"/></svg><span>Shortcuts &amp; help</span></button>
     </div>
     <div class="menuSection">

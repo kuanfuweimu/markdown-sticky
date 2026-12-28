@@ -62,3 +62,15 @@
   .shareProse{padding:20px 20px 88px 38px;font-size:16px}
   #shareHint{display:none}
 }
+
+dialog.decision{margin:auto;width:min(370px,90vw);max-height:82vh;box-sizing:border-box;padding:20px;color:var(--ink,CanvasText);background:var(--surface,var(--paper,Canvas));border:0;border-radius:14px;box-shadow:0 12px 56px #0004}
+dialog.decision::backdrop{background:#0005;backdrop-filter:blur(6px)}
+dialog.decision form{display:grid;gap:12px;min-width:0}
+dialog.decision :is(p,h2){margin:0;overflow-wrap:anywhere;text-wrap:pretty;line-height:1.45}
+dialog.decision h2{font-size:16px;font-weight:600}
+dialog.decision p{font-size:14px}
+dialog.decision :is(input,textarea,select){box-sizing:border-box;min-width:0;width:100%;padding:10px;border-radius:7px;font-size:16px;color:inherit;background:transparent;border:1px solid currentColor}
+dialog.decision textarea{min-height:28vh}
+dialog.decision form>div{display:flex;justify-content:flex-end;gap:10px}
+dialog.decision button{padding:8px 12px;border:0;background:transparent;color:inherit;border-radius:8px;cursor:pointer}
+dialog.decision button.primary{background:var(--ink,CanvasText);color:var(--paper,Canvas)}

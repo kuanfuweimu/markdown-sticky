@@ -1,3 +1,4 @@
+import { decide, inform, deletionError } from './decision.js';
 import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
 import { clampTone, palette, flipTone } from './tone.js';
@@ -12,6 +13,26 @@ let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, u
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
 let folders = [], activeFolderFilter = '';
 const api = window.notes;
+let editingSource = false;
+function switchSource(enabled) {
+  if (!note || !rich || !prepareClose()) return;
+  const field = $('noteSource');
+  if (enabled) {
+    if (view === 'mindmap') setView('outline');
+    editingSource = true;
+    field.value = content;
+    rich.setEditable(false);
+    updateChrome();
+    field.focus();
+  } else {
+    editingSource = false;
+    rich.destroy();
+    $('rich').replaceChildren();
+    mindmap = null;
+    renderEditor(false);
+  }
+}
+
 const refreshCalendar = calendarUI(api, () => note && { id: note.id, title: $('docTitle').value.trim() }, () => {
   dismiss($('menu'));
   return prepareClose();
@@ -79,13 +100,13 @@ function changed(md) { content = md; dirty = true; editVersion++; status('Saving
 function flush(force = false) {
   clearTimeout(saveTimer);
   if (deletingId && note && deletingId === note.id) return false;
-  if (rich?.view.composing) {
+  if (!editingSource && rich?.view.composing) {
     if (!force) { saveTimer = setTimeout(flush, 350); return false; }
     const md = rich.getMarkdown();
     if (md !== content) { content = md; dirty = true; }
   }
   if (!dirty) return true;
-  const result = api.save(content, note.revision);
+  const result = api.save(content, note.revision, note.id);
   if (result.ok) {
     dirty = false; editVersion++;
     note.id = result.id || note.id; note.revision = result.revision || note.revision;
@@ -139,7 +160,7 @@ async function readFileBytes(file) {
   });
 }
 function insertImageNodes(items, dropPos = null) {
-  if (!rich || readOnly || view === 'mindmap' || !items?.length) return;
+  if (!rich || editingSource || readOnly || view === 'mindmap' || !items?.length) return;
   const nodes = items.map(it => ({ type: 'image', attrs: { src: it.src, alt: it.alt || '' } }));
   const { selection } = rich.state;
   const chain = rich.chain().focus();
@@ -159,7 +180,7 @@ function insertImageNodes(items, dropPos = null) {
 }
 async function importImageFiles(files, dropPos = null) {
   if (!files?.length) return;
-  if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  if (!rich || editingSource || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
   if (!api.saveImage) throw new Error('Image storage is unavailable');
   const target = rich;
   const saved = [];
@@ -174,9 +195,10 @@ async function importImageFiles(files, dropPos = null) {
 function renderEditor(focus = true) {
   // The editor cannot round-trip tables, raw HTML or footnotes, so such notes are shown read-only to keep the file intact.
   readOnly = requiresSource(content);
+  if (editingSource) $('noteSource').value = content;
   applyingFile = true;
   try {
-    rich = new Editor({ element: $('rich'), extensions: richExtensions(), content, contentType: 'markdown', editable: !readOnly,
+    rich = new Editor({ element: $('rich'), extensions: richExtensions(), content, contentType: 'markdown', editable: !readOnly && !editingSource,
       editorProps: {
         attributes: { 'aria-label': 'Note', spellcheck: 'false' },
         handleDrop: (view, event, _slice, moved) => {
@@ -203,18 +225,23 @@ function renderEditor(focus = true) {
 }
 function updateChrome() {
   const map = view === 'mindmap';
-  document.querySelector('.formatTools').hidden = map; document.querySelector('.mapTools').hidden = !map;
+  $('noteSource').hidden = !editingSource;
+  $('rich').hidden = map || editingSource;
+  $('sourceToggle').textContent = editingSource ? 'Preview' : 'Edit source';
+  $('sourceToggle').hidden = !editingSource && !readOnly;
+  $('viewToggle').disabled = editingSource;
+  document.querySelector('.formatTools').hidden = map || editingSource; document.querySelector('.mapTools').hidden = !map;
   const zoomTools = document.querySelector('.mapZoomTools');
   if (zoomTools) zoomTools.hidden = !map;
   document.querySelectorAll('[data-map]').forEach(b => b.disabled = readOnly);
-  $('docTitle').readOnly = readOnly;
+  $('docTitle').readOnly = readOnly || editingSource;
   syncTitle();
   document.querySelectorAll('[data-format]').forEach(b => b.disabled = readOnly || map);
   const imgBtn = $('insertImage'); if (imgBtn) imgBtn.disabled = readOnly || map;
   $('viewToggle').setAttribute('aria-pressed', String(map)); $('viewToggle').classList.toggle('active', map);
   $('viewToggle').title = map ? 'Back to outline (Ctrl+Shift+M)' : 'Mind map (Ctrl+Shift+M)';
   $('hint').textContent = map ? (readOnly ? 'Read-only note / Wheel to zoom / Drag background to move' : 'Wheel zoom / Tab child / Enter sibling / Double-click edit')
-    : readOnly ? 'Has tables, raw HTML or footnotes: read-only to keep it intact' : 'Tab to indent / Ctrl+↑↓ to fold / Paste images';
+    : editingSource ? 'Markdown source / Preview to return' : readOnly ? 'Preview only / Choose Edit source to make changes' : 'Tab to indent / Ctrl+↑↓ to fold / Paste images';
 }
 function scheduleMap() { if (!mapFrame) mapFrame = requestAnimationFrame(() => { mapFrame = 0; if (view === 'mindmap') drawMindmap(); }); }
 let mindmap;
@@ -225,7 +252,7 @@ function drawMindmap() {
 }
 // Switching views keeps one editor and one fold state, so the outline and the map always show the same branches.
 function setView(next, pos) {
-  if (!rich) return;
+  if (!rich || editingSource) return;
   if (next === view && pos == null) return;
   view = next;
   const map = view === 'mindmap';
@@ -296,7 +323,7 @@ async function closeDialog(dialog) {
 const closeHelp = () => closeDialog($('helpDialog'));
 const closeImagePreview = () => closeDialog($('imageDialog'));
 function format(kind) {
-  if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+  if (!rich || editingSource || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
   if (kind === 'indent' || kind === 'outdent') { rich.commands.focus(); (kind === 'indent' ? indentRich : outdentRich)(rich); return; }
   const chain = rich.chain().focus();
   ({ heading: () => rich.isActive('heading') ? chain.setParagraph().run() : chain.setHeading({ level: autoHeadingLevel(rich.state) }).run(), bold: () => chain.toggleBold().run(), bullet: () => chain.toggleBulletList().run(), ordered: () => chain.toggleOrderedList().run(), task: () => chain.toggleTaskList().run() })[kind]();
@@ -456,7 +483,7 @@ function renderFolderBar() {
     return;
   }
   const pages = list.filter(n => !n.archived && (n.folder || '') === folderName);
-  if (note && !pages.some(p => p.id === note.id)) {
+  if (note && !note.archived && !pages.some(p => p.id === note.id)) {
     pages.push({ id: note.id, title: $('docTitle')?.value?.trim() || 'Untitled', created: note.created || Date.now(), folder: folderName });
   }
   pages.sort((a, b) => (a.created || 0) - (b.created || 0) || a.id.localeCompare(b.id));
@@ -525,7 +552,7 @@ function renderFolderFilters() {
     drawList();
   }));
   for (const f of folders) {
-    const count = list.filter(n => !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
+    const count = list.filter(n => !!n.archived === $('showArchived').checked && (n.folder || '') === f && searchMatches(n)).length;
     bar.append(makeChip(`${f} (${count})`, activeFolderFilter === f, () => {
       activeFolderFilter = activeFolderFilter === f ? '' : f;
       renderFolderFilters();
@@ -533,6 +560,12 @@ function renderFolderFilters() {
     }));
   }
   if (activeFolderFilter) {
+    if (api.changeFolder) {
+      const name = activeFolderFilter;
+      for (const [label, remove] of [['Rename', false], ['Delete folder', true]]) {
+        bar.append(makeChip(label, false, () => manageFolder(name, remove).catch(report)));
+      }
+    }
     bar.append(makeChip('+ Note', false, () => createPageInFolder(activeFolderFilter).catch(report), 'folderChipAdd'));
   }
   bar.append(makeChip('+ Folder', false, () => {
@@ -541,6 +574,17 @@ function renderFolderFilters() {
     form.hidden = !form.hidden;
     if (!form.hidden) $('newFolderInput')?.focus();
   }, 'folderChipAdd'));
+}
+async function manageFolder(name, remove) {
+  if (!prepareClose()) return;
+  const choice = await decide(remove ? 'Delete folder and board?' : 'Rename folder and board',
+    remove ? { accept: 'Delete folder', message: name + ' will be removed. Notes, pages and attachments will stay. Board columns and properties will no longer be shown.' }
+      : { input: name, limit: 60, accept: 'Rename' });
+  if (choice == null || !prepareClose()) return;
+  await api.changeFolder(name, remove ? null : choice);
+  activeFolderFilter = remove ? '' : choice;
+  await synchronize();
+  await refreshList();
 }
 async function assignNoteFolder(targetId, folderName) {
   if (!targetId) return;
@@ -568,6 +612,7 @@ function showNote(data, first = false) {
   if (note && note.id !== data.id && $('shareDialog')?.open) $('shareDialog').close();
   if (rich) { rich.destroy(); $('rich').replaceChildren(); }
   if (mindmap) { mindmap.editing = null; $('mindmap').replaceChildren(); mindmap.selected = null; }
+  editingSource = false;
   note = data; content = note.content; dirty = false; editVersion++;
   setTone(note.tone); $('pin').classList.toggle('active', !!note.pinned); $('pin').setAttribute('aria-pressed', String(!!note.pinned));
   view = note.view === 'mindmap' ? 'mindmap' : 'outline';
@@ -610,7 +655,9 @@ async function deleteNote(id) {
   closeCardMenu();
   dismiss($('menu'));
   const isCurrent = !!(note && id === note.id);
-  if (!window.confirm((api.platform === 'web' ? 'Delete this note from synced devices?' : 'Move this note to the Recycle Bin?') + ' Shared links remain active until you stop sharing.')) return;
+  if (!await decide(api.platform === 'web' ? 'Delete this note from synced devices?' : 'Move this note to the Recycle Bin?',
+    { message: 'Shared links remain active until you stop sharing.', accept: 'Delete' })) return;
+  if (isCurrent !== (id === note?.id)) return;
   if (isCurrent && !prepareClose()) return;
   if (isCurrent && note.id !== id) {
     status('Delete cancelled. Both versions are in All notes.', true);
@@ -620,6 +667,7 @@ async function deleteNote(id) {
   if (isCurrent) {
     rich?.setEditable(false);
     $('docTitle').disabled = true;
+    $('noteSource').disabled = true;
     $('mindmap').inert = true;
   }
   try {
@@ -627,10 +675,13 @@ async function deleteNote(id) {
     if (result?.next) showNote(result.next);
     if (isOpen($('drawer'))) await refreshList();
     status(result?.trashed ? 'Moved to Recycle Bin' : 'Note deleted');
+  } catch (err) {
+    await deletionError(api, id, err);
   } finally {
     if (isCurrent) {
-      rich?.setEditable(!readOnly);
+      rich?.setEditable(!readOnly && !editingSource);
       $('docTitle').disabled = false;
+      $('noteSource').disabled = false;
       $('mindmap').inert = false;
     }
     if (deletingId === id) deletingId = null;
@@ -662,8 +713,11 @@ async function openInNewWindow(id) {
   await api.open(id);
   dismiss($('drawer'));
 }
+function searchMatches(n) {
+  return [n.title, n.searchText ?? n.content ?? n.preview, n.folder].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase());
+}
 function drawList(animate = false) {
-  const term = $('search').value.toLowerCase();
+  const term = $('search').value.trim().toLowerCase();
   const items = list.filter(n => {
     if (!!n.archived !== $('showArchived').checked) return false;
     if (activeFolderFilter) {
@@ -671,7 +725,7 @@ function drawList(animate = false) {
     } else if (!term && n.inWorkspace && !n.archived && !(note && n.id === note.id)) {
       return false;
     }
-    return (n.title + ' ' + (n.searchText ?? n.content ?? n.preview ?? '') + ' ' + (n.folder || '')).toLowerCase().includes(term);
+    return searchMatches(n);
   });
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
@@ -708,6 +762,7 @@ function report(error) { status(error.message || String(error), true); }
 function applyUpdateState(state) {
   if (!state) return;
   updateState = state;
+  if ($('autoUpdates')) $('autoUpdates').checked = state.autoUpdate !== false;
   const banner = $('updateBanner'), text = $('updateText'), action = $('updateAction');
   if (!banner || !text || !action) return;
   const dismissed = !!state.latestVersion && state.dismissedVersion === state.latestVersion;
@@ -753,13 +808,20 @@ if ($('maximize')) bind('maximize', async () => {
   if (res && typeof res.expanded === 'boolean') applyWindowState(res);
   btn?.blur?.();
 });
+bind('sourceToggle', () => switchSource(!editingSource));
+bind('sourceMenu', () => { dismiss($('menu')); switchSource(!editingSource); });
+$('noteSource').oninput = () => {
+  if (!editingSource) return;
+  const raw = $('noteSource').value;
+  changed(content.includes('\r\n') ? raw.replace(/\n/g, '\r\n') : raw);
+};
 bind('viewToggle', () => setView(view === 'mindmap' ? 'outline' : 'mindmap'));
 if ($('mapZoomIn')) bind('mapZoomIn', () => mindmap?.zoomBy(1.2));
 if ($('mapZoomOut')) bind('mapZoomOut', () => mindmap?.zoomBy(1 / 1.2));
 if ($('mapFit')) bind('mapFit', () => mindmap?.fitToView());
 bind('theme', toggleTheme);
 // Closing finishes any open map label edit and saves whatever is on screen; only a real save error keeps the window open.
-function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
+export function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
 bind('close', () => { if (prepareClose()) return api.close(); shake($('status')); });
 bind('more', () => { closeCardMenu(); closeTitleFolderMenu(); isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')); });
 if ($('titleFolder')) bind('titleFolder', openTitleFolderMenu);
@@ -848,7 +910,7 @@ $('rich').addEventListener('dblclick', e => {
 const editorArea = $('editorArea');
 let dragDepth = 0;
 editorArea.addEventListener('dragenter', e => {
-  if (readOnly || view === 'mindmap' || !e.dataTransfer?.types?.includes('Files')) return;
+  if (editingSource || readOnly || view === 'mindmap' || !e.dataTransfer?.types?.includes('Files')) return;
   dragDepth++;
   editorArea.classList.add('drop-active');
 });
@@ -875,17 +937,40 @@ const insertImageBtn = $('insertImage');
 if (insertImageBtn) {
   insertImageBtn.onmousedown = e => e.preventDefault();
   bind('insertImage', async () => {
-    if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+    if (!rich || editingSource || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
     const target = rich;
     const items = await api.pickImage?.();
     if (target !== rich) { status('Note changed. Insert the image again.', true); return; }
     if (items?.length) insertImageNodes(items);
   });
 }
+if (api.updateCheck && api.updateSetAuto) {
+  $('updatePreferences').hidden = false;
+  $('autoUpdates').onchange = async () => {
+    const box = $('autoUpdates');
+    box.disabled = true;
+    try { applyUpdateState(await api.updateSetAuto(box.checked)); }
+    catch (error) { box.checked = !box.checked; report(error); }
+    finally { box.disabled = false; }
+  };
+  bind('checkNow', async () => {
+    const button = $('checkNow');
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    try {
+      const result = await api.updateCheck();
+      applyUpdateState(result);
+      if (result.status === 'ready' || result.status === 'available') {
+        dismiss($('menu'));
+        applyUpdateState({ ...result, dismissedVersion: null });
+      } else await inform(result.message || (result.status === 'up-to-date' ? 'MulaNotes is up to date.' : 'Update check complete.'));
+    } finally { button.disabled = false; button.textContent = 'Check for updates'; }
+  });
+}
 bind('updateAction', handleUpdatePrimaryAction);
 bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s)));
 $('helpDialog').addEventListener('cancel', e => { e.preventDefault(); closeHelp(); });
-$('search').oninput = () => drawList(); $('showArchived').onchange = () => refreshList(true).catch(report);
+$('search').oninput = () => { renderFolderFilters(); drawList(); }; $('showArchived').onchange = () => refreshList(true).catch(report);
 const applyNotesLayout = mode => {
   const isList = mode !== 'grid';
   $('noteList')?.classList.toggle('list-view', isList);
@@ -911,7 +996,7 @@ function syncTitle() {
   if (activeTab) activeTab.textContent = input.value.trim() || 'Untitled';
 }
 function setTitle(text) {
-  if (!rich || readOnly) return;
+  if (!rich || readOnly || editingSource) return;
   text = text.replace(/\s+/g, ' ').trim();
   const head = titleNode(), { state } = rich, tr = state.tr;
   if (head) {
@@ -969,6 +1054,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog.decision[open]')) return;
   if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open || $('workspaceDialog')?.open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
@@ -1090,7 +1176,7 @@ if (cloudButton && api.cloudStatus) {
     }
     if ($('cloudEditRepo')) $('cloudEditRepo').hidden = !api.cloudConfigure || !cloudStatus.configured;
     if ($('cloudPairStart')) $('cloudPairStart').hidden = !api.cloudPair || !cloudStatus.configured || isGitHub;
-    if ($('cloudPairInput')) $('cloudPairInput').hidden = !api.cloudPairDevice || cloudStatus.configured;
+    if ($('cloudPairInput')) $('cloudPairInput').hidden = !api.cloudPairDevice || cloudStatus.configured || isGitHub;
     if ($('cloudDisconnect')) $('cloudDisconnect').hidden = !api.cloudDisconnect || !cloudStatus.configured;
     if ($('cloudDevices')) $('cloudDevices').hidden = !api.cloudDevices || !cloudStatus.configured || isGitHub;
     if ($('cloudConfigSave')) $('cloudConfigSave').disabled = cloudBusy;
@@ -1100,7 +1186,8 @@ if (cloudButton && api.cloudStatus) {
         ? 'Notes and images sync automatically to your private GitHub repository whenever you edit. Conflicting edits are preserved as separate copies.'
         : 'Notes and images sync automatically to your private cloud whenever you edit. Conflicting edits are kept as separate notes.')
       : isWeb
-        ? 'Connect your private GitHub repository (same repo as desktop), or Pair with your computer to sync automatically.'
+        ? (api.cloudPairDevice && !isGitHub ? 'Pair with your computer using a compatible pairing server, or connect your private GitHub repository.'
+          : 'Connect the same private GitHub repository and branch as your computer. Use a token with read and write access to repository contents.')
         : 'Connect a private GitHub repository to automatically sync all notes and images across sessions with full version history.';
   };
 

@@ -50,6 +50,17 @@ export class BrowserStore {
     const local = JSON.parse(this.storage.getItem('markdown-sticky:folders') || '[]');
     return [...new Set([...local, ...this.list().map(n => n.folder)].filter(Boolean))];
   }
+  listFolders() { return this.folders(); }
+  replaceFolder(name, next, ids) {
+    const folders = new Set(this.folders().filter(f => f !== name));
+    if (next) folders.add(next);
+    for (const id of ids) {
+      const n = this.read(id);
+      if (n && !n.deleted) this.apply({ ...n, folder: next, updated: Date.now() });
+    }
+    this.storage.setItem('markdown-sticky:folders', JSON.stringify([...folders]));
+    this.notify();
+  }
   createFolder(name) {
     const folders = new Set(this.folders());
     const clean = String(name || '').trim().slice(0, 60);

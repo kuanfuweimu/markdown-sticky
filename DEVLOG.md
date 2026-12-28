@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-28 — 1.23.0
+
+延续 1.22.5 的文件夹与看板逻辑和 1.22.2 的工具栏。桌面与移动端共享画布操作，按同步基线识别冲突，链接预览只写回匹配的地址。隔离用例覆盖源码换行、文件夹移除、页面循环、画布冲突、时钟偏差和重载。未执行真机触控或真实账户写入。
+
+Builds on the 1.22.5 folder and board model and the 1.22.2 toolbar. Desktop and mobile share canvas operations. Sync compares the common base, and preview responses must match the current URL. Isolated tests cover line endings, folder removal, page cycles, competing canvas edits, clock skew and reloads. Physical touch input and live account writes were outside these tests.
+
 ## 2026-12-28 — 1.22.1
 
 ### 中文

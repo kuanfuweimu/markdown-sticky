@@ -237,6 +237,22 @@ class NoteStore {
     }
     return [...set];
   }
+  replaceFolder(name, next, ids) {
+    const folders = new Set(this.folders.filter(f => f !== name));
+    if (next) folders.add(next);
+    const meta = { ...this.meta };
+    for (const id of ids) {
+      if (!meta[id]) continue;
+      meta[id] = { ...meta[id], updated: Date.now() };
+      if (next) meta[id].folder = next;
+      else delete meta[id].folder;
+    }
+    this.atomic(this.index, JSON.stringify(meta, null, 2));
+    this.meta = meta;
+    const names = [...folders];
+    this.atomic(this.foldersFile, JSON.stringify({ folders: names }, null, 2));
+    this.folders = names;
+  }
   createFolder(name) {
     const clean = String(name || '').trim().slice(0, 60);
     if (!clean) return this.listFolders();

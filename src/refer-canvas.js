@@ -1,3 +1,4 @@
+import { decide, inform } from './decision.js';
 import { resolveImageSrc } from './editors.js';
 
 const ZOOM_MIN = 0.2;
@@ -342,7 +343,7 @@ export class ReferCanvas {
     if (!this.connectMode) this.connectFromId = null;
     this.rootEl.classList.toggle('connect-mode', this.connectMode);
     this.dockEl?.querySelector('[data-refer-tool="line"]')?.classList.toggle('active', this.connectMode);
-    this.setStatus(this.connectMode ? 'Line mode · Click source card then target card (Esc to exit)' : '');
+    this.setStatus(this.connectMode ? 'Line mode / Click source card then target card (Esc to exit)' : '');
     this.renderSelectionClasses();
   }
 
@@ -463,11 +464,11 @@ export class ReferCanvas {
     if (!this.board || !urls.length) return;
     const pt = at || this.centerWorldPoint();
     this.pushUndoSnapshot();
-    const created = [];
+    const created = [], boardId = this.board.id;
     for (let i = 0; i < urls.length; i++) {
       const url = urls[i];
       const info = fallbackUrlInfo(url);
-      const card = await this.api.referCreateCard(this.board.id, {
+      const card = await this.api.referCreateCard(boardId, {
         type: 'link',
         x: pt.x + i * 320,
         y: pt.y,
@@ -484,32 +485,36 @@ export class ReferCanvas {
     await this.onMutated?.();
     this.setStatus(`Fetching preview for ${created.length} link${created.length > 1 ? 's' : ''}…`);
 
+    for (const item of created) this.refreshLink(boardId, item.cardId, item.url).catch(err => this.setStatus(err.message));
+  }
+
+  async refreshLink(boardId, cardId, url) {
+    const safe = isSafePublicUrl(url);
+    if (!safe) throw Error('Enter a public HTTP or HTTPS URL.');
+    const result = await this.api.fetchLinkPreview(safe).catch(() => null);
+    const info = fallbackUrlInfo(safe);
+    const preview = result?.ok && result.preview;
+    const patch = preview ? {
+      status: 'ready', host: preview.host || info.host, siteName: preview.siteName || '',
+      title: preview.title || info.title, description: preview.description || '', imageSrc: preview.imageSrc || preview.imageDataUrl || '',
+    } : { status: 'fallback' };
+    await this.api.referUpdateCards(boardId, { [cardId]: { ...patch, expectedUrl: url } });
+    await this.onMutated?.();
+    if (this.board?.id === boardId) this.setStatus(preview ? '' : 'Preview unavailable. Use Retry preview to try again.');
+  }
+
+  async changeLink(card) {
     const boardId = this.board.id;
-    for (const item of created) {
-      this.api.fetchLinkPreview?.(item.url).then(async res => {
-        if (!res?.ok || !res.preview) {
-          await this.api.referUpdateCards(boardId, { [item.cardId]: { status: 'fallback' } });
-        } else {
-          const p = res.preview;
-          await this.api.referUpdateCards(boardId, {
-            [item.cardId]: {
-              status: 'ready',
-              host: p.siteName ? `${p.siteName} · ${p.host}` : p.host || item.host,
-              siteName: p.siteName || '',
-              title: p.title || undefined,
-              description: p.description || undefined,
-              imageSrc: p.imageSrc || p.imageDataUrl || '',
-            },
-          });
-        }
-        await this.onMutated?.();
-        this.setStatus('');
-      }).catch(async () => {
-        await this.api.referUpdateCards(boardId, { [item.cardId]: { status: 'fallback' } }).catch(() => {});
-        await this.onMutated?.();
-        this.setStatus('');
-      });
-    }
+    const raw = await decide('Edit link URL', { input: card.url, limit: 2048, accept: 'Save' });
+    if (!raw || this.board?.id !== boardId) return;
+    const url = isSafePublicUrl(raw);
+    if (!url) throw Error('Enter a public HTTP or HTTPS URL.');
+    this.pushUndoSnapshot();
+    const info = fallbackUrlInfo(url);
+    await this.api.referUpdateCards(boardId, { [card.id]: { url, expectedUrl: card.url, host: info.host,
+      title: info.title, status: 'loading', description: '', siteName: '', imageSrc: '' } });
+    await this.onMutated?.();
+    await this.refreshLink(boardId, card.id, url);
   }
 
   async importImageFiles(files, at = null) {
@@ -599,6 +604,18 @@ export class ReferCanvas {
     if (!this.contextMenuEl) return;
     const items = [];
     if (card) {
+      const boardId = this.board.id;
+      items.push({ label: 'Card color', run: async () => {
+        const tint = await decide('Card color', { options: [['clear','Default'], ['#bd8e58','Amber'], ['#8b82bb','Violet'], ['#6b9c7a','Green'], ['#b96872','Rose']], accept: 'Apply' });
+        if (!tint || this.board?.id !== boardId) return;
+        this.pushUndoSnapshot();
+        await this.api.referUpdateCards(boardId, { [card.id]: { tint: tint === 'clear' ? '' : tint } });
+        await this.onMutated?.();
+      } });
+      if (card.type === 'link') {
+        items.push({ label: 'Edit URL', run: () => this.changeLink(card) });
+        items.push({ label: 'Retry preview', run: () => this.refreshLink(boardId, card.id, card.url) });
+      }
       if (card.type === 'link' && isSafePublicUrl(card.url)) {
         items.push({ label: 'Open Link', run: () => this.api.external?.(card.url) });
       }
@@ -657,7 +674,7 @@ export class ReferCanvas {
       btn.textContent = item.label;
       btn.addEventListener('click', () => {
         this.hideContextMenu();
-        item.run();
+        Promise.resolve().then(item.run).catch(err => inform(err.message));
       });
       this.contextMenuEl.appendChild(btn);
     }
@@ -748,11 +765,24 @@ export class ReferCanvas {
         g.appendChild(text);
       }
 
+      const hint = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+      hint.textContent = 'Double-click to edit label / Right-click for line style';
+      g.append(hint);
       g.addEventListener('pointerdown', e => {
         e.stopPropagation();
         this.selection.clear();
         this.selectedLineId = line.id;
         this.renderSelectionClasses();
+      });
+      g.addEventListener('contextmenu', async e => {
+        e.stopPropagation();
+        e.preventDefault();
+        const boardId = this.board.id;
+        const style = await decide('Connection style', { input: line.style || 'solid', options: [['solid','Solid'], ['dashed','Dashed']], accept: 'Apply' });
+        if (!style || this.board?.id !== boardId) return;
+        this.pushUndoSnapshot();
+        await this.api.referUpdateLine(boardId, line.id, { style });
+        await this.onMutated?.();
       });
       g.addEventListener('dblclick', async e => {
         e.stopPropagation();
@@ -1269,6 +1299,15 @@ export class ReferCanvas {
     return { dx: bestDx, dy: bestDy, guides };
   }
 
+  insertionIndex(columnId, cardId, clientY) {
+    const ids = (this.board.cards[columnId]?.cardIds || []).filter(id => id !== cardId);
+    const index = ids.findIndex(id => {
+      const rect = this.cardEls.get(id)?.getBoundingClientRect();
+      return rect && clientY < rect.top + rect.height / 2;
+    });
+    return index < 0 ? ids.length : index;
+  }
+
   findColumnAtPoint(clientX, clientY, excludeIds) {
     for (const card of Object.values(this.board?.cards || {})) {
       if (!card || card.type !== 'column' || excludeIds.has(card.id)) continue;
@@ -1468,6 +1507,7 @@ export class ReferCanvas {
           await this.api.referMoveToColumn(this.board.id, {
             cardId: single.id,
             columnId: d.hoverColumnId || null,
+            index: this.insertionIndex(d.hoverColumnId, single.id, e.clientY),
             x: dropPt.x,
             y: dropPt.y,
           });

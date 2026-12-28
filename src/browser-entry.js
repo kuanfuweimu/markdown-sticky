@@ -8,13 +8,14 @@ import { GitHubClient, GitHubSyncEngine, normalizeRepo, normalizeBranch } from '
 import { ShareClient } from './share-client.js';
 import { normalizeBaseUrl } from './share-protocol.js';
 const store = new BrowserStore(localStorage), assets = new BrowserAssets(indexedDB);
-let active, engine, timer, mobileViews, workspace, calendar, cloudState = { state: 'disabled', message: 'Pair with your computer to sync' };
+let active, engine, timer, mobileViews, workspace, calendar, cloudState = { state: 'disabled', message: 'Set up Cloud sync on this device' };
 const statusListeners = new Set();
 const shareAutoTimers = new Map();
 const deviceToken = () => localStorage.getItem('markdown-sticky:device-token');
 const ghRepo = () => localStorage.getItem('markdown-sticky:gh-repo') || '';
 const ghBranch = () => localStorage.getItem('markdown-sticky:gh-branch') || 'main';
 const ghToken = () => localStorage.getItem('markdown-sticky:gh-token') || '';
+const supportsPairing = !location.hostname.endsWith('.github.io');
 const hasGitHub = () => !!(ghRepo() && ghToken());
 const enabled = () => !!deviceToken() || hasGitHub();
 const currentCloudStatus = () => hasGitHub()
@@ -64,11 +65,12 @@ function scheduleShareAutoUpdate(id, delay = 2000) {
   }, delay);
   shareAutoTimers.set(id, t);
 }
+const folderList = () => [...new Set([...workspace.activeBoards().map(b => b.name), ...store.folders()])];
 const current = () => {
-  const n = store.read(active); if (n && !n.deleted) return n;
+  const n = store.read(active); if (n && !n.deleted) return workspace.noteInfo(n);
   const all = store.list().filter(item => !item.archived);
-  active = (all.find(item => !workspace?.isInWorkspace(item.id)) || all[0] || store.create()).id;
-  return store.read(active);
+  active = (all.find(item => !workspace?.isInWorkspace(item.id)) || store.create()).id;
+  return workspace.noteInfo(store.read(active));
 };
 function select(id) { active = id; localStorage.setItem('markdown-sticky:active', id); return current(); }
 function pick(accept, multiple = false) {
@@ -133,11 +135,12 @@ async function start() {
     localStorage.setItem('markdown-sticky:gh-token', finalToken);
     navigator.storage?.persist?.().catch(() => {});
     configureEngine();
-    state({ state: 'syncing', message: 'Connected · downloading notes…' });
+    state({ state: 'syncing', message: 'Connected / downloading notes…' });
     engine.sync().catch(error => state({ state: 'error', message: error.message || 'Sync failed' }));
     return currentCloudStatus();
   };
   const pairDevice = async raw => {
+    if (!supportsPairing || hasGitHub()) throw Error('Use the same private GitHub repository and branch as your computer.');
     let code = raw.trim();
     if (code.startsWith('https://')) { const url = new URL(code); if (url.origin !== location.origin) throw Error('Use a pairing link for this site'); code = new URLSearchParams(url.hash.slice(1)).get('pair') || ''; }
     if (!/^[a-f0-9]{64}$/.test(code)) throw Error('Paste the pairing code or link from your computer');
@@ -148,7 +151,7 @@ async function start() {
     localStorage.setItem('markdown-sticky:device-token', data.token);
     navigator.storage?.persist?.().catch(() => {});
     configureEngine();
-    state({ state: 'pending', message: 'Paired · syncing your notes' }); await engine.sync();
+    state({ state: 'pending', message: 'Paired / syncing your notes' }); await engine.sync();
   };
   const incomingPair = new URLSearchParams(location.hash.slice(1)).get('pair');
   if (incomingPair) history.replaceState(null, '', location.pathname + location.search);
@@ -159,15 +162,16 @@ async function start() {
   window.notes = {
     platform: 'web', resolveImage: name => assets.urls.get(name) || '',
     load: async () => current(),
-    list: async () => store.list().map(n => ({ ...n, inWorkspace: workspace.isInWorkspace(n.id) })),
-    save: (content, revision) => { try { const r = store.save(active, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
-    folders: async () => store.folders(),
-    createFolder: async name => store.createFolder(name),
-    meta: async (patch, id = active) => { const n = store.update(id, patch); schedule(); if (patch && 'tone' in patch) scheduleShareAutoUpdate(id); return n; },
-    new: async opts => { const n = store.create('', opts?.folder); select(n.id); schedule(); return n; },
+    list: async () => store.list().map(n => ({ ...workspace.noteInfo(n), inWorkspace: workspace.isInWorkspace(n.id) })),
+    save: (content, revision, id = active) => { try { if (id !== active) throw Error('Note changed. Keep this draft open.'); const r = store.save(id, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
+    folders: async () => folderList(),
+    createFolder: async name => { workspace.ensureFolder(name); return folderList(); },
+    changeFolder: async (name, next) => { workspace.changeFolder(name, next); schedule(); return folderList(); },
+    meta: async (patch, id = active) => { const n = 'folder' in patch ? workspace.setFolder(id, patch.folder) : store.update(id, patch); schedule(); if (patch && 'tone' in patch) scheduleShareAutoUpdate(id); return n; },
+    new: async opts => { const n = store.create('', opts?.folder); if (opts?.folder) workspace.setFolder(n.id, opts.folder); schedule(); return select(n.id); },
     switch: async id => { if (store.read(id)?.archived) store.update(id, { archived: false }); schedule(); return select(id); },
     onChanged: fn => store.onChanged(fn),
-    archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select(store.list().find(n => !n.archived)?.id || store.create().id) : null; schedule(); return { next }; },
+    archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select(store.list().find(n => !n.archived && !workspace.isInWorkspace(n.id))?.id || store.create().id) : null; schedule(); return { next }; },
     delete: async (id = active) => { store.remove(id); workspace.onNoteDeleted(id); const next = id === active ? current() : null; schedule(); return { next }; },
     showWorkspace: async (target = null) => { mobileViews?.openTab('board', target); },
     showSchedule: async () => { mobileViews?.openTab('calendar'); },
@@ -194,7 +198,7 @@ async function start() {
     cloudStatus: async () => currentCloudStatus(),
     cloudConfigure: configureGitHub,
     cloudOpen: async () => { const u = currentCloudStatus().url; if (u && /^https:\/\//.test(u)) window.open(u, '_blank', 'noopener,noreferrer'); },
-    cloudPairDevice: pairDevice,
+    cloudPairDevice: supportsPairing ? pairDevice : undefined,
     cloudDisconnect: async () => {
       clearTimeout(timer);
       if (engine?.running) await engine.running.catch(() => {});
@@ -203,7 +207,7 @@ async function start() {
       localStorage.removeItem('markdown-sticky:gh-branch');
       localStorage.removeItem('markdown-sticky:gh-token');
       configureEngine();
-      state({ state: 'disabled', message: 'Disconnected · local notes kept' });
+      state({ state: 'disabled', message: 'Disconnected / local notes kept' });
     },
     onCloud: fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     shareStatus: async () => {
@@ -279,12 +283,14 @@ async function start() {
   window.addEventListener('online', () => { schedule(); resumeShares(); });
   window.addEventListener('focus', schedule);
   setInterval(() => { if (enabled() && document.visibilityState === 'visible') engine.sync().catch(() => {}); }, 15000);
-  await import('./renderer.js');
+  const { prepareClose } = await import('./renderer.js');
   mobileViews = initMobileViews({
     workspace,
     calendar,
     store,
+    prepareClose,
     openNote: id => {
+      if (!prepareClose()) return;
       if (store.read(id)?.archived) store.update(id, { archived: false });
       const data = select(id);
       window.dispatchEvent(new CustomEvent('mulanotes:open-note', { detail: data }));
@@ -302,7 +308,10 @@ async function start() {
     navigator.serviceWorker.addEventListener?.('controllerchange', () => {
       if (!hadController || reloadingForUpdate) return;
       reloadingForUpdate = true;
-      try { window.dispatchEvent(new Event('pagehide')); } catch {}
+      if (!prepareClose() || document.querySelector('dialog[open]')) {
+        reloadingForUpdate = false;
+        return;
+      }
       location.reload();
     });
     const checkSwUpdate = () => { swReg?.update?.().catch(() => {}); };

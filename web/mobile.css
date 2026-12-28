@@ -598,3 +598,13 @@
   .mobile-app .prose{padding:32px 48px 96px}
   .mKanbanCol{width:310px;flex-basis:310px}
 }
+
+#mReferStage:not([hidden]){display:flex;flex-direction:column;min-height:0;flex:1}
+#mReferStage .mSubBar{overflow:auto;flex:none;white-space:nowrap}
+#mReferStage .mSubBar>*{flex:none;max-width:48vw;padding:8px}
+.mReferScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+.mReferCanvas{position:relative;min-height:100%;min-width:100%}
+.mReferCard{display:grid;width:100%;text-align:left;gap:7px;margin:0 0 10px;padding:16px;background:var(--paper);color:var(--ink);box-shadow:0 2px 10px #0002;white-space:pre-wrap;overflow-wrap:anywhere}
+.mReferCard span{max-height:160px;overflow:auto}
+.mReferCard img{width:100%;max-height:200px;object-fit:contain}
+.mReferLine{position:absolute;transform-origin:left top;border-top:2px solid currentColor;opacity:.6;pointer-events:none;text-align:center}

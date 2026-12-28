@@ -1,3 +1,4 @@
+import operations from '../workspace-actions.cjs';
 const STORAGE_KEY = 'markdown-sticky:workspace';
 const PROP_TYPES = new Set(['select', 'multi_select', 'date', 'text', 'checkbox']);
 
@@ -48,8 +49,9 @@ function emptyData() {
   return { schema: 1, updatedAt: 0, boards: {}, items: {}, referBoards: {} };
 }
 
-export class BrowserWorkspace {
+export class BrowserWorkspace extends operations.WorkspaceActions {
   constructor(storage, store, { uuid = () => crypto.randomUUID(), onDirty = () => {} } = {}) {
+    super();
     this.storage = storage;
     this.store = store;
     this.uuid = uuid;
@@ -72,8 +74,9 @@ export class BrowserWorkspace {
             referBoards: parsed.referBoards && typeof parsed.referBoards === 'object' ? parsed.referBoards : {},
           };
         }
+        throw Error('Invalid workspace');
       }
-    } catch {}
+    } catch { throw Error('Cannot read the workspace. Local data was left unchanged.'); }
     return emptyData();
   }
 
@@ -87,7 +90,8 @@ export class BrowserWorkspace {
 
   commit(notify = true, dirty = true) {
     this.data.updatedAt = Date.now();
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    try { this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data)); }
+    catch (err) { this.data = this.load(); throw err; }
     if (notify) this.notify();
     if (dirty) this.onDirty();
   }
@@ -128,6 +132,30 @@ export class BrowserWorkspace {
     }
     board.groupBy = prop.id;
     return prop;
+  }
+
+  noteInfo(n) {
+    const it = this.data.items[n.id];
+    const b = it && !it.deleted && this.data.boards[it.boardId];
+    return b && !b.deleted ? { ...n, folder: b.name, boardName: b.name, boardId: b.id } : n;
+  }
+
+  ensureFolder(name) {
+    const key = name.trim().slice(0, 60);
+    if (!key) throw Error('Enter a folder name.');
+    const board = this.activeBoards().find(b => b.name.toLowerCase() === key.toLowerCase());
+    return board || this.createBoard({ name: key });
+  }
+
+  setFolder(id, name) {
+    if (!name?.trim()) {
+      if (!this.detachFromBoard(id)) this.store.update(id, { folder: '' });
+    } else {
+      const b = this.ensureFolder(name);
+      if (this.data.items[id]?.boardId !== b.id || this.data.items[id]?.deleted) this.attachNoteToBoard(id, b.id);
+      else this.store.update(id, { folder: b.name });
+    }
+    return this.noteInfo(this.store.read(id));
   }
 
   isInWorkspace(noteId) {
@@ -190,7 +218,8 @@ export class BrowserWorkspace {
       .filter(n => !n.archived && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 
-    return { boards, items: activeItems, pages, unassignedNotes };
+    const referBoards = this.activeReferBoards().map(b => ({ ...b, cards: b.cards || {}, lines: b.lines || {} }));
+    return { boards, items: activeItems, pages, unassignedNotes, referBoards };
   }
 
   createBoard({ name = 'New Board', icon = '▦' } = {}) {
@@ -293,7 +322,7 @@ export class BrowserWorkspace {
     const gp = this.groupProp(b);
     const targetCol = (gp.options || []).some(o => o.id === columnId) ? columnId : gp.options[0]?.id;
     const initialMd = title.trim() ? `# ${title.trim()}\n\n` : '';
-    const note = this.store.create(initialMd);
+    const note = this.store.create(initialMd, b.name);
     const now = Date.now();
     this.data.items[note.id] = {
       noteId: note.id,
@@ -347,6 +376,7 @@ export class BrowserWorkspace {
     b.cardOrder[targetCol] = [noteId, ...(b.cardOrder[targetCol] || [])];
     b.updatedAt = now;
     this.commit();
+    this.store.update(noteId, { folder: b.name });
     return this.data.items[noteId];
   }
 
@@ -365,6 +395,7 @@ export class BrowserWorkspace {
     if (!item.isPage) item.deleted = true;
     item.updatedAt = now;
     this.commit();
+    this.store.update(noteId, { folder: '' });
     return true;
   }
 
@@ -539,12 +570,15 @@ export class BrowserWorkspace {
     if (!remote || typeof remote !== 'object' || !remote.boards || !remote.items) return false;
     let changed = false;
 
+    const retired = new Set();
     for (const [id, rBoard] of Object.entries(remote.boards)) {
       if (!rBoard || typeof rBoard !== 'object') continue;
       const local = this.data.boards[id];
       const rTs = Number.isFinite(rBoard.updatedAt) ? rBoard.updatedAt : 1;
       const lTs = Number.isFinite(local?.updatedAt) ? local.updatedAt : 0;
       if (!local || rTs > lTs) {
+        if (local && !local.deleted && (rBoard.deleted || local.name !== rBoard.name)
+            && Array.isArray(rBoard.formerNames) && rBoard.formerNames.includes(local.name)) retired.add(local.name);
         this.data.boards[id] = rBoard;
         changed = true;
       }
@@ -579,8 +613,10 @@ export class BrowserWorkspace {
     if (Number.isFinite(remote.updatedAt) && remote.updatedAt > (this.data.updatedAt || 0)) {
       this.data.updatedAt = remote.updatedAt;
     }
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    try { this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data)); }
+    catch (err) { this.data = this.load(); throw err; }
     this.notify();
+    this.retireFolderNames(retired);
     return true;
   }
 }

@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.23.0 — 2026-12-28
+
+- 手机可编辑 Refer 画布和管理看板、页面。两端同时修改画布时保留冲突副本。文件夹可以改名或移除，笔记和页面保留。桌面便签和手机支持编辑 Markdown 原文。
+- 桌面增加检查更新、自动更新开关和定位另一编辑窗口的入口。Refer 支持卡片配色、虚线、列内排序、修改链接和重试预览。
+- 统一筛选、操作确认、分享页用语和只读提示。按服务能力显示登录编辑和设备配对入口。
+
+- Edit Refer canvases and manage boards and pages on mobile. Concurrent canvas edits retain a conflict copy. Rename or remove folders while keeping notes and pages. Edit Markdown source on desktop and mobile.
+- Check for updates, control automatic updates or locate another editor on desktop. Refer adds card colors, dashed lines, column ordering, URL editing and preview retries.
+- Filters, confirmations, share copy and read-only guidance are more consistent. Sign-in and pairing appear on compatible services.
+
 ## 1.22.1 — 2026-12-28
 
 ### 中文

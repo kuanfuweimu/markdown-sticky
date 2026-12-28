@@ -253,7 +253,7 @@ export class MindmapView {
       if (canFold) el.setAttribute('aria-expanded', String(!it.collapsed));
       el.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;min-height:${it.h}px;--i:${Math.min(i, 30)}`;
       if (it.lines > 1) el.classList.add('wrap');
-      el.title = (n.text || n.label) + (ro ? '' : '\nDouble-click or F2 to edit · Drag to move');
+      el.title = (n.text || n.label) + (ro ? '' : '\nDouble-click or F2 to edit / Drag to move');
       if (n.checked != null) {
         const c = d.createElement('span'); c.className = 'mm-check'; c.setAttribute('role', 'checkbox'); c.setAttribute('aria-checked', String(n.checked)); c.title = n.checked ? 'Mark not done' : 'Mark done';
         el.append(c);

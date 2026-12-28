@@ -1,3 +1,4 @@
+import { decide } from './decision.js';
 import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource } from './editors.js';
 import { clampTone, palette, flipTone } from './tone.js';
@@ -46,7 +47,7 @@ let snapshotTitle = 'Shared note';
 let noteRequiresSource = false;
 let mapFrame = 0;
 
-let authConfig = { googleEnabled: false, googleClientId: '', keyAuthEnabled: true, signedIn: false, user: null };
+let authConfig = { googleEnabled: false, googleClientId: '', keyAuthEnabled: false, signedIn: false, user: null };
 let editMode = false;
 let dirty = false;
 let saving = false;
@@ -102,13 +103,13 @@ function updateFoldButton() {
 
 function updateAuthUI() {
   const signedIn = Boolean(authConfig.signedIn && authConfig.user);
-  if ($('shareSignInBtn')) $('shareSignInBtn').hidden = signedIn;
+  if ($('shareSignInBtn')) $('shareSignInBtn').hidden = signedIn || !(authConfig.keyAuthEnabled || authConfig.googleEnabled);
   if ($('shareUserBadge')) $('shareUserBadge').hidden = !signedIn;
   if ($('shareEditToggle')) $('shareEditToggle').hidden = !signedIn || noteRequiresSource;
   if ($('shareSaveBtn')) {
     $('shareSaveBtn').hidden = !signedIn || !editMode;
     $('shareSaveBtn').disabled = saving || !dirty;
-    $('shareSaveBtn').textContent = saving ? '保存中…' : dirty ? '保存' : '已保存';
+    $('shareSaveBtn').textContent = saving ? 'Saving…' : dirty ? 'Save' : 'Saved';
   }
   if ($('shareSignOutBtn')) $('shareSignOutBtn').hidden = !signedIn;
 
@@ -126,7 +127,7 @@ function updateAuthUI() {
     }
   }
   if ($('shareEditToggle')) {
-    $('shareEditToggle').textContent = editMode ? '只读预览' : '编辑';
+    $('shareEditToggle').textContent = editMode ? 'Preview' : 'Edit';
     $('shareEditToggle').classList.toggle('editing', editMode);
   }
   if ($('rich')) $('rich').classList.toggle('is-editing', editMode);
@@ -143,8 +144,8 @@ function updateChrome() {
   $('rich').hidden = map;
   $('mindmap').hidden = !map;
   $('shareHint').textContent = editMode
-    ? (map ? '编辑模式 / 双击节点改名 / Tab 新增子节点 / Ctrl+S 保存' : '编辑模式 / Ctrl+S 保存到云端 / Ctrl+Click 打开链接')
-    : (map ? '滚轮缩放 / 拖拽画布平移 / 点击节点角标折叠' : '切换 Outline / Mind Map — 点击左侧箭头折叠分支');
+    ? (map ? 'Double-click to rename / Tab to add a child / Ctrl+S to save' : 'Ctrl+S to save / Ctrl+Click to open a link')
+    : (map ? 'Scroll to zoom / Drag to pan / Select branches to fold' : 'Use the arrows to fold branches');
   updateFoldButton();
   updateAuthUI();
 }
@@ -158,7 +159,7 @@ function setEditMode(next) {
     if (el) el.setAttribute('aria-readonly', String(!editMode));
   }
   if (view === 'mindmap') drawMindmap();
-  setFooterStatus(!editMode && dirty ? '仍有未保存的修改' : editMode ? (dirty ? '有未保存的修改 (Ctrl+S 保存)' : '网页编辑模式已开启') : '只读快照');
+  setFooterStatus(!editMode && dirty ? 'Unsaved changes' : editMode ? (dirty ? 'Unsaved changes (Ctrl+S)' : 'Editing enabled') : 'Read-only snapshot');
   updateChrome();
 }
 
@@ -232,7 +233,7 @@ function mountSnapshot(token, data) {
   $('shareTitle').textContent = snapshotTitle;
   document.title = `${snapshotTitle} — MulaNotes`;
   $('shareMeta').textContent = formatSnapshotDate(data.publishedAt || data.updated);
-  setFooterStatus(noteRequiresSource ? '包含表格或原生 HTML，网页端保持只读' : '只读快照');
+  setFooterStatus(noteRequiresSource ? 'Read-only preview. Use Edit source in MulaNotes.' : 'Read-only snapshot');
   $('shareState').hidden = true;
   $('shareControls').hidden = false;
 
@@ -257,7 +258,7 @@ function mountSnapshot(token, data) {
       dirty = draftMarkdown !== snapshotMarkdown;
       snapshotTitle = extractTitle(draftMarkdown);
       $('shareTitle').textContent = snapshotTitle;
-      setFooterStatus(dirty ? '有未保存的修改 (Ctrl+S 保存)' : '已同步到云端');
+      setFooterStatus(dirty ? 'Unsaved changes (Ctrl+S)' : 'Saved online');
       updateAuthUI();
     },
     onTransaction: ({ transaction }) => {
@@ -278,7 +279,7 @@ async function saveRemoteEdits() {
   const content = editor.getMarkdown();
   const title = extractTitle(content);
   saving = true;
-  setFooterStatus('保存中…');
+  setFooterStatus('Saving…');
   updateAuthUI();
   try {
     const res = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
@@ -289,11 +290,11 @@ async function saveRemoteEdits() {
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (res.status === 409) throw Error('另一端已更新，请先复制当前草稿再重新加载。');
+      if (res.status === 409) throw Error('Another device updated this note. Copy your draft before reloading.');
       if (res.status === 401) {
         authConfig = { ...authConfig, signedIn: false, user: null };
         setEditMode(false);
-        openAuthDialog('登录状态已失效，请重新登录。');
+        openAuthDialog('Session expired. Sign in again.');
         return;
       }
       throw new Error(payload?.error || `HTTP ${res.status}`);
@@ -305,9 +306,9 @@ async function saveRemoteEdits() {
     snapshotTitle = dirty ? extractTitle(draftMarkdown) : payload?.share?.title || title;
     $('shareTitle').textContent = snapshotTitle;
     $('shareMeta').textContent = formatSnapshotDate(payload?.share?.updated || Date.now());
-    setFooterStatus(dirty ? '还有未保存的修改 (Ctrl+S 保存)' : '已保存到云端');
+    setFooterStatus(dirty ? 'More changes to save (Ctrl+S)' : 'Saved online');
   } catch (err) {
-    setFooterStatus('保存失败: ' + (err.message || String(err)), true);
+    setFooterStatus('Save failed / ' + (err.message || String(err)), true);
   } finally {
     saving = false;
     updateAuthUI();
@@ -317,7 +318,7 @@ async function saveRemoteEdits() {
 async function loadAuthConfig() {
   try {
     const res = await fetch('/api/auth/config', { credentials: 'same-origin', cache: 'no-store' });
-    if (res.ok) authConfig = await res.json();
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) authConfig = await res.json();
   } catch {}
   updateAuthUI();
 }
@@ -340,7 +341,7 @@ function loadGoogleIdentityScript() {
 
 async function handleGoogleCredential(response) {
   if (!response?.credential) return;
-  setAuthNotice('正在验证 Google 账号…');
+  setAuthNotice('Checking Google account…');
   try {
     const res = await fetch('/api/auth/google', {
       method: 'POST',
@@ -349,13 +350,13 @@ async function handleGoogleCredential(response) {
       body: JSON.stringify({ credential: response.credential }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error || 'Google 登录失败');
+    if (!res.ok) throw new Error(data?.error || 'Google sign-in failed');
     authConfig = { ...authConfig, signedIn: true, user: data.user };
     setAuthNotice('');
     $('authDialog')?.close();
     setEditMode(true);
   } catch (err) {
-    setAuthNotice(err.message || 'Google 登录失败');
+    setAuthNotice(err.message || 'Google sign-in failed');
   }
 }
 
@@ -386,12 +387,12 @@ async function openAuthDialog(notice = '') {
         width: 320,
       });
     } else if (hint) {
-      hint.textContent = '无法加载 Google 登录组件（请检查网络代理），可直接使用下方所有者密钥登录。';
+      hint.textContent = 'Google sign-in is unavailable. Try the owner key.';
       hint.hidden = false;
     }
   } else {
     if (hint) {
-      hint.textContent = 'Google 账号登录已就绪，待在 Vercel 项目环境变量中添加 GOOGLE_CLIENT_ID 与 ALLOWED_GOOGLE_EMAILS 即可启用一键登录；当前可直接使用下方访问密钥登录编辑。';
+      hint.textContent = 'Use the owner key to edit this note.';
       hint.hidden = false;
     }
     dlg.showModal();
@@ -428,11 +429,11 @@ function bindEvents() {
   $('shareEditToggle').onclick = () => setEditMode(!editMode);
   $('shareSaveBtn').onclick = () => saveRemoteEdits();
   $('shareSignOutBtn').onclick = async () => {
-    if (saving || (dirty && !window.confirm('草稿尚未保存，仍要退出登录吗？'))) return;
+    if (saving || (dirty && !await decide('Sign out with an unsaved draft?', { accept: 'Sign out' }))) return;
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     authConfig = { ...authConfig, signedIn: false, user: null };
     setEditMode(false);
-    setFooterStatus(dirty ? '已退出登录，草稿仍未保存。请重新登录。' : '已退出登录');
+    setFooterStatus(dirty ? 'Draft unsaved. Sign in to continue.' : 'Signed out');
   };
   $('authDialogClose').onclick = () => $('authDialog').close();
   $('authDialog').addEventListener('click', e => { if (e.target === $('authDialog')) $('authDialog').close(); });
@@ -441,7 +442,7 @@ function bindEvents() {
     const key = ($('authKeyInput').value || '').trim();
     if (!key) return;
     $('authKeySubmit').disabled = true;
-    setAuthNotice('验证中…');
+    setAuthNotice('Checking…');
     try {
       const res = await fetch('/api/auth/key', {
         method: 'POST',
@@ -450,14 +451,14 @@ function bindEvents() {
         body: JSON.stringify({ key }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error === 'invalid_key' ? '访问密钥不正确' : (data?.error || '登录失败'));
+      if (!res.ok) throw new Error(data?.error === 'invalid_key' ? 'Incorrect access key' : (data?.error || 'Sign-in failed'));
       $('authKeyInput').value = '';
       authConfig = { ...authConfig, signedIn: true, user: data.user };
       setAuthNotice('');
       $('authDialog').close();
       setEditMode(true);
     } catch (err) {
-      setAuthNotice(err.message || '登录失败');
+      setAuthNotice(err.message || 'Sign-in failed');
     } finally {
       $('authKeySubmit').disabled = false;
     }

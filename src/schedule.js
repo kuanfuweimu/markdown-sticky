@@ -1,3 +1,4 @@
+import { decide } from './decision.js';
 import { dayKey, atDay, offset, monday, clock, minute, rangeOf, segments } from './schedule-layout.js';
 
 const $ = id => document.getElementById(id);
@@ -61,11 +62,11 @@ function jumpMonth(step) {
 function period(event) {
   if (event.start.length===10) {
     const end = offset(event.end,-1);
-    return nice(event.start) + (end===event.start ? '' : ' – '+nice(end)) + ' · All day';
+    return nice(event.start) + (end===event.start ? '' : ' – '+nice(end)) + ' / All day';
   }
   const start = new Date(event.start), end = new Date(event.end);
-  return nice(dayKey(start)) + ' · ' + clock(start) + ' – ' +
-    (dayKey(start)===dayKey(end) ? '' : nice(dayKey(end))+' · ') + clock(end) + '\n' + zone;
+  return nice(dayKey(start)) + ' / ' + clock(start) + ' – ' +
+    (dayKey(start)===dayKey(end) ? '' : nice(dayKey(end))+' / ') + clock(end) + '\n' + zone;
 }
 function describe(event, { keepInput = false } = {}) {
   selected = event;
@@ -130,7 +131,7 @@ async function saveEventContent() {
   }
 }
 async function follow(kind) {
-  if (!selected || !allowClose()) return;
+  if (!selected || !await allowClose()) return;
   try {
     const result = await api[kind](selected.id);
     if (result.error) throw Error(result.error);
@@ -173,7 +174,7 @@ function draw() {
   $('linked').setAttribute('aria-pressed',String(onlyLinked));
   document.querySelectorAll('[data-days]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.days===count)));
   mini();
-  $('zone').textContent = zone + ' · ' + utc();
+  $('zone').textContent = zone + ' / ' + utc();
   $('dates').replaceChildren(el('span','gutter',utc()));
   $('allDays').replaceChildren(el('span','gutter','All day'));
   const axis = el('div','axis');
@@ -276,13 +277,28 @@ $('toggle').onclick=()=>sidebar(document.body.classList.contains('closed'));
 $('reload').onclick=()=>load();
 $('all').onclick=()=>filter(false);
 $('linked').onclick=()=>filter(true);
-function allowClose() {
-  return (!contentDirty && !savingContent) || window.confirm('Leave without saving the latest changes?');
+let askingToClose = false;
+async function allowClose() {
+  if (!contentDirty && !savingContent) return true;
+  if (askingToClose || savingContent) return false;
+  askingToClose = true;
+  try { return await decide('Discard unsaved changes?', { accept: 'Discard' }); }
+  finally { askingToClose = false; }
 }
-$('dismiss').onclick=()=>{ if (allowClose()) $('details').close(); };
-$('details').addEventListener('cancel', e => { if (!allowClose()) e.preventDefault(); });
+async function closeDetails() {
+  if (!await allowClose()) return false;
+  contentDirty = false;
+  $('details').close();
+  return true;
+}
+$('dismiss').onclick = closeDetails;
+$('details').addEventListener('cancel', e => { e.preventDefault(); closeDetails(); });
 window.addEventListener('beforeunload', e => {
-  if ($('details').open && !allowClose()) { e.preventDefault(); e.returnValue = false; }
+  if ($('details').open && (contentDirty || savingContent)) {
+    e.preventDefault();
+    e.returnValue = false;
+    closeDetails().then(ok => { if (ok) window.close(); });
+  }
 });
 $('saveContent').onclick=()=>saveEventContent();
 $('eventContent').oninput=()=>{ contentDirty = true; };

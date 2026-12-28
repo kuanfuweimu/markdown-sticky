@@ -1,3 +1,4 @@
+import { decide } from './decision.js';
 const $ = id => document.getElementById(id);
 const dayAfter = (day, count) => {
   const date = new Date(day + 'T00:00Z');
@@ -11,7 +12,7 @@ function display(value) {
 }
 function when(value) {
   const { start, end, all } = display(value);
-  if (all) return (start === end ? start : start + ' – ' + end) + ' · All day';
+  if (all) return (start === end ? start : start + ' – ' + end) + ' / All day';
   const finish = start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end.replace('T', ' ');
   return start.replace('T', ' ') + ' – ' + finish;
 }
@@ -48,7 +49,7 @@ export function calendarUI(api, current, prepare) {
     if (!link) return;
     const label = link.missing ? 'Missing' : link.conflict ? 'Conflict' : state.otherAccount ? 'Paused' :
       state.error ? 'Retry' : link.pending ? 'Pending' : '';
-    $('calendarWhen').textContent = (label ? label + ' · ' : '') + when(link.value);
+    $('calendarWhen').textContent = (label ? label + ' / ' : '') + when(link.value);
     $('calendarSummary').textContent = link.value.title;
     $('calendarStrip').title = detail(link.value);
   }
@@ -60,7 +61,7 @@ export function calendarUI(api, current, prepare) {
       $(id).type = all ? 'date' : 'datetime-local';
       $(id).value = value;
     }
-    $('calZone').textContent = all ? 'Includes the end date.' : 'Local time · ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+    $('calZone').textContent = all ? 'Includes the end date.' : 'Local time / ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
   function form(value) {
     const { start, end, all } = display(value);
@@ -75,7 +76,7 @@ export function calendarUI(api, current, prepare) {
     creating = editing = false;
     const { link, email, connected, configured, otherAccount, error } = state;
     const ready = connected && !otherAccount;
-    $('calAccount').textContent = email ? email + ' · Primary calendar' : '';
+    $('calAccount').textContent = email ? email + ' / Primary calendar' : '';
     $('calSetup').hidden = connected;
     $('calView').hidden = !connected || !api.showSchedule;
     $('calImport').hidden = connected;
@@ -154,9 +155,9 @@ export function calendarUI(api, current, prepare) {
     }
   }
   for (const action of ['Import','Connect','Sync','Local','Remote','Disconnect','Unlink']) {
-    $('cal' + action).onclick = () => {
-      if (action === 'Unlink' && !window.confirm('Remove the link and any pending local edits? The Google event will stay.')) return;
-      if (action === 'Disconnect' && !window.confirm('Remove the local sign-in and pause all calendar links?')) return;
+    $('cal' + action).onclick = async () => {
+      if (action === 'Unlink' && !await decide('Remove the link and any pending local edits? The Google event will stay.')) return;
+      if (action === 'Disconnect' && !await decide('Remove the local sign-in and pause all calendar links?')) return;
       run(action.toLowerCase());
     };
   }

@@ -35,14 +35,14 @@
       </div>
       <button id="shareCopyMd" type="button" title="Copy Markdown">Copy MD</button>
       <div class="shareAuthGroup" id="shareAuthGroup">
-        <button id="shareSignInBtn" type="button" title="使用 Google 账号或访问密钥登录后在网页端直接修改">登录编辑</button>
+        <button id="shareSignInBtn" hidden type="button" title="Sign in to edit">Sign in to edit</button>
         <span id="shareUserBadge" class="shareUserBadge" hidden>
           <img id="shareUserAvatar" class="shareUserAvatar" alt="" hidden>
           <span id="shareUserName"></span>
         </span>
-        <button id="shareEditToggle" type="button" hidden>编辑</button>
-        <button id="shareSaveBtn" class="primaryBtn" type="button" hidden>保存</button>
-        <button id="shareSignOutBtn" type="button" hidden title="退出登录">退出</button>
+        <button id="shareEditToggle" type="button" hidden>Edit</button>
+        <button id="shareSaveBtn" class="primaryBtn" type="button" hidden>Save</button>
+        <button id="shareSignOutBtn" type="button" hidden title="Sign out">Sign out</button>
       </div>
       <button id="shareTheme" class="icon" type="button" title="Dark mode" aria-label="Dark mode" aria-pressed="false">
         <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></svg>
@@ -61,26 +61,26 @@
   </main>
 
   <footer class="shareFooter">
-    <span id="shareStatus">只读快照</span>
-    <span id="shareHint">切换 Outline / Mind Map — 点击左侧箭头折叠分支</span>
+    <span id="shareStatus">Read-only snapshot</span>
+    <span id="shareHint">Use the arrows to fold branches</span>
   </footer>
 
   <dialog id="authDialog" class="shareAuthDialog" aria-labelledby="authDialogTitle">
     <header class="shareAuthHead">
-      <h2 id="authDialogTitle">登录以直接编辑笔记</h2>
-      <button id="authDialogClose" class="icon" type="button" aria-label="关闭">×</button>
+      <h2 id="authDialogTitle">Sign in to edit this note</h2>
+      <button id="authDialogClose" class="icon" type="button" aria-label="Close">×</button>
     </header>
-    <p class="shareAuthDesc">登录后可在网页端直接编辑大纲与思维导图，保存后同步更新此分享链接并回传桌面端。</p>
+    <p class="shareAuthDesc">Saved edits update the shared link and sync back to the desktop.</p>
     <div id="authNotice" class="shareAuthNotice" role="status" hidden></div>
     <section id="authGoogleSection" class="shareAuthBlock">
       <div id="googleBtnHost" class="googleBtnHost"></div>
       <p id="authGoogleHint" class="shareAuthHint" hidden></p>
     </section>
     <section id="authKeySection" class="shareAuthBlock shareAuthKeyBlock">
-      <div class="shareAuthDivider"><span>或使用所有者访问密钥</span></div>
+      <div class="shareAuthDivider"><span>Owner access key</span></div>
       <form id="authKeyForm" class="shareAuthKeyForm">
-        <input id="authKeyInput" type="password" placeholder="输入 Share Access Key" autocomplete="current-password" required>
-        <button id="authKeySubmit" type="submit" class="primaryBtn">验证并登录</button>
+        <input id="authKeyInput" type="password" placeholder="Enter the share access key" autocomplete="current-password" required>
+        <button id="authKeySubmit" type="submit" class="primaryBtn">Sign in</button>
       </form>
     </section>
   </dialog>

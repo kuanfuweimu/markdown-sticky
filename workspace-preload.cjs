@@ -59,4 +59,5 @@ const api = {
   },
 };
 
+api.focusOtherEditor = id => ipcRenderer.invoke('focus-other-editor', id);
 contextBridge.exposeInMainWorld('workspace', api);

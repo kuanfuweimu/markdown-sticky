@@ -1,3 +1,4 @@
+import { decide, inform, deletionError } from './decision.js';
 import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
 import { autoHeadingLevel } from './outline.js';
@@ -1215,7 +1216,7 @@ function renderBoard() {
     try {
       await api.updateBoard(board.id, { name });
       await reloadSnapshot();
-    } catch (err) { titleIn.value = board.name; window.alert(err.message); }
+    } catch (err) { titleIn.value = board.name; await inform(err.message); }
   };
   titleIn.onkeydown = e => {
     if (e.isComposing) return;
@@ -1479,6 +1480,7 @@ async function showPage(noteId) {
   if (!await fullPanel.load(noteId)) return;
   activeMode = 'page';
   activePageId = noteId;
+  $('movePageBtn').hidden = !snap.items[noteId]?.isPage;
   $('referView').hidden = true;
   $('boardView').hidden = true;
   $('pageView').hidden = false;
@@ -1759,7 +1761,7 @@ $('peekDeleteBtn').onclick = async () => {
   if (!ok) return;
   peekPanel.finishLabel();
   if (!await peekPanel.flush() || peekPanel.noteId !== id || !await closePeek()) return;
-  try { await api.deleteNote(id); } catch (err) { window.alert(err.message); return; }
+  try { await api.deleteNote(id); } catch (err) { await deletionError(api, id, err); return; }
   await reloadSnapshot();
 };
 
@@ -1777,6 +1779,25 @@ $('fullAddSubpageBtn').onclick = async () => {
   const created = await api.createPage({ parentId: activePageId, title });
   await reloadSnapshot();
   await showPage(created.note.id);
+};
+$('movePageBtn').onclick = async () => {
+  const id = activePageId;
+  if (!id || !await fullPanel.flush() || fullPanel.noteId !== id) return;
+  const valid = page => {
+    const seen = new Set([id]);
+    for (let cursor = page.noteId; cursor; cursor = snap.items[cursor]?.parentId) {
+      if (seen.has(cursor)) return false;
+      seen.add(cursor);
+    }
+    return true;
+  };
+  const options = [['root','Top level'], ...snap.pages.filter(valid).map(p => [p.noteId, p.title || 'Untitled'])];
+  const parent = await decide('Move page to', { options, input: snap.items[id]?.parentId || 'root', accept: 'Move' });
+  if (!parent || fullPanel.noteId !== id) return;
+  try {
+    await api.movePage(id, parent === 'root' ? null : parent);
+    await reloadSnapshot();
+  } catch (err) { await inform(err.message); }
 };
 $('fullRemoveBtn').onclick = async () => {
   if (!activePageId) return;
@@ -1800,13 +1821,14 @@ $('fullDeleteBtn').onclick = async () => {
   if (!ok) return;
   fullPanel.finishLabel();
   if (!await fullPanel.flush() || fullPanel.dirty || fullPanel.noteId !== id) return;
-  try { await api.deleteNote(id); } catch (err) { window.alert(err.message); return; }
+  try { await api.deleteNote(id); } catch (err) { await deletionError(api, id, err); return; }
   await reloadSnapshot();
   await showBoard(activeBoardId);
 };
 
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog.decision[open]')) return;
   if (e.key === 'Escape') {
     const openMenu = document.querySelector('.statusMenu:not([hidden])');
     if (openMenu) {

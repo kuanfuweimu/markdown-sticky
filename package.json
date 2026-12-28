@@ -1,6 +1,6 @@
 {
   "name": "markdown-sticky",
-  "version": "1.22.5",
+  "version": "1.23.0",
   "description": "MulaNotes — Local Markdown notes, outlines, and mind maps for Windows",
   "author": "Kuanfu Weimu",
   "private": true,
@@ -34,6 +34,7 @@
       "workspace.css",
       "dist/workspace.js",
       "workspace-store.cjs",
+      "workspace-actions.cjs",
       "refer-preview.cjs",
       "store.cjs",
       "window-bounds.cjs",

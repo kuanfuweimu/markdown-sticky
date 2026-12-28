@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
-const methods = ['load','meta','list','new','open','switch','minimize','maximize','close','folder','archive','delete','external','folders','createFolder','windowState'];
+const methods = ['load','meta','list','new','open','switch','minimize','maximize','close','folder','archive','delete','external','folders','createFolder','changeFolder','windowState'];
 const api = Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name === 'createFolder' ? 'create-folder' : name === 'windowState' ? 'window-state' : name, ...args)]));
 api.save = (content, revision) => ipcRenderer.sendSync('save', content, revision);
 api.onChanged = callback => {
@@ -52,4 +52,5 @@ api.onUpdate = callback => {
   ipcRenderer.on('update-state', listener);
   return () => ipcRenderer.removeListener('update-state', listener);
 };
+api.focusOtherEditor = id => ipcRenderer.invoke('focus-other-editor', id);
 contextBridge.exposeInMainWorld('notes', api);

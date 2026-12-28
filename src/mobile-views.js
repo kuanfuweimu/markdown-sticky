@@ -1,3 +1,5 @@
+import { decide, inform } from './decision.js';
+import { createMobileRefer } from './mobile-refer.js';
 import { dayKey, atDay, offset, monday, clock, minute, rangeOf, segments } from './schedule-layout.js';
 
 const $ = id => document.getElementById(id);
@@ -38,13 +40,13 @@ function formatEventPeriod(event) {
   if (event.start.length === 10) {
     const end = offset(event.end, -1);
     const nice = k => fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' });
-    return nice(event.start) + (end === event.start ? '' : ' – ' + nice(end)) + ' · All day';
+    return nice(event.start) + (end === event.start ? '' : ' – ' + nice(end)) + ' / All day';
   }
   const start = new Date(event.start);
   const end = new Date(event.end);
   const nice = k => fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' });
-  return nice(dayKey(start)) + ' · ' + clock(start) + ' – ' +
-    (dayKey(start) === dayKey(end) ? '' : nice(dayKey(end)) + ' · ') + clock(end) + '\n' + zone;
+  return nice(dayKey(start)) + ' / ' + clock(start) + ' – ' +
+    (dayKey(start) === dayKey(end) ? '' : nice(dayKey(end)) + ' / ') + clock(end) + '\n' + zone;
 }
 
 function formatRelativeTime(ts) {
@@ -52,7 +54,7 @@ function formatRelativeTime(ts) {
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function initMobileViews({ workspace, calendar, store, openNote, syncNow, openCloudDialog, getCloudStatus }) {
+export function initMobileViews({ workspace, calendar, store, prepareClose = () => true, openNote, syncNow, openCloudDialog, getCloudStatus }) {
   let activeTab = 'notes'; // 'notes' | 'board' | 'calendar'
   let returnContext = null; // { tab: 'board' | 'calendar', label: string, boardId?: string }
 
@@ -99,9 +101,11 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
         <button id="mWsSync" class="mIconBtn" type="button" title="Sync now" aria-label="Sync now">${ICON_SYNC}</button>
       </div>
     </header>
+    <div id="mReferStage" hidden></div>
     <div id="mBoardControls" class="mSubBar">
       <input id="mBoardSearch" class="mSearchInput" type="search" placeholder="Filter cards…" aria-label="Filter cards">
       <select id="mGroupBySelect" class="mSelect" aria-label="Group board by property"></select>
+      <button id="mManageBoard" class="mPrimaryChip" type="button">Manage</button>
       <button id="mQuickAddCard" class="mPrimaryChip" type="button">＋ Card</button>
     </div>
     <div id="mColJumpBar" class="mColJumpBar" aria-label="Board columns"></div>
@@ -297,7 +301,7 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
   function openTab(tab, target = null) {
     if (!['notes', 'board', 'calendar'].includes(tab)) return;
     if (tab !== 'notes') {
-      try { window.dispatchEvent(new Event('pagehide')); } catch {}
+      if (!prepareClose()) return;
       const drawer = $('drawer'); if (drawer) drawer.hidden = true;
       const menu = $('menu'); if (menu) menu.hidden = true;
     }
@@ -352,6 +356,7 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
     return snap.boards[0];
   }
 
+  const renderRefer = createMobileRefer(workspace, $('mReferStage'), () => renderWorkspace());
   function renderWorkspace() {
     const snap = workspace.snapshot();
     const tabsEl = $('mBoardTabs');
@@ -382,15 +387,19 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
       wsSubMode = 'pages';
       renderWorkspace();
     };
-    tabsEl.append(pagesBtn);
+    const referBtn = el('button', 'mTopTab' + (wsSubMode === 'refer' ? ' active' : ''), 'Refer');
+    referBtn.onclick = () => { wsSubMode = 'refer'; renderWorkspace(); };
+    tabsEl.append(pagesBtn, referBtn);
+    $('mReferStage').hidden = wsSubMode !== 'refer';
 
     const isBoardMode = wsSubMode === 'board';
     $('mBoardControls').hidden = !isBoardMode || !snap.boards.length;
     $('mColJumpBar').hidden = !isBoardMode || !snap.boards.length;
     $('mBoardStage').hidden = !isBoardMode;
-    $('mPagesStage').hidden = isBoardMode;
+    $('mPagesStage').hidden = wsSubMode !== 'pages';
 
-    if (isBoardMode) {
+    if (wsSubMode === 'refer') renderRefer(snap.referBoards);
+    else if (isBoardMode) {
       renderBoard(snap);
     } else {
       renderPages(snap);
@@ -606,7 +615,18 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
           addSub.title = 'Add subpage';
           addSub.setAttribute('aria-label', 'Add subpage');
           addSub.onclick = e => { e.stopPropagation(); createPageFlow(page.noteId); };
-          row.append(toggle, mainBtn, addSub);
+          const move = el('button', 'mPrimaryChip', 'Move');
+          move.onclick = async () => {
+            const options = [['root', 'Top level'], ...snap.pages
+              .filter(x => x.noteId !== page.noteId && !workspace.isAncestor(page.noteId, x.noteId))
+              .map(x => [x.noteId, x.title || 'Untitled'])];
+            const target = await decide('Move page to', { options, input: page.parentId || 'root', accept: 'Move' });
+            if (target) {
+              try { workspace.movePage(page.noteId, target === 'root' ? null : target); }
+              catch (err) { inform(err.message); }
+            }
+          };
+          row.append(toggle, mainBtn, move, addSub);
           list.append(row);
         }
         if (sub.length && (term || !collapsedPages.has(page.noteId))) {
@@ -779,8 +799,8 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
       if (cardDialog.open) cardDialog.close();
       renderWorkspace();
     };
-    $('mCardDelete').onclick = () => {
-      if (typeof window.confirm === 'function' && !window.confirm('Delete this card and its note?')) return;
+    $('mCardDelete').onclick = async () => {
+      if (!await decide('Delete this card and its note?', { message: 'Shared links remain active until revoked.', accept: 'Delete' }) || !prepareClose()) return;
       store.remove(noteId);
       workspace.onNoteDeleted(noteId);
       if (cardDialog.open) cardDialog.close();
@@ -797,15 +817,18 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
     const textarea = $('mEventContent');
     textarea.value = event.description || '';
     const editable = event.editable !== false;
-    textarea.disabled = !editable;
+    textarea.readOnly = !editable;
     textarea.placeholder = editable
       ? 'Add notes or content… (syncs via Desktop to Google Calendar)'
       : 'Read-only event in Google Calendar';
     $('mEventSave').hidden = !editable;
     $('mEventOpenNote').hidden = !event.noteId;
     const notice = $('mEventNotice');
-    if (event.pendingSync) {
-      notice.textContent = 'Edit saved locally · will sync to Google Calendar via Desktop';
+    if (!editable) {
+      notice.textContent = 'Read-only calendar event. Edit it in Google Calendar or copy the text here.';
+      notice.hidden = false;
+    } else if (event.pendingSync) {
+      notice.textContent = 'Edit saved locally / will sync to Google Calendar via Desktop';
       notice.hidden = false;
     } else {
       notice.hidden = true;
@@ -863,7 +886,7 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
     if (meta.updatedAt) parts.push('Synced ' + formatRelativeTime(meta.updatedAt));
     else if (meta.linkCount) parts.push(`${meta.linkCount} linked notes`);
     if (meta.pendingCount) parts.push(`${meta.pendingCount} pending edit${meta.pendingCount > 1 ? 's' : ''}`);
-    $('mCalMeta').textContent = parts.join(' · ') || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    $('mCalMeta').textContent = parts.join(' / ') || Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   function renderCalendarAgenda(events) {
@@ -951,7 +974,7 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
               const b = el('div', 'mEventBody');
               b.append(
                 el('strong', '', u.event.title || 'Untitled'),
-                el('small', 'mEventTime', `${fmtDate(u.key, { weekday: 'short', month: 'short', day: 'numeric' })} · ${u.time}`)
+                el('small', 'mEventTime', `${fmtDate(u.key, { weekday: 'short', month: 'short', day: 'numeric' })} / ${u.time}`)
               );
               return b;
             })()
@@ -1066,6 +1089,44 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
   };
   $('new')?.addEventListener('click', () => { returnContext = null; updateBackStrip(); });
 
+  $('mManageBoard').onclick = async () => {
+    const board = currentBoard(workspace.snapshot());
+    if (!board) return;
+    const id = board.id;
+    const choice = await decide('Manage board', { options: [
+      ['rename', 'Rename board'], ['column', 'Rename column'], ['remove', 'Remove column'],
+      ['addProp', 'Add property'], ['removeProp', 'Remove property'], ['delete', 'Delete board'],
+    ] });
+    try {
+      if (choice === 'rename') {
+        const name = await decide('Rename board', { input: board.name, limit: 60, accept: 'Rename' });
+        if (name) workspace.changeFolder(board.name, name, id);
+      } else if (choice === 'delete') {
+        if (await decide('Delete this board?', { message: 'Notes and attachments stay. Columns and properties will no longer be shown.', accept: 'Delete board' }))
+          workspace.changeFolder(board.name, null, id);
+      } else if (choice === 'column' || choice === 'remove') {
+        const optionId = await decide('Choose a column', { options: board.columns.map(c => [c.id, c.name]) });
+        if (!optionId) return;
+        if (choice === 'remove') {
+          if (await decide('Move cards to the first remaining column?', { accept: 'Remove column' })) workspace.deleteColumn(id, { optionId });
+        } else {
+          const name = await decide('Rename column', { input: board.columns.find(c => c.id === optionId).name, limit: 48, accept: 'Rename' });
+          if (name) workspace.renameColumn(id, { optionId, name });
+        }
+      } else if (choice === 'addProp') {
+        const type = await decide('Property type', { options: [['text','Text'], ['checkbox','Checkbox'], ['date','Date'], ['select','Select'], ['multi_select','Tags']] });
+        if (!type) return;
+        const name = await decide('New property', { input: '', limit: 40, accept: 'Add' });
+        if (name) workspace.addProperty(id, { name, type });
+      } else if (choice === 'removeProp') {
+        const options = board.properties.filter(p => p.id !== board.groupBy && p.id !== 'status').map(p => [p.id, p.name]);
+        if (!options.length) return inform('No removable properties.');
+        const prop = await decide('Remove property and its card values?', { options, accept: 'Remove' });
+        if (prop) workspace.deleteProperty(id, prop);
+      }
+      renderWorkspace();
+    } catch (err) { inform(err.message); }
+  };
   $('mWsAddBoard').onclick = createBoardFlow;
   $('mWsSync').onclick = () => triggerSync($('mWsSync'));
   $('mBoardSearch').oninput = () => { boardFilter = $('mBoardSearch').value; renderWorkspace(); };
@@ -1130,8 +1191,16 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
     renderCalendar(false);
   };
 
-  $('mEventDialogClose').onclick = () => eventDialog.close();
-  eventDialog.addEventListener('click', e => { if (e.target === eventDialog) eventDialog.close(); });
+  async function closeEvent() {
+    const field = $('mEventContent');
+    if (!field.readOnly && selectedEvent && field.value !== (selectedEvent.description || '') &&
+        !await decide('Discard unsaved event text?', { accept: 'Discard' })) return false;
+    eventDialog.close();
+    return true;
+  }
+  $('mEventDialogClose').onclick = closeEvent;
+  eventDialog.addEventListener('cancel', e => { e.preventDefault(); closeEvent(); });
+  eventDialog.addEventListener('click', e => { if (e.target === eventDialog) closeEvent(); });
   eventDialog.addEventListener('close', () => { selectedEvent = null; });
   $('mEventSave').onclick = () => {
     if (!selectedEvent) return;
@@ -1140,7 +1209,7 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
       selectedEvent.description = res.description;
       selectedEvent.pendingSync = true;
       const notice = $('mEventNotice');
-      notice.textContent = 'Saved · will sync to Google Calendar via Desktop';
+      notice.textContent = 'Saved / will sync to Google Calendar via Desktop';
       notice.hidden = false;
       renderCalendar(false);
     } catch (err) {
@@ -1149,11 +1218,11 @@ export function initMobileViews({ workspace, calendar, store, openNote, syncNow,
       notice.hidden = false;
     }
   };
-  $('mEventOpenNote').onclick = () => {
+  $('mEventOpenNote').onclick = async () => {
     if (!selectedEvent?.noteId) return;
     const noteId = selectedEvent.noteId;
     const title = selectedEvent.title || 'Calendar';
-    if (eventDialog.open) eventDialog.close();
+    if (eventDialog.open && !await closeEvent()) return;
     returnContext = { tab: 'calendar', label: 'Calendar', detail: title };
     openNote(noteId);
     openTab('notes');

@@ -91,7 +91,9 @@ Drag the bottom-right handle in **Refer** to resize a card. Note, link and swatc
 
 The packaged app checks GitHub Releases automatically in the background (starting shortly after launch and hourly), downloads new `win-x64` packages into `data/runtime/updates/`, verifies the SHA-256 checksum against `SHA256SUMS.txt` (or the GitHub asset digest), and rejects any archive containing path traversal or a `data/` directory.
 
-When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. Background checks run automatically.
+When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. Use **Check for updates** to check immediately. **Auto-update** controls background checks.
+
+Use **Toggle Markdown source** to edit raw Markdown on desktop or mobile. In **All notes**, select a folder to rename it or remove the folder and its board while retaining notes and pages. In **Pages**, use **Move** to choose a parent or return to the root.
 
 ## Scope
 
@@ -199,7 +201,9 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 打包版应用会在启动后及每小时自动检查 GitHub Releases；发现新版本后静默下载 `win-x64` 压缩包到 `data/runtime/updates/`，强制比对 `SHA256SUMS.txt`（或资产摘要）的 SHA-256 校验和，并拒绝包含路径穿越或 `data/` 目录的压缩包。
 
-更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。后台检查自动运行。
+更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。使用 **Check for updates** 立即检查，**Auto-update** 控制后台检查。
+
+桌面和手机都可通过 **Toggle Markdown source** 编辑原文。在 **All notes** 中选中文件夹即可改名，移除文件夹及关联看板时会保留笔记和页面。在 **Pages** 中使用 **Move** 选择父页或返回顶层。
 
 ### 范围
 
@@ -215,6 +219,6 @@ Node.js 24+：`npm ci` → `npm run build` → `npm test`。`npm run icon` 重�
 
 ## 移动端与私有云 / Mobile and private cloud
 
-1.12.1 在移动 PWA、离线保存和版本同步基础上增加一次性设备配对与撤销；数据访问不再接受 ChatGPT 身份。电脑通过 **⋯ → Cloud sync → Pair phone** 生成二维码。当前站点外层登录门禁仍待移除，尚未完成手机免账号访问。完整用法、配置、容量与验证限制见 [移动端与同步](docs/mobile-sync.md)。
+在 GitHub Pages 版的 **Cloud sync** 中填写和电脑相同的私有仓库、分支以及可读写仓库内容的令牌。只有支持配对的服务才显示配对入口。移动端 **Refer** 可查看、缩放和编辑画布。两端同时修改同一画布时，请检查标有 (conflict) 的版本。详见 [移动端与同步](docs/mobile-sync.md)。
 
-Version 1.12.1 adds one-time device pairing and revocation to the mobile PWA, offline saves and versioned sync; ChatGPT identity no longer grants data access. Generate a QR code with **⋯ → Cloud sync → Pair phone** on desktop. The hosting login gate still needs removal, so account-free mobile access is not yet complete. See [Mobile and sync](docs/mobile-sync.md) for setup, capacity and verification limits.
+On GitHub Pages, open **Cloud sync** and use the same private repository and branch as your computer with a token that can read and write repository contents. Pairing appears only on compatible services. Use **Refer** to view, zoom and edit boards on mobile. Review any (conflict) copies after editing a board on two devices. See [Mobile and sync](docs/mobile-sync.md).

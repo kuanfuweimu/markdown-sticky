@@ -280,6 +280,7 @@ async function synchronize() {
       } else note = latest;
       if (toneChanged) setTone(note.tone);
       if (switched) refreshCalendar();
+      renderTitleFolder();
       renderFolderBar();
     } while (syncAgain);
   } catch (error) {
@@ -318,6 +319,133 @@ async function refreshFolders() {
   if (activeFolderFilter && !folders.includes(activeFolderFilter)) activeFolderFilter = '';
   renderFolderFilters();
 }
+function renderTitleFolder() {
+  const btn = $('titleFolder');
+  const label = $('titleFolderName');
+  const sep = $('titleFolderSep');
+  if (!btn || !label) return;
+  const folderName = (note?.folder || '').trim();
+  if (folderName) {
+    label.textContent = folderName;
+    btn.classList.remove('is-empty');
+    btn.title = `${folderName} — click to switch folder or open Board`;
+    if (sep) sep.hidden = false;
+  } else {
+    label.textContent = 'Folder';
+    btn.classList.add('is-empty');
+    btn.title = 'Assign to a Folder / Board (synced with Workspace)';
+    if (sep) sep.hidden = true;
+  }
+}
+function closeTitleFolderMenu() {
+  const menu = $('titleFolderMenu');
+  const btn = $('titleFolder');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (menu) dismiss(menu);
+}
+async function openTitleFolderMenu() {
+  const menu = $('titleFolderMenu');
+  const btn = $('titleFolder');
+  if (!menu || !btn || !note) return;
+  if (isOpen(menu)) { closeTitleFolderMenu(); return; }
+  dismiss($('menu'));
+  closeCardMenu();
+  await refreshList();
+  const folderName = (note?.folder || '').trim();
+  menu.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'tfmHead';
+  head.textContent = 'Folders / Boards';
+  menu.append(head);
+
+  const listWrap = document.createElement('div');
+  listWrap.className = 'tfmList';
+  for (const f of folders) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'tfmItem' + (folderName === f ? ' active' : '');
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(folderName === f));
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'tfmItemName';
+    nameSpan.textContent = (folderName === f ? '✓ ' : '') + f;
+    const count = list.filter(n => !n.archived && (n.folder || '') === f).length;
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'tfmItemMeta';
+    metaSpan.textContent = String(count);
+    item.append(nameSpan, metaSpan);
+    item.onclick = () => {
+      closeTitleFolderMenu();
+      assignNoteFolder(note.id, f).catch(report);
+    };
+    listWrap.append(item);
+  }
+  menu.append(listWrap);
+
+  if (folderName) {
+    const actions = document.createElement('div');
+    actions.className = 'tfmActions';
+    if (api.showWorkspace) {
+      const openBoardBtn = document.createElement('button');
+      openBoardBtn.type = 'button';
+      openBoardBtn.className = 'tfmItem';
+      openBoardBtn.textContent = `Open "${folderName}" Board`;
+      openBoardBtn.onclick = () => {
+        closeTitleFolderMenu();
+        flush();
+        api.showWorkspace(note.boardId ? { boardId: note.boardId, noteId: note.id } : { noteId: note.id }).catch(report);
+      };
+      actions.append(openBoardBtn);
+    }
+    const newSiblingBtn = document.createElement('button');
+    newSiblingBtn.type = 'button';
+    newSiblingBtn.className = 'tfmItem';
+    newSiblingBtn.textContent = `+ New note in ${folderName}`;
+    newSiblingBtn.onclick = () => {
+      closeTitleFolderMenu();
+      createPageInFolder(folderName).catch(report);
+    };
+    actions.append(newSiblingBtn);
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'tfmItem';
+    removeBtn.textContent = 'Remove from folder';
+    removeBtn.onclick = () => {
+      closeTitleFolderMenu();
+      assignNoteFolder(note.id, '').catch(report);
+    };
+    actions.append(removeBtn);
+    menu.append(actions);
+  }
+
+  const form = document.createElement('form');
+  form.className = 'tfmForm';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = 60;
+  input.placeholder = 'New folder / board…';
+  input.setAttribute('aria-label', 'New folder or board name');
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.textContent = 'Create';
+  form.append(input, submit);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const clean = input.value.trim();
+    if (!clean) return;
+    closeTitleFolderMenu();
+    await assignNoteFolder(note.id, clean);
+  };
+  menu.append(form);
+
+  const rect = btn.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.round(rect.left))}px`;
+  menu.style.top = `${Math.round(rect.bottom + 4)}px`;
+  btn.setAttribute('aria-expanded', 'true');
+  reveal(menu);
+  input.focus();
+}
 function renderFolderBar() {
   const bar = $('folderBar');
   if (!bar) return;
@@ -327,18 +455,28 @@ function renderFolderBar() {
     bar.replaceChildren();
     return;
   }
-  const pages = list.filter(n => !n.archived && !n.inWorkspace && (n.folder || '') === folderName);
+  const pages = list.filter(n => !n.archived && (n.folder || '') === folderName);
   if (note && !pages.some(p => p.id === note.id)) {
     pages.push({ id: note.id, title: $('docTitle')?.value?.trim() || 'Untitled', created: note.created || Date.now(), folder: folderName });
   }
   pages.sort((a, b) => (a.created || 0) - (b.created || 0) || a.id.localeCompare(b.id));
   bar.replaceChildren();
-  const label = document.createElement('span');
+  const label = document.createElement('button');
+  label.type = 'button';
   label.className = 'folderBarLabel';
+  label.title = api.showWorkspace ? `Open "${folderName}" Board` : folderName;
   label.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>';
   const labelText = document.createElement('span');
   labelText.textContent = folderName;
   label.append(labelText);
+  label.onclick = () => {
+    if (api.showWorkspace) {
+      flush();
+      api.showWorkspace(note?.boardId ? { boardId: note.boardId, noteId: note.id } : { noteId: note?.id }).catch(report);
+    } else {
+      openTitleFolderMenu().catch(report);
+    }
+  };
   bar.append(label);
   for (const p of pages) {
     const tab = document.createElement('button');
@@ -387,7 +525,7 @@ function renderFolderFilters() {
     drawList();
   }));
   for (const f of folders) {
-    const count = list.filter(n => (!n.inWorkspace || n.archived) && !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
+    const count = list.filter(n => !!n.archived === $('showArchived').checked && (n.folder || '') === f).length;
     bar.append(makeChip(`${f} (${count})`, activeFolderFilter === f, () => {
       activeFolderFilter = activeFolderFilter === f ? '' : f;
       renderFolderFilters();
@@ -407,15 +545,21 @@ function renderFolderFilters() {
 async function assignNoteFolder(targetId, folderName) {
   if (!targetId) return;
   closeCardMenu();
-  await api.meta({ folder: folderName }, targetId);
-  if (note && targetId === note.id) note.folder = folderName;
+  const updated = await api.meta({ folder: folderName }, targetId);
+  if (note && targetId === note.id) {
+    note.folder = updated?.folder ?? folderName;
+    note.boardId = updated?.boardId ?? null;
+    note.boardName = updated?.boardName ?? '';
+  }
   await refreshList();
+  renderTitleFolder();
   renderFolderBar();
-  status(folderName ? `Moved to ${folderName}` : 'Removed from folder');
+  status(note?.folder || folderName ? `Synced to ${updated?.folder || folderName}` : 'Removed from folder');
 }
 async function refreshList(animate = false) {
   list = await api.list();
   await refreshFolders();
+  renderTitleFolder();
   renderFolderBar();
   drawList(animate);
 }
@@ -430,6 +574,7 @@ function showNote(data, first = false) {
   $('mindmap').hidden = view !== 'mindmap'; $('rich').hidden = view === 'mindmap';
   renderEditor(first || view === 'outline');
   refreshCalendar();
+  renderTitleFolder();
   renderFolderBar();
   $('editorArea').classList.remove('swap-in'); void $('editorArea').offsetWidth; $('editorArea').classList.add('swap-in');
   status('Saved locally');
@@ -519,7 +664,15 @@ async function openInNewWindow(id) {
 }
 function drawList(animate = false) {
   const term = $('search').value.toLowerCase();
-  const items = list.filter(n => (!n.inWorkspace || n.archived) && !!n.archived === $('showArchived').checked && (!activeFolderFilter || (n.folder || '') === activeFolderFilter) && (n.title + ' ' + (n.searchText ?? n.content ?? n.preview ?? '') + ' ' + (n.folder || '')).toLowerCase().includes(term));
+  const items = list.filter(n => {
+    if (!!n.archived !== $('showArchived').checked) return false;
+    if (activeFolderFilter) {
+      if ((n.folder || '') !== activeFolderFilter) return false;
+    } else if (!term && n.inWorkspace && !n.archived && !(note && n.id === note.id)) {
+      return false;
+    }
+    return (n.title + ' ' + (n.searchText ?? n.content ?? n.preview ?? '') + ' ' + (n.folder || '')).toLowerCase().includes(term);
+  });
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
   $('noteList').replaceChildren();
   $('noteList').classList.toggle('stagger', animate);
@@ -608,8 +761,9 @@ bind('theme', toggleTheme);
 // Closing finishes any open map label edit and saves whatever is on screen; only a real save error keeps the window open.
 function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, null, false); return flush(true); }
 bind('close', () => { if (prepareClose()) return api.close(); shake($('status')); });
-bind('more', () => { closeCardMenu(); isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')); });
-bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
+bind('more', () => { closeCardMenu(); closeTitleFolderMenu(); isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')); });
+if ($('titleFolder')) bind('titleFolder', openTitleFolderMenu);
+bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeTitleFolderMenu(); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
 bind('drawerClose', () => { closeCardMenu(); dismiss($('drawer')); });
 bind('folder', () => api.folder());
 bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
@@ -717,14 +871,17 @@ editorArea.addEventListener('drop', e => {
   if (alreadyHandled) return;
   if (files.length) importImageFiles(files).catch(report);
 });
-$('insertImage').onmousedown = e => e.preventDefault();
-bind('insertImage', async () => {
-  if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
-  const target = rich;
-  const items = await api.pickImage?.();
-  if (target !== rich) { status('Note changed. Insert the image again.', true); return; }
-  if (items?.length) insertImageNodes(items);
-});
+const insertImageBtn = $('insertImage');
+if (insertImageBtn) {
+  insertImageBtn.onmousedown = e => e.preventDefault();
+  bind('insertImage', async () => {
+    if (!rich || readOnly || view === 'mindmap') { shake($('editorArea')); return; }
+    const target = rich;
+    const items = await api.pickImage?.();
+    if (target !== rich) { status('Note changed. Insert the image again.', true); return; }
+    if (items?.length) insertImageNodes(items);
+  });
+}
 bind('updateAction', handleUpdatePrimaryAction);
 bind('updateDismiss', () => api.updateDismiss?.().then(s => applyUpdateState(s)));
 $('helpDialog').addEventListener('cancel', e => { e.preventDefault(); closeHelp(); });
@@ -795,6 +952,7 @@ $('tone').onchange = () => { document.body.classList.remove('scrubbing'); saveTo
 $('drawer').addEventListener('scroll', closeCardMenu);
 document.addEventListener('click', e => {
   if (!$('menu').contains(e.target) && !$('more').contains(e.target)) dismiss($('menu'));
+  if ($('titleFolderMenu') && !$('titleFolderMenu').contains(e.target) && !$('titleFolder')?.contains(e.target)) closeTitleFolderMenu();
   if (!$('cardMenu').contains(e.target)) closeCardMenu();
   const link = e.target.closest('a');
   if (link) {
@@ -814,6 +972,7 @@ document.addEventListener('keydown', e => {
   if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open || $('workspaceDialog')?.open) return;
   if (e.key === 'Escape') {
     escapeTab = true;
+    if (isOpen($('titleFolderMenu'))) { closeTitleFolderMenu(); return; }
     if (isOpen($('cardMenu'))) { closeCardMenu(); return; }
     dismiss($('menu'));
     dismiss($('drawer'));

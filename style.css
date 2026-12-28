@@ -44,11 +44,31 @@ button:disabled{opacity:.35;cursor:default}
 .titlebar{height:40px;min-height:40px;background:color-mix(in srgb,var(--bar) 84%,transparent);backdrop-filter:blur(18px) grayscale(1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1px;padding:0 7px;-webkit-app-region:drag;user-select:none}
 .titlebar button{-webkit-app-region:no-drag}
 /* The note title sits quietly in the title bar; hidden while All notes drawer is open. */
-#docTitle{-webkit-app-region:no-drag;flex:0 1 auto;width:auto;min-width:60px;max-width:calc(100% - 210px);field-sizing:content;margin-left:4px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-overflow:ellipsis;cursor:text;pointer-events:auto;user-select:text;transition:opacity var(--t-fast) ease,background var(--t-fast) ease}
+.titleFolder{-webkit-app-region:no-drag;flex:0 0 auto;max-width:156px;height:24px;margin-left:4px;padding:0 7px;border:0;border-radius:4px;display:inline-flex;align-items:center;gap:5px;background:transparent;font-size:12px;font-weight:500;color:var(--ink);cursor:pointer;pointer-events:auto;transition:opacity var(--t-fast) ease,background var(--t-fast) ease,color var(--t-fast) ease}
+.titleFolder svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:.75}
+.titleFolder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.titleFolder.is-empty{color:var(--muted);opacity:.72}
+.titleFolder.is-empty:hover,.titleFolder[aria-expanded="true"]{opacity:1;color:var(--ink);background:var(--hover)}
+.titleFolder:hover{background:var(--hover)}
+.titleFolderSep{flex:0 0 auto;color:var(--muted);font-size:12px;margin:0 1px 0 3px;opacity:.55;user-select:none;transition:opacity var(--t-fast) ease}
+#docTitle{-webkit-app-region:no-drag;flex:0 1 auto;width:auto;min-width:60px;max-width:calc(100% - 280px);field-sizing:content;margin-left:2px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-overflow:ellipsis;cursor:text;pointer-events:auto;user-select:text;transition:opacity var(--t-fast) ease,background var(--t-fast) ease}
 #docTitle:hover,#docTitle:focus{background:var(--press)}
 #docTitle::placeholder{color:var(--muted);font-weight:400}
-body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 240px)}
-body:has(#drawer:not([hidden])) #docTitle{opacity:0;pointer-events:none}
+body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 310px)}
+body:has(#drawer:not([hidden])) #docTitle,body:has(#drawer:not([hidden])) #titleFolder,body:has(#drawer:not([hidden])) #titleFolderSep{opacity:0;pointer-events:none}
+.titleFolderMenu{left:36px;right:auto;top:42px;width:248px;padding:6px;z-index:35;transform-origin:top left;max-height:min(380px,calc(100vh - 64px));overflow-y:auto}
+.titleFolderMenu .tfmHead{padding:4px 8px 6px;font-size:11px;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.titleFolderMenu .tfmList{display:flex;flex-direction:column;gap:2px}
+.titleFolderMenu .tfmItem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border-radius:4px;font-size:12.5px;color:var(--ink);text-align:left}
+.titleFolderMenu .tfmItem:hover{background:var(--hover)}
+.titleFolderMenu .tfmItem.active{background:var(--press);font-weight:580}
+.titleFolderMenu .tfmItemName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.titleFolderMenu .tfmItemMeta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.titleFolderMenu .tfmActions{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.titleFolderMenu .tfmForm{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);display:flex;gap:5px;align-items:center}
+.titleFolderMenu .tfmForm input{flex:1;min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font-size:12px}
+.titleFolderMenu .tfmForm button{padding:5px 9px;border:1px solid var(--line);border-radius:4px;background:var(--hover);color:var(--ink);font-size:12px;flex-shrink:0}
+.titleFolderMenu .tfmForm button:hover{background:var(--ink);color:var(--paper)}
 body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folderBar,body:has(#drawer:not([hidden])) #editorArea,body:has(#drawer:not([hidden])) #calendarStrip{filter:blur(22px) brightness(.5);transform:scale(.988);pointer-events:none;transition:filter var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out)}
 #calView{margin-top:12px}
 #docTitle:focus{outline:none}
@@ -167,7 +187,8 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose a{color:var(--ink);text-decoration-color:rgb(var(--tint)/.45);text-underline-offset:3px;cursor:pointer}.prose a:hover{color:var(--ink);text-decoration-color:currentColor}
 .folderBar{display:flex;align-items:center;gap:6px;padding:6px 14px;background:color-mix(in srgb,var(--bar) 82%,transparent);border-bottom:1px solid var(--line);overflow-x:auto;flex-shrink:0;user-select:none}
 .folderBar[hidden]{display:none}
-.folderBarLabel{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--muted);padding-right:8px;border-right:1px solid var(--line);white-space:nowrap;flex-shrink:0}
+.folderBarLabel{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--muted);padding:2px 8px 2px 4px;border-right:1px solid var(--line);border-radius:4px 0 0 4px;white-space:nowrap;flex-shrink:0;cursor:pointer}
+.folderBarLabel:hover{color:var(--ink);background:var(--hover)}
 .folderBarLabel svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .folderPageTab{padding:4px 10px;border-radius:5px;font-size:12px;color:var(--muted);white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
 .folderPageTab.active{background:var(--press);color:var(--ink);font-weight:500}
@@ -257,13 +278,13 @@ footer{height:29px;min-height:29px;padding:0 16px;display:flex;align-items:cente
 .archived input:checked::after{transform:translateX(12px);opacity:1}
 #noteList{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:10px;align-content:start;padding:2px 0 18px}
 #noteList.list-view{display:flex;flex-direction:column;gap:5px}
-#noteList.list-view .noteCard{aspect-ratio:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.45fr) auto;align-items:center;gap:12px;padding:9px 13px;border-radius:11px}
+#noteList.list-view .noteCard{aspect-ratio:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.45fr) auto;align-items:center;gap:12px;padding:9px 13px;border-radius:0}
 #noteList.list-view .noteCard strong{display:block;-webkit-line-clamp:unset;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:0;padding-bottom:0;margin-bottom:0;font-size:13px}
 #noteList.list-view .noteCard .preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-mask-image:none;mask-image:none;opacity:.52;font-size:12px;line-height:1.35}
 #noteList.list-view .noteCard span{margin-top:0;font-size:11px;font-variant-numeric:tabular-nums;opacity:.48;flex-shrink:0}
 @media(max-width:480px){#noteList.list-view .noteCard{grid-template-columns:minmax(0,1fr) auto;gap:8px}#noteList.list-view .noteCard .preview{display:none}}
 .emptyList{grid-column:1 / -1;margin:24px 0;font-size:13px;color:var(--muted)}
-.noteCard{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;aspect-ratio:5 / 6;min-width:0;padding:10px 11px;margin:0;width:100%;border-radius:15px;background-color:color-mix(in srgb,var(--paper) 46%,transparent);background-image:radial-gradient(120% 75% at 15% 0%,rgb(var(--tint)/.095) 0%,transparent 54%),radial-gradient(85% 65% at 90% 100%,rgb(var(--tint)/.05) 0%,transparent 52%);backdrop-filter:blur(26px) grayscale(1);color:var(--ink);border:0;box-shadow:inset 0 1px 0 rgb(var(--tint)/.24),inset 0 -1px 0 rgb(var(--tint)/.07),0 6px 20px rgb(0 0 0/.2);overflow:hidden}
+.noteCard{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;aspect-ratio:5 / 6;min-width:0;padding:10px 11px;margin:0;width:100%;border-radius:0;background-color:color-mix(in srgb,var(--paper) 46%,transparent);background-image:radial-gradient(120% 75% at 15% 0%,rgb(var(--tint)/.095) 0%,transparent 54%),radial-gradient(85% 65% at 90% 100%,rgb(var(--tint)/.05) 0%,transparent 52%);backdrop-filter:blur(26px) grayscale(1);color:var(--ink);border:0;box-shadow:inset 0 1px 0 rgb(var(--tint)/.24),inset 0 -1px 0 rgb(var(--tint)/.07),0 6px 20px rgb(0 0 0/.2);overflow:hidden}
 .noteCard::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(138deg,rgb(var(--tint)/.38) 0%,rgb(var(--tint)/.12) 26%,rgb(var(--tint)/.04) 55%,rgb(var(--tint)/.22) 100%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 .noteCard strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.3;letter-spacing:normal;padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid var(--line);flex-shrink:0}
 .noteCard span{display:block;font-size:10px;opacity:.55;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}

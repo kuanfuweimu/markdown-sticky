@@ -360,6 +360,77 @@ else {
       }
       return workspaceWindow;
     };
+    const findBoardByName = name => {
+      const clean = typeof name === 'string' ? name.trim().toLowerCase() : '';
+      if (!clean || !workspace) return null;
+      return workspace.activeBoards().find(b => b.name.trim().toLowerCase() === clean) || null;
+    };
+    const ensureBoardForFolder = name => {
+      const clean = typeof name === 'string' ? name.trim().slice(0, 60) : '';
+      if (!clean) return null;
+      store.createFolder(clean);
+      if (!workspace) return null;
+      const existing = findBoardByName(clean);
+      if (existing) return existing;
+      return workspace.createBoard({ name: clean });
+    };
+    const resolveNoteBoard = (noteId, fallbackFolder = '') => {
+      const it = workspace?.data?.items?.[noteId];
+      if (it && !it.deleted && it.boardId) {
+        const board = workspace.data.boards?.[it.boardId];
+        if (board && !board.deleted) {
+          return { folder: board.name, boardId: board.id, boardName: board.name };
+        }
+      }
+      const cleanFallback = typeof fallbackFolder === 'string' ? fallbackFolder.trim() : '';
+      const matched = cleanFallback ? findBoardByName(cleanFallback) : null;
+      return {
+        folder: matched ? matched.name : cleanFallback,
+        boardId: matched ? matched.id : null,
+        boardName: matched ? matched.name : '',
+      };
+    };
+    const enrichNote = data => {
+      if (!data || !data.id) return data;
+      const resolved = resolveNoteBoard(data.id, data.folder || '');
+      return { ...data, ...resolved };
+    };
+    const listUnifiedFolders = () => {
+      const set = new Set();
+      if (workspace) {
+        for (const b of workspace.activeBoards()) {
+          if (b?.name?.trim()) set.add(b.name.trim());
+        }
+      }
+      for (const f of store.listFolders()) {
+        if (f && f.trim()) set.add(f.trim());
+      }
+      return [...set];
+    };
+    const syncFolderToBoard = (noteId, folderName) => {
+      if (!workspace) return store.update(noteId, { folder: folderName });
+      const clean = typeof folderName === 'string' ? folderName.trim().slice(0, 60) : '';
+      if (clean) {
+        const board = ensureBoardForFolder(clean);
+        if (board) {
+          workspace.attachNoteToBoard(noteId, board.id);
+          return store.update(noteId, { folder: board.name });
+        }
+        return store.update(noteId, { folder: clean });
+      }
+      const it = workspace.data?.items?.[noteId];
+      if (it && !it.deleted && it.boardId) workspace.detachFromBoard(noteId);
+      return store.update(noteId, { folder: '' });
+    };
+    const syncBoardNameToNotes = (boardId, boardName) => {
+      if (!workspace) return;
+      if (boardName) store.createFolder(boardName);
+      for (const it of Object.values(workspace.data?.items || {})) {
+        if (it && !it.deleted && it.boardId === boardId && store.meta[it.noteId]) {
+          store.update(it.noteId, { folder: boardName || '' });
+        }
+      }
+    };
     ipcMain.handle('workspace-open', (e, target) => showWorkspace(sender(e), target || null));
     ipcMain.handle('workspace-boards', e => {
       const w = sender(e);
@@ -372,6 +443,10 @@ else {
         workspace.attachNoteToPages(w.noteId, payload.parentId || null);
       } else if (payload.mode === 'board' && payload.boardId) {
         workspace.attachNoteToBoard(w.noteId, payload.boardId, payload.columnId);
+        const board = workspace.data.boards?.[payload.boardId];
+        if (board && !board.deleted) store.update(w.noteId, { folder: board.name });
+        notifyNotesChanged();
+        cloud?.scheduleSync();
       } else {
         throw new Error('Choose a Board or Pages destination');
       }
@@ -444,9 +519,30 @@ else {
       cloud?.scheduleSync();
       return { ok: true };
     });
-    ipcMain.handle('ws-create-board', (e, payload) => { wsSender(e); return workspace.createBoard(payload); });
-    ipcMain.handle('ws-update-board', (e, boardId, patch) => { wsSender(e); return workspace.updateBoard(boardId, patch); });
-    ipcMain.handle('ws-delete-board', (e, boardId) => { wsSender(e); return workspace.deleteBoard(boardId); });
+    ipcMain.handle('ws-create-board', (e, payload) => { wsSender(e); const b = workspace.createBoard(payload); if (b?.name) store.createFolder(b.name); notifyNotesChanged(); return b; });
+    ipcMain.handle('ws-update-board', (e, boardId, patch) => {
+      wsSender(e);
+      const updated = workspace.updateBoard(boardId, patch);
+      if (patch && typeof patch.name === 'string' && updated?.name) {
+        syncBoardNameToNotes(boardId, updated.name);
+        notifyNotesChanged();
+        cloud?.scheduleSync();
+      }
+      return updated;
+    });
+    ipcMain.handle('ws-delete-board', (e, boardId) => {
+      wsSender(e);
+      const affected = Object.values(workspace.data?.items || {})
+        .filter(it => it && !it.deleted && it.boardId === boardId)
+        .map(it => it.noteId);
+      const ok = workspace.deleteBoard(boardId);
+      for (const noteId of affected) {
+        if (store.meta[noteId]) store.update(noteId, { folder: '' });
+      }
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return ok;
+    });
     ipcMain.handle('ws-reorder-boards', (e, boardIds) => { wsSender(e); return workspace.reorderBoards(boardIds); });
     ipcMain.handle('ws-reorder-pages', (e, pageIds, parentId) => { wsSender(e); return workspace.reorderPages(pageIds, parentId); });
     ipcMain.handle('ws-add-column', (e, boardId, payload) => { wsSender(e); return workspace.addColumn(boardId, payload); });
@@ -455,9 +551,32 @@ else {
     ipcMain.handle('ws-add-property', (e, boardId, payload) => { wsSender(e); return workspace.addProperty(boardId, payload); });
     ipcMain.handle('ws-add-property-option', (e, boardId, payload) => { wsSender(e); return workspace.addPropertyOption(boardId, payload); });
     ipcMain.handle('ws-delete-property', (e, boardId, propId) => { wsSender(e); return workspace.deleteProperty(boardId, propId); });
-    ipcMain.handle('ws-create-card', (e, boardId, payload) => { wsSender(e); const res = workspace.createCard(boardId, payload); notifyNotesChanged(); return res; });
-    ipcMain.handle('ws-attach-board', (e, noteId, boardId, colId) => { wsSender(e); return workspace.attachNoteToBoard(noteId, boardId, colId); });
-    ipcMain.handle('ws-detach-board', (e, noteId) => { wsSender(e); return workspace.detachFromBoard(noteId); });
+    ipcMain.handle('ws-create-card', (e, boardId, payload) => {
+      wsSender(e);
+      const res = workspace.createCard(boardId, payload);
+      const board = workspace.data?.boards?.[boardId];
+      if (board && !board.deleted && res?.note?.id) store.update(res.note.id, { folder: board.name });
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return res;
+    });
+    ipcMain.handle('ws-attach-board', (e, noteId, boardId, colId) => {
+      wsSender(e);
+      const res = workspace.attachNoteToBoard(noteId, boardId, colId);
+      const board = workspace.data?.boards?.[boardId];
+      if (board && !board.deleted) store.update(noteId, { folder: board.name });
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return res;
+    });
+    ipcMain.handle('ws-detach-board', (e, noteId) => {
+      wsSender(e);
+      const res = workspace.detachFromBoard(noteId);
+      if (store.meta[noteId]) store.update(noteId, { folder: '' });
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return res;
+    });
     ipcMain.handle('ws-move-card', (e, boardId, payload) => { wsSender(e); return workspace.moveCard(boardId, payload); });
     ipcMain.handle('ws-create-page', (e, payload) => { wsSender(e); const res = workspace.createPage(payload); notifyNotesChanged(); return res; });
     ipcMain.handle('ws-attach-pages', (e, noteId, parentId) => { wsSender(e); return workspace.attachNoteToPages(noteId, parentId); });
@@ -520,9 +639,9 @@ else {
       if (store.meta[w.noteId]?.cloudDeleted) {
         windows.delete(w.noteId);
         const candidate = store.list().find(n => !n.archived && !windows.has(n.id));
-        return bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+        return enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
       }
-      return store.read(w.noteId);
+      return enrichNote(store.read(w.noteId));
     });
     ipcMain.on('save', (e, content, revision) => {
       try {
@@ -540,12 +659,18 @@ else {
     ipcMain.handle('meta', (e, patch, targetId) => {
       const w = sender(e);
       const id = targetId || w.noteId;
-      const meta = store.update(id, patch);
+      const meta = patch && 'folder' in patch
+        ? syncFolderToBoard(id, patch.folder)
+        : store.update(id, patch);
+      if (patch && 'folder' in patch && Object.keys(patch).length > 1) {
+        const rest = { ...patch }; delete rest.folder;
+        store.update(id, rest);
+      }
       if (id === w.noteId) w.setAlwaysOnTop(!!meta.pinned);
       notifyNotesChanged();
       if (patch && ('tone' in patch || 'archived' in patch || 'folder' in patch)) cloud?.scheduleSync();
       if (patch && 'tone' in patch) share?.scheduleAutoUpdate(id);
-      return meta;
+      return enrichNote({ ...meta, id });
     });
     ipcMain.handle('list', e => {
       sender(e);
@@ -553,26 +678,34 @@ else {
       const wsItems = workspace?.data?.items || {};
       return store.list().map(n => {
         const it = wsItems[n.id];
-        return { ...n, inWorkspace: !!(it && !it.deleted && (it.isPage || it.boardId)) };
+        const resolved = resolveNoteBoard(n.id, n.folder || '');
+        return {
+          ...n,
+          ...resolved,
+          inWorkspace: !!(it && !it.deleted && (it.isPage || it.boardId)),
+        };
       });
     });
     ipcMain.handle('new', (e, opts) => {
       const w = sender(e);
       const folder = typeof opts?.folder === 'string' ? opts.folder.trim() : '';
       const created = store.create('rich', '', folder ? { folder } : {});
+      if (folder) syncFolderToBoard(created.id, folder);
       if (opts?.sameWindow) {
         try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
         windows.delete(w.noteId);
         w.noteId = created.id;
         windows.set(created.id, w);
-        const data = store.read(created.id);
+        const data = enrichNote(store.read(created.id));
         w.setAlwaysOnTop(!!data.pinned);
         if (process.platform !== 'win32') w.setBackgroundColor(toneHex(data.tone));
         notifyNotesChanged();
+        cloud?.scheduleSync();
         return data;
       }
       openNote(created.id, w);
       notifyNotesChanged();
+      if (folder) cloud?.scheduleSync();
     });
     ipcMain.handle('open', (e, id) => {
       const w = sender(e); refreshNotes();
@@ -583,20 +716,26 @@ else {
     // brought forward instead so one note never has two editors.
     ipcMain.handle('switch', (e, id) => {
       const w = sender(e); refreshNotes();
-      if (id === w.noteId) return store.read(id);
+      if (id === w.noteId) return enrichNote(store.read(id));
       const other = windows.get(id);
       if (other && other !== w) { if (other.isMinimized()) other.restore(); other.show(); other.focus(); return null; }
       store.read(id);
       try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
       if (store.list().find(n => n.id === id)?.archived) { store.update(id, { archived: false }); cloud?.scheduleSync(); }
       windows.delete(w.noteId); w.noteId = id; windows.set(id, w);
-      const note = store.read(id);
+      const note = enrichNote(store.read(id));
       w.setAlwaysOnTop(!!note.pinned); if (process.platform !== 'win32') w.setBackgroundColor(toneHex(note.tone));
       notifyNotesChanged();
       return note;
     });
-    ipcMain.handle('folders', e => { sender(e); return store.listFolders(); });
-    ipcMain.handle('create-folder', (e, name) => { sender(e); const list = store.createFolder(name); notifyNotesChanged(); return list; });
+    ipcMain.handle('folders', e => { sender(e); return listUnifiedFolders(); });
+    ipcMain.handle('create-folder', (e, name) => {
+      sender(e);
+      ensureBoardForFolder(name);
+      notifyNotesChanged();
+      cloud?.scheduleSync();
+      return listUnifiedFolders();
+    });
     ipcMain.handle('window-state', e => ({ expanded: isWindowExpanded(sender(e)) }));
     ipcMain.handle('minimize', e => sender(e).minimize());
     ipcMain.handle('maximize', e => {

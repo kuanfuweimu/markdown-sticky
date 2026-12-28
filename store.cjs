@@ -227,7 +227,7 @@ class NoteStore {
           throw error;
         }
       }
-      return [{ ...m, title: entry.title + (m.conflictOf ? ' · Local copy' : ''), preview: entry.preview }];
+      return [{ ...m, title: entry.title + (m.conflictOf ? ' / Local copy' : ''), preview: entry.preview }];
     }).sort((a, b) => b.updated - a.updated);
   }
   listFolders() {
@@ -257,6 +257,26 @@ class NoteStore {
     this.revisions.set(id, entry.revision); this.present.add(id);
     this.commit(); return { ...this.meta[id], content: entry.content, revision: entry.revision };
   }
+  pruneIdenticalConflicts() {
+    this.sync();
+    const norm = (t) => String(t || '').replace(/\r\n/g, '\n').trimEnd();
+    let pruned = 0;
+    for (const m of Object.values(this.meta)) {
+      if (!m || !m.conflictOf || m.cloudDeleted || !this.present.has(m.id)) continue;
+      const parent = this.meta[m.conflictOf];
+      if (!parent || parent.cloudDeleted || !this.present.has(parent.id)) continue;
+      try {
+        const copyText = norm(this.readCached(m.id).content);
+        const parentText = norm(this.readCached(parent.id).content);
+        if (!copyText.trim() || copyText === parentText) {
+          m.cloudDeleted = true;
+          pruned++;
+        }
+      } catch {}
+    }
+    if (pruned > 0) this.commit();
+    return pruned;
+  }
   save(id, content, expectedRevision) {
     if (typeof content !== 'string' || content.length > 5000000) throw new Error('Note is too large');
     this.sync();
@@ -264,7 +284,15 @@ class NoteStore {
     let previous;
     try { previous = fs.readFileSync(file, 'utf8'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (this.meta[id].cloudDeleted || previous === undefined || (expectedRevision && revisionOf(previous) !== expectedRevision && previous !== content)) {
+    const norm = (t) => String(t || '').replace(/\r\n/g, '\n').trimEnd();
+    const contentDiffers = previous === undefined || norm(previous) !== norm(content);
+    if (this.meta[id].cloudDeleted || previous === undefined || (expectedRevision && revisionOf(previous) !== expectedRevision && contentDiffers)) {
+      const targetNorm = norm(content);
+      // Reuse existing identical conflict sibling instead of spawning repeated copies
+      const existingSibling = Object.values(this.meta).find(
+        (m) => m && !m.cloudDeleted && m.conflictOf === id && this.present.has(m.id) && norm(this.readCached(m.id).content) === targetNorm
+      );
+      if (existingSibling) return this.readCached(existingSibling.id);
       const copy = this.create(this.meta[id].mode, content);
       const { tone, pinned, bounds } = this.meta[id];
       Object.assign(this.meta[copy.id], { tone, pinned, bounds, conflictOf: id });

@@ -1,4 +1,4 @@
-import { payload, same, assetsIn, validateNote, UUID, MAX_SYNC_BYTES } from './cloud-sync.js';
+import { payload, same, shouldCreateConflictCopy, assetsIn, validateNote, UUID, MAX_SYNC_BYTES } from './cloud-sync.js';
 
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
@@ -520,7 +520,8 @@ export class GitHubSyncEngine {
             }
             // Re-read local state after async downloads so concurrent typing is never lost.
             local = readLocal(id, true);
-            if (local && !same(local, remote.note) && (!base || !same(local, base.note)) && !local.deleted) {
+            if (local && !same(local, remote.note) && (!base || !same(local, base.note))
+              && shouldCreateConflictCopy(local, remote.note, snapshot, id)) {
               const copy = { ...payload(local), id: this.uuid(), conflictOf: id, updated: Date.now() };
               this.adapter.apply(copy);
               snapshot[copy.id] = copy;

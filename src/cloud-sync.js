@@ -6,7 +6,31 @@ export function payload(note) {
   return { id: note.id, content: note.content || '', tone: Number.isFinite(note.tone) ? note.tone : 100,
     archived: !!note.archived, conflictOf: note.conflictOf || null, updated: note.updated || 0 };
 }
-export const same = (a, b) => JSON.stringify(a && payload(a)) === JSON.stringify(b && payload(b));
+function normContent(text) {
+  return String(text || '').replace(/\r\n/g, '\n').trimEnd();
+}
+function comparable(note) {
+  if (!note) return null;
+  if (note.deleted) return { id: note.id, deleted: true };
+  return { id: note.id, content: normContent(note.content), tone: Number.isFinite(note.tone) ? note.tone : 100,
+    archived: !!note.archived, conflictOf: note.conflictOf || null };
+}
+export const same = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
+export function shouldCreateConflictCopy(local, remoteNote, existingNotes, parentId) {
+  if (!local || local.deleted) return false;
+  const localNorm = normContent(local.content);
+  const remoteNorm = remoteNote?.deleted ? '' : normContent(remoteNote?.content);
+  // Metadata-only differences (tone / archived / updated), CRLF/trailing whitespace diffs, or empty drafts never justify cloning a duplicate note.
+  if (!localNorm.trim() || localNorm === remoteNorm) return false;
+  // Never mint a second conflict copy if an active sibling copy already holds identical content.
+  if (existingNotes) {
+    for (const note of Object.values(existingNotes)) {
+      if (!note || note.deleted) continue;
+      if (note.conflictOf === parentId && normContent(note.content) === localNorm) return false;
+    }
+  }
+  return true;
+}
 export function assetsIn(note) {
   return [...new Set((note.content || '').match(/assets\/[a-f0-9-]{36}\.(?:png|jpg|jpeg|gif|webp|bmp|avif)/g) || [])];
 }
@@ -79,7 +103,8 @@ export class SyncEngine {
             // Downloads may yield. Re-read local state afterwards before deciding whether to preserve it.
             for (const name of assetsIn(server.note)) if (!await this.adapter.asset(name)) await this.adapter.storeAsset(name, await this.client.download(name));
             local = this.adapter.snapshot()[id] || (base ? { id, deleted: true } : null);
-            if (local && !same(local, server.note) && (!base || !same(local, base.note)) && !local.deleted) {
+            if (local && !same(local, server.note) && (!base || !same(local, base.note))
+              && shouldCreateConflictCopy(local, server.note, this.adapter.snapshot(), id)) {
               const copy = { ...payload(local), id: this.uuid(), conflictOf: id, updated: Date.now() };
               this.adapter.apply(copy); ids.add(copy.id); conflicts++;
             }

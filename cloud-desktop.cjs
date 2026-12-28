@@ -330,6 +330,9 @@ class DesktopCloud {
     clearTimeout(this.debounceTimer);
     this.debounceTimer = null;
     const result = await this.engine.sync();
+    if (this.store.pruneIdenticalConflicts?.() > 0) {
+      this.pendingResync = true;
+    }
     if (this.pendingResync || result?.state === 'pending') {
       this.pendingResync = false;
       this.scheduleSync(600);

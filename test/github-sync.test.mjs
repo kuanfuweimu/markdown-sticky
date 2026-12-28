@@ -430,3 +430,60 @@ test('Renderer removes manual backup controls and connects GitHub auto-sync in C
   assert.match(d.getElementById('cloudDetail').textContent, /owner\/mulanotes-cloud/);
   assert.equal(d.getElementById('cloudToken').value, '');
 });
+
+test('timestamp drift, metadata-only edits, and identical conflict siblings never spawn duplicate conflict copies', async t => {
+  const gh = createMockGitHub();
+  const a = makeDesktop(t, gh);
+  const b = makeDesktop(t, gh);
+
+  const note = a.store.create('rich', '1. 订餐厅\n2. demo 找花店');
+  await a.engine.sync();
+  await b.engine.sync();
+
+  // Case 1: Timestamp drift + metadata-only divergence (tone on A, archived on B) with identical content
+  a.store.meta[note.id].updated = Date.now() + 60_000;
+  a.store.meta[note.id].tone = 60;
+  a.store.commit();
+  await a.engine.sync();
+
+  b.store.meta[note.id].updated = Date.now() + 120_000;
+  b.store.meta[note.id].archived = true;
+  b.store.commit();
+  const res = await b.engine.sync();
+  assert.equal(res.conflicts, 0);
+  assert.equal(b.store.list().length, 1);
+
+  // Case 2: If a conflict copy with identical content already exists, do not mint a second identical copy
+  b.store.meta[note.id].archived = false;
+  b.store.commit();
+  await b.engine.sync();
+  await a.engine.sync();
+
+  const existingCopy = a.store.create('rich', 'Local unique draft');
+  a.store.meta[existingCopy.id].conflictOf = note.id;
+  a.store.commit();
+  await a.engine.sync();
+  await b.engine.sync();
+
+  // Now A edits original remotely while B edits original to the exact same text as existingCopy
+  a.store.save(note.id, 'Remote version from A');
+  await a.engine.sync();
+  b.store.save(note.id, 'Local unique draft');
+  const res2 = await b.engine.sync();
+  assert.equal(res2.conflicts, 0);
+  const copies = b.store.list().filter(n => b.store.meta[n.id]?.conflictOf === note.id);
+  assert.equal(copies.length, 1);
+
+  // Case 3: CRLF / trailing whitespace differences never trigger conflicts, and identical conflict copies prune automatically
+  a.store.save(note.id, 'Remote version from A\r\n');
+  await a.engine.sync();
+  const res3 = await b.engine.sync();
+  assert.equal(res3.conflicts, 0);
+
+  const dupCopy = b.store.create('rich', 'Remote version from A\n');
+  b.store.meta[dupCopy.id].conflictOf = note.id;
+  b.store.commit();
+  const pruned = b.store.pruneIdenticalConflicts();
+  assert.equal(pruned, 1);
+  assert.equal(b.store.list().some(n => n.id === dupCopy.id), false);
+});

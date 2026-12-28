@@ -69,17 +69,17 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .updateAction:hover{background:var(--ink);opacity:.85}
 .updateClose{width:24px;height:24px;font-size:16px;color:var(--muted)}
 #editorArea{position:relative;flex:1;min-height:0}
-.prose{height:100%;overflow:auto;padding:24px 30px 88px;font-size:14px;line-height:1.7;color:color-mix(in srgb,var(--ink) 72%,transparent);overflow-wrap:anywhere}
+.prose{height:100%;overflow:auto;padding:24px 30px 88px;font-size:14px;line-height:1.7;color:var(--ink);overflow-wrap:anywhere}
 .tiptap{outline:none;min-height:100%;white-space:pre-wrap}
 .prose p{margin:0 0 12px}
-.prose strong{color:color-mix(in srgb,var(--ink) 95%,transparent);font-weight:580}
+.prose strong{color:var(--ink);font-weight:620}
 .prose h1{font-size:30px;line-height:1.22;margin:6px 0 22px;font-weight:700;letter-spacing:-.025em;color:var(--ink)}
 .prose h2{font-size:19px;line-height:1.35;margin:28px 0 12px;font-weight:650;letter-spacing:-.015em;color:var(--ink)}
 .prose h1+h2{margin-top:18px}
-.prose h3{font-size:15px;font-weight:620;line-height:1.45;margin:22px 0 8px;color:color-mix(in srgb,var(--ink) 92%,transparent)}
-.prose h4{font-size:14.5px;font-weight:600;margin:16px 0 8px;color:color-mix(in srgb,var(--ink) 86%,transparent)}
-.prose h5{font-size:14px;font-weight:600;margin:14px 0 6px;color:color-mix(in srgb,var(--ink) 82%,transparent)}
-.prose h6{font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+.prose h3{font-size:15px;font-weight:620;line-height:1.45;margin:22px 0 8px;color:var(--ink)}
+.prose h4{font-size:14.5px;font-weight:600;margin:16px 0 8px;color:var(--ink)}
+.prose h5{font-size:14px;font-weight:600;margin:14px 0 6px;color:var(--ink)}
+.prose h6{font-size:13px;font-weight:600;color:var(--ink);margin:12px 0 6px}
 /* Outline folding. The toggle sits in the left gutter so text stays aligned with or without it. */
 .prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6,.prose li.outline-parent{position:relative}
 .fold-toggle{position:absolute;left:-21px;top:.5em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);opacity:0;transition:opacity var(--t-fast) ease,background-color var(--t-fast) ease,transform var(--t-base) var(--ease-out);transform:rotate(90deg);user-select:none}
@@ -91,12 +91,12 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
    checkbox between the number and the text. The fold arrow sits just left of the number. */
 .prose ul,.prose ol{padding-left:0}
 .prose li[data-num]{list-style:none;position:relative;padding-left:var(--num-w,1.6em)}
-.prose li[data-num]::before{content:attr(data-num);position:absolute;left:0;top:0;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);user-select:none;pointer-events:none}
+.prose li[data-num]::before{content:attr(data-num);position:absolute;left:0;top:0;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink);user-select:none;pointer-events:none}
 .prose li.outline-parent[data-depth="0"]{margin-top:16px}
 .prose li.outline-parent[data-depth="0"]:first-child{margin-top:6px}
-.prose li.outline-parent[data-depth="0"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="0"]>div>p{font-size:15.5px;font-weight:620;line-height:1.55;color:color-mix(in srgb,var(--ink) 96%,transparent)}
-.prose li.outline-parent[data-depth="1"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="1"]>div>p{font-size:14.5px;font-weight:560;color:color-mix(in srgb,var(--ink) 88%,transparent)}
-.prose li.outline-parent[data-depth="2"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="2"]>div>p{font-weight:520;color:color-mix(in srgb,var(--ink) 80%,transparent)}
+.prose li.outline-parent[data-depth="0"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="0"]>div>p{font-size:15.5px;font-weight:620;line-height:1.55;color:var(--ink)}
+.prose li.outline-parent[data-depth="1"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="1"]>div>p{font-size:14.5px;font-weight:560;color:var(--ink)}
+.prose li.outline-parent[data-depth="2"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="2"]>div>p{font-weight:520;color:var(--ink)}
 .prose ul[data-type=taskList] li[data-num]{padding-left:var(--num-w,1.6em)}
 .prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-21px - var(--num-w,1.6em))}
 .prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-45px - var(--num-w,1.6em))}
@@ -161,9 +161,10 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose input[type=checkbox]{accent-color:var(--ink);width:15px;height:15px;cursor:pointer}
 .prose li[data-checked=true]>div>p{text-decoration:line-through;opacity:.45}
 .prose blockquote{border-left:3px solid rgb(var(--tint)/.25);margin:16px 0;padding-left:15px;color:var(--muted)}
+.prose blockquote strong,.prose blockquote a{color:inherit}
 .prose code{font-family:"Geist Mono","Cascadia Code",Consolas,monospace;font-size:.88em;background:var(--hover);padding:2px 4px;border-radius:4px}
 .prose pre{white-space:pre-wrap;background:var(--hover);border-radius:6px;padding:12px;tab-size:4}.prose pre code{padding:0;background:none}
-.prose a{color:color-mix(in srgb,var(--ink) 92%,transparent);text-decoration-color:rgb(var(--tint)/.42);text-underline-offset:3px;cursor:pointer}.prose a:hover{color:var(--ink);text-decoration-color:currentColor}
+.prose a{color:var(--ink);text-decoration-color:rgb(var(--tint)/.45);text-underline-offset:3px;cursor:pointer}.prose a:hover{color:var(--ink);text-decoration-color:currentColor}
 .folderBar{display:flex;align-items:center;gap:6px;padding:6px 14px;background:color-mix(in srgb,var(--bar) 82%,transparent);border-bottom:1px solid var(--line);overflow-x:auto;flex-shrink:0;user-select:none}
 .folderBar[hidden]{display:none}
 .folderBarLabel{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--muted);padding-right:8px;border-right:1px solid var(--line);white-space:nowrap;flex-shrink:0}

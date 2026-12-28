@@ -1,5 +1,10 @@
 const CACHE = 'markdown-sticky-__VERSION__';
-const SHELL = ['/', '/index.html', '/style.css', '/mobile.css', '/dist/mobile.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const SHELL = [
+  '/', '/index.html', '/style.css', '/mobile.css', '/dist/mobile.js', '/manifest.webmanifest',
+  '/icon-192.png', '/icon-512.png',
+  '/assets/fonts/GeistMono-Variable.ttf', '/assets/fonts/InterVariable.ttf',
+  '/assets/fonts/Sk-Modernist-Bold.otf', '/assets/fonts/Sk-Modernist-Mono.otf', '/assets/fonts/Sk-Modernist-Regular.otf',
+];
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   // Never cache a redirected login screen as the app shell.

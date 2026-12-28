@@ -304,6 +304,9 @@ export function initMobileViews({ workspace, calendar, store, prepareClose = () 
       if (!prepareClose()) return;
       const drawer = $('drawer'); if (drawer) drawer.hidden = true;
       const menu = $('menu'); if (menu) menu.hidden = true;
+      const tfMenu = $('titleFolderMenu'); if (tfMenu) tfMenu.hidden = true;
+      const cMenu = $('cardMenu'); if (cMenu) cMenu.hidden = true;
+      $('titleFolder')?.setAttribute('aria-expanded', 'false');
     }
     activeTab = tab;
     document.documentElement.dataset.mobileTab = tab;
@@ -466,12 +469,31 @@ export function initMobileViews({ workspace, calendar, store, prepareClose = () 
       activeColumnId = board.columns[0]?.id || null;
     }
 
+    const cardMatchesFilter = (item, colName) => {
+      if (!filterTerm) return true;
+      if (`${item.title || ''} ${item.preview || ''} ${colName || ''}`.toLowerCase().includes(filterTerm)) return true;
+      for (const prop of board.properties || []) {
+        const val = item.props?.[prop.id];
+        if (val === undefined || val === null || val === '' || val === false) continue;
+        if (prop.type === 'select') {
+          const opt = (prop.options || []).find(o => o.id === val);
+          if (opt && opt.name.toLowerCase().includes(filterTerm)) return true;
+        } else if (prop.type === 'multi_select' && Array.isArray(val)) {
+          if (val.some(tag => String(tag).toLowerCase().includes(filterTerm))) return true;
+        } else if (prop.type === 'checkbox' && val === true) {
+          if (prop.name.toLowerCase().includes(filterTerm)) return true;
+        } else if (String(val).toLowerCase().includes(filterTerm)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     for (const col of board.columns) {
       const cardIds = col.cardIds.filter(nid => {
         const item = snap.items[nid];
         if (!item) return false;
-        if (!filterTerm) return true;
-        return `${item.title || ''} ${item.preview || ''}`.toLowerCase().includes(filterTerm);
+        return cardMatchesFilter(item, col.name);
       });
 
       // Jump pill
@@ -626,7 +648,27 @@ export function initMobileViews({ workspace, calendar, store, prepareClose = () 
               catch (err) { inform(err.message); }
             }
           };
-          row.append(toggle, mainBtn, move, addSub);
+          const managePage = el('button', 'mIconBtn mPageSubBtn', '⋯');
+          managePage.type = 'button';
+          managePage.title = 'Manage page';
+          managePage.setAttribute('aria-label', 'Manage page');
+          managePage.onclick = async e => {
+            e.stopPropagation();
+            const choice = await decide(page.title || 'Untitled', { options: [
+              ['remove', 'Remove from Pages (keeps note)'],
+              ['delete', 'Delete note'],
+            ] });
+            if (choice === 'remove') {
+              workspace.removeFromPages(page.noteId);
+              renderWorkspace();
+            } else if (choice === 'delete') {
+              if (await decide('Delete this note?', { message: 'This removes the note from Pages and Notes.', accept: 'Delete note' })) {
+                await window.notes.delete(page.noteId);
+                renderWorkspace();
+              }
+            }
+          };
+          row.append(toggle, mainBtn, move, addSub, managePage);
           list.append(row);
         }
         if (sub.length && (term || !collapsedPages.has(page.noteId))) {
@@ -726,7 +768,19 @@ export function initMobileViews({ workspace, calendar, store, prepareClose = () 
             sel.append(o);
           }
           sel.onchange = () => { workspace.updateItemProps(noteId, { [prop.id]: sel.value || null }); renderWorkspace(); };
-          valWrap.append(sel);
+          const addOptBtn = el('button', 'mIconBtn', '＋');
+          addOptBtn.type = 'button';
+          addOptBtn.title = `Add ${prop.name} option`;
+          addOptBtn.setAttribute('aria-label', `Add ${prop.name} option`);
+          addOptBtn.onclick = async () => {
+            const optName = await decide(`New ${prop.name} option`, { input: '', limit: 40, accept: 'Add' });
+            if (!optName) return;
+            const added = workspace.addPropertyOption(board.id, { propId: prop.id, name: optName });
+            workspace.updateItemProps(noteId, { [prop.id]: added.id });
+            renderWorkspace();
+            openCardSheet(noteId);
+          };
+          valWrap.append(sel, addOptBtn);
         } else if (prop.type === 'multi_select') {
           const tags = Array.isArray(cur) ? cur : [];
           for (const tag of tags) {
@@ -1117,7 +1171,14 @@ export function initMobileViews({ workspace, calendar, store, prepareClose = () 
         const type = await decide('Property type', { options: [['text','Text'], ['checkbox','Checkbox'], ['date','Date'], ['select','Select'], ['multi_select','Tags']] });
         if (!type) return;
         const name = await decide('New property', { input: '', limit: 40, accept: 'Add' });
-        if (name) workspace.addProperty(id, { name, type });
+        if (!name) return;
+        let options = [];
+        if (type === 'select') {
+          const raw = await decide('Options (comma separated, optional)', { input: '', limit: 200, accept: 'Save', empty: true });
+          if (raw === null) return;
+          options = raw.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        }
+        workspace.addProperty(id, { name, type, options });
       } else if (choice === 'removeProp') {
         const options = board.properties.filter(p => p.id !== board.groupBy && p.id !== 'status').map(p => [p.id, p.name]);
         if (!options.length) return inform('No removable properties.');

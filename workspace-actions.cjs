@@ -495,11 +495,6 @@ class WorkspaceActions {
         item.updatedAt = now;
       }
     }
-    if (!this.activeBoards().length) {
-      const fresh = defaultBoard(now);
-      fresh.id = slugId('board');
-      this.data.boards[fresh.id] = fresh;
-    }
     this.commit();
     return true;
   }

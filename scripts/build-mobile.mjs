@@ -14,8 +14,9 @@ let html = fs.readFileSync('index.html', 'utf8')
   .replace('src="dist/renderer.js"', 'src="dist/mobile.js"')
   .replace(/<button id="maximize"[^>]*>[\s\S]*?<\/button>/, '')
   .replace('<span class="formatTools">', '<span class="formatTools"><button data-format="outdent" title="Outdent" aria-label="Outdent">⇤</button><button data-format="indent" title="Indent" aria-label="Indent">⇥</button>')
-  .replace('<p>Closing a window keeps its content;', '<p><strong>Mobile.</strong> Use the bottom bar to switch between Notes, Board (Kanban &amp; Pages), and Calendar. Use the toolbar to indent lists. Drag the mind map to pan, pinch or use + / − to zoom. Open Cloud sync under ⋯ to connect your private GitHub repository for automatic sync.</p><p>Closing a window keeps its content;');
-if (!html.includes('data-format="indent"') || !html.includes('data-format="outdent"') || html.includes('id="maximize"')) {
+  .replace('<button data-format="task" title="To-do list">☑</button></span>', '<button data-format="task" title="To-do list">☑</button><button id="insertImage" class="toolIcon" title="Insert image" aria-label="Insert image"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 4"/></svg></button></span>')
+  .replace('<p>Closing a window keeps its content;', '<p><strong>Mobile.</strong> Use the bottom bar to switch between Notes, Board (Kanban &amp; Pages), and Calendar. Use the toolbar to indent lists or insert images from your device. Drag the mind map to pan, pinch or use + / − to zoom. Open Cloud sync under ⋯ to connect your private GitHub repository for automatic sync.</p><p>Closing a window keeps its content;');
+if (!html.includes('data-format="indent"') || !html.includes('data-format="outdent"') || !html.includes('id="insertImage"') || html.includes('id="maximize"')) {
   throw Error('Unexpected mobile toolbar');
 }
 fs.writeFileSync('mobile-dist/index.html', html);

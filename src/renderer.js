@@ -716,13 +716,16 @@ async function openInNewWindow(id) {
 function searchMatches(n) {
   return [n.title, n.searchText ?? n.content ?? n.preview, n.folder].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase());
 }
+function isPureWorkspaceOnly(n) {
+  return !!n.inWorkspace && !(typeof n.folder === 'string' && n.folder.trim());
+}
 function drawList(animate = false) {
   const term = $('search').value.trim().toLowerCase();
   const items = list.filter(n => {
     if (!!n.archived !== $('showArchived').checked) return false;
     if (activeFolderFilter) {
       if ((n.folder || '') !== activeFolderFilter) return false;
-    } else if (!term && n.inWorkspace && !n.archived && !(note && n.id === note.id)) {
+    } else if (!term && isPureWorkspaceOnly(n) && !n.archived && !(note && n.id === note.id)) {
       return false;
     }
     return searchMatches(n);
@@ -814,6 +817,7 @@ $('noteSource').oninput = () => {
   if (!editingSource) return;
   const raw = $('noteSource').value;
   changed(content.includes('\r\n') ? raw.replace(/\n/g, '\r\n') : raw);
+  syncTitle();
 };
 bind('viewToggle', () => setView(view === 'mindmap' ? 'outline' : 'mindmap'));
 if ($('mapZoomIn')) bind('mapZoomIn', () => mindmap?.zoomBy(1.2));
@@ -874,7 +878,7 @@ if ($('newFolderForm')) {
     folders = await api.createFolder?.(name) || folders;
     input.value = '';
     $('newFolderForm').hidden = true;
-    activeFolderFilter = name;
+    activeFolderFilter = folders.find(f => f.toLowerCase() === name.toLowerCase()) || name;
     renderFolderFilters();
     drawList();
   });
@@ -960,10 +964,18 @@ if (api.updateCheck && api.updateSetAuto) {
     try {
       const result = await api.updateCheck();
       applyUpdateState(result);
-      if (result.status === 'ready' || result.status === 'available') {
+      if (result.status === 'ready' || (result.status === 'available' && result.canInstall)) {
         dismiss($('menu'));
         applyUpdateState({ ...result, dismissedVersion: null });
-      } else await inform(result.message || (result.status === 'up-to-date' ? 'MulaNotes is up to date.' : 'Update check complete.'));
+      } else if (result.status === 'available') {
+        await inform(`v${result.latestVersion} is available. Download the latest release from GitHub.`);
+      } else if (result.status === 'error') {
+        await inform(result.error || result.message || 'Could not check for updates. Check your connection and try again.');
+      } else if (result.status === 'up-to-date') {
+        await inform('MulaNotes is up to date.');
+      } else {
+        await inform(result.error || result.message || 'Update check complete.');
+      }
     } finally { button.disabled = false; button.textContent = 'Check for updates'; }
   });
 }
@@ -988,9 +1000,16 @@ document.querySelectorAll('[data-map]').forEach(b => {
 });
 // The title is the note's opening H1: typing here creates, renames or (when cleared) removes that heading.
 function titleNode() { const first = rich?.state.doc.firstChild; return first?.type.name === 'heading' && first.attrs.level === 1 ? first : null; }
+function sourceTitle(raw) {
+  const firstLine = String(raw || '').split(/\r?\n/)[0] || '';
+  const match = firstLine.match(/^#\s+(.+?)\s*#*\s*$/);
+  return match ? match[1].trim() : '';
+}
 function syncTitle() {
   const input = $('docTitle');
-  if (document.activeElement !== input) input.value = titleNode()?.textContent || '';
+  if (document.activeElement !== input) {
+    input.value = editingSource ? sourceTitle($('noteSource')?.value ?? content) : (titleNode()?.textContent || '');
+  }
   document.title = (input.value.trim() || 'Untitled') + ' — MulaNotes';
   const activeTab = $('folderBar')?.querySelector?.('.folderPageTab.active');
   if (activeTab) activeTab.textContent = input.value.trim() || 'Untitled';

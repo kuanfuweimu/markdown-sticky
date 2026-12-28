@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-28 — 1.23.1
+
+按优先级修复 1.23.0 独立复查发现的全部 10 组问题（N2 优先，随后 N1、N3–N8、N9–N10）。All notes 列表筛选与桌面/移动自动选取改为仅排除无目录归属的纯 Workspace 条目，不改动任何笔记的文件夹或工作区归属。桌面便签保留 1.22.2 工具栏设计，移动构建注入 `#insertImage` 并更新中英文 README。Refer 勾选待办时即时刷新徽章与行样式，聚焦保护收窄为文本输入；手动检查更新正确展示 `.error` 原因与非安装包可用提示；移除删除最后看板时的默认 Board 自动重建并为桌面看板补齐空态；目录创建前先按大小写不敏感复用规范名（不自动合并已有笔记）。同步补齐移动 Refer 管理、子板同步改名、移动 Board 属性搜索/Select 选项/Pages 管理、移动端单向分享基线哈希自动拉取、源码模式实时标题、窄窗标题栏防溢出、Move page 样式及 PWA 离线字体预缓存。所有验证均使用隔离合成样本与零模拟事件测试（81/81 通过），未操作真实设备触控或真实账号数据。
+
+Fixed all 10 issue groups from the 1.23.0 audit (N2 first, then N1, N3–N8, and N9–N10). All notes filtering and desktop/mobile auto-selection now exclude only pure folderless Workspace items without mutating note ownership. Preserved the 1.22.2 desktop toolbar while injecting `#insertImage` into the mobile Notes build and updating bilingual README docs. Refer to-do checkbox saves now refresh badges and row state immediately while keeping text-input focus protection; manual update checks report real errors; deleting the final board no longer resurrects a default Board and renders a clean empty state; folder creation matches existing names case-insensitively without merging existing notes. Completed mobile Refer board/line/task/tint management and Sub-board rename sync, mobile Board column/option search, Select option creation, Pages removal/deletion, content-hash single-side share pull, Source-mode live titles, narrow titlebar overflow protection, Move page pill styling, and PWA offline font caching. Verified with isolated synthetic, non-simulated tests (81/81 pass); physical touch and live account flows remain untested.
+
 ## 2026-12-28 — 1.23.0
 
 延续 1.22.5 的文件夹与看板逻辑和 1.22.2 的工具栏。桌面与移动端共享画布操作，按同步基线识别冲突，链接预览只写回匹配的地址。隔离用例覆盖源码换行、文件夹移除、页面循环、画布冲突、时钟偏差和重载。未执行真机触控或真实账户写入。

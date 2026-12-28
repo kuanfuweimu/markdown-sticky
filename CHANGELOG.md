@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.23.1 — 2026-12-28
+
+- 修复 All notes 默认 All 视图隐藏文件夹内普通便签的问题，同时保持纯 Workspace Pages 默认隐藏；归档或删除后自动选取优先普通便签与文件夹便签，不再跳过文件夹便签而反复新建空白页。
+- 保留桌面主便签 1.22.2 工具栏设计，为移动端便签补充工具栏本地选图入口并同步更新文档。修复 Refer 待办勾选聚焦期间进度与删除线滞后、手动检查更新吞掉错误信息、删除最后一个文件夹后 Board 自动复活、新建仅大小写不同的文件夹产生重复标签，以及移动端切换页签后残留文件夹栏与浮层菜单的问题。
+- 补齐移动端 Refer 删除画板、管理连线（标签/虚实线/删除）、删除单条任务、清除卡片颜色与 Sub-board 同步改名；补齐移动端 Board 按列名与属性显示名搜索、Select 选项新增、Pages 移除/删除与分享单端更新自动拉取；优化桌面源码模式实时标题、窄窗标题栏防溢出、Move page 按钮样式与离线 PWA 字体预缓存。
+
+- Restored foldered notes in the default All notes view while keeping standalone Workspace Pages hidden by default; archive and delete auto-selection now falls back to foldered notes instead of spawning blank Untitled notes.
+- Kept the 1.22.2 desktop sticky toolbar design, added a local image picker button to the mobile Notes toolbar, and aligned README docs. Fixed Refer to-do checkbox feedback while focused, manual update check error reporting, last-folder Board resurrection, case-duplicate ghost folders, and mobile folder bar/popover leaks across tabs.
+- Added mobile Refer board deletion, line editing/style/deletion, task deletion, tint clearing, and synced Sub-board renaming; aligned mobile Board search with column and option labels, added Select option creation, Pages removal/deletion, and single-side share auto-pull; refined Source-mode live titles, narrow titlebar overflow, Move page button styling, and offline PWA font caching.
+
 ## 1.23.0 — 2026-12-28
 
 - 手机可编辑 Refer 画布和管理看板、页面。两端同时修改画布时保留冲突副本。文件夹可以改名或移除，笔记和页面保留。桌面便签和手机支持编辑 Markdown 原文。

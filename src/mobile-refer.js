@@ -89,15 +89,24 @@ export function createMobileRefer(workspace, stage, refresh) {
       const f = choice === 'title' ? choice : fields[c.type];
       const value = f === 'hex' ? await color(c.hex) : await edit('Edit ' + f, c[f] || '',
         { body: 20000, caption: 300, url: 2048, title: 120 }[f], { multiline: f === 'body', empty: f === 'body' || f === 'caption' });
-      if (value != null) patch(f === 'url' ? link(value) : { [f]: value });
+      if (value != null) {
+        patch(f === 'url' ? link(value) : { [f]: value });
+        if (c.type === 'board' && f === 'title' && c.targetBoardId && value.trim()) {
+          try { workspace.updateReferBoard(c.targetBoardId, { name: value.trim() }); } catch {}
+        }
+      }
     } else if (choice === 'tasks') {
       const tasks = c.items || [];
       const target = await decide('Tasks', { options: [['add','Add task'], ...tasks.map(t => [t.id, (t.done ? 'Done / ' : '') + (t.text || 'Untitled')])] });
       if (!target) return;
       const task = tasks.find(t => t.id === target);
       if (!task && tasks.length >= 200) throw Error('This list already has 200 tasks.');
-      const mode = task ? await decide('Update task', { options: [['toggle',task.done ? 'Reopen' : 'Complete'], ['edit','Edit text']] }) : 'edit';
+      const mode = task ? await decide('Update task', { options: [['toggle',task.done ? 'Reopen' : 'Complete'], ['edit','Edit text'], ['delete','Delete task']] }) : 'edit';
       if (!mode) return;
+      if (mode === 'delete') {
+        patch({ items: tasks.filter(t => t !== task) });
+        return;
+      }
       const text = mode === 'toggle' ? task.text : await edit('Task', task?.text || '', 400);
       if (text != null) patch({ items: task ? tasks.map(t => t === task ? { ...t, text, done: mode === 'toggle' ? !t.done : t.done } : t)
         : [...tasks, { id: crypto.randomUUID(), text, done: false }] });
@@ -108,8 +117,16 @@ export function createMobileRefer(workspace, stage, refresh) {
       const [x, y] = raw.split(',').map(Number);
       patch({ x, y, columnId: null });
     } else if (choice === 'tint') {
-      const tint = await color(c.tint || '#808080');
-      if (tint) patch({ tint });
+      const tintChoice = c.tint
+        ? await decide('Card color', { options: [['set', 'Set hex color'], ['clear', 'Clear color']] })
+        : 'set';
+      if (!tintChoice) return;
+      if (tintChoice === 'clear') {
+        patch({ tint: '' });
+      } else {
+        const tint = await color(c.tint || '#808080');
+        if (tint) patch({ tint });
+      }
     } else if (choice === 'line') {
       const toId = await decide('Connect to', { options: Object.values(board.cards).filter(x => x.id !== c.id).map(x => [x.id, nameOf(x)]) });
       if (toId) { active(); workspace.createReferLine(key, { fromId: c.id, toId }); }
@@ -143,10 +160,46 @@ export function createMobileRefer(workspace, stage, refresh) {
     stage.append(bar);
     if (!board) { bar.append(create); return; }
     id = choose.value = board.id;
+    const manageLines = async () => {
+      const lines = Object.values(workspace.requireReferBoard(board.id).lines || {});
+      if (!lines.length) return inform('No connections on this board.');
+      const lineOpts = lines.map(l => {
+        const from = board.cards[l.fromId], to = board.cards[l.toId];
+        const desc = `${from ? nameOf(from) : 'Card'} -> ${to ? nameOf(to) : 'Card'}${l.label ? ` (${l.label})` : ''}`;
+        return [l.id, desc];
+      });
+      const lineId = await decide('Connections', { options: lineOpts });
+      if (!lineId) return;
+      const line = workspace.requireReferBoard(board.id).lines[lineId];
+      if (!line) return;
+      const op = await decide('Connection', { options: [
+        ['label', 'Edit label'],
+        ['style', line.style === 'dashed' ? 'Use solid line' : 'Use dashed line'],
+        ['delete', 'Delete connection'],
+      ] });
+      if (!op) return;
+      if (op === 'label') {
+        const label = await edit('Line label (leave empty to clear)', line.label || '', 80, { empty: true });
+        if (label != null) workspace.updateReferLine(board.id, lineId, { label });
+      } else if (op === 'style') {
+        workspace.updateReferLine(board.id, lineId, { style: line.style === 'dashed' ? 'solid' : 'dashed' });
+      } else if (op === 'delete') {
+        if (await decide('Delete this connection?', { accept: 'Delete' })) workspace.deleteReferLine(board.id, lineId);
+      }
+      refresh();
+    };
+    const deleteBoardAction = action('Delete', async () => {
+      if (!await decide('Delete this Refer board?', { message: `Remove "${board.name}" and its cards from Refer.`, accept: 'Delete board' })) return;
+      workspace.deleteReferBoard(board.id);
+      id = null;
+      refresh();
+    });
     bar.append(choose, action('Add card', () => add(board)), create, action('Rename', async () => {
       const name = await edit('Rename Refer board', board.name, 80);
       if (name) workspace.updateReferBoard(board.id, { name });
     }));
+    if (Object.keys(board.lines || {}).length) bar.append(action('Lines', manageLines));
+    bar.append(deleteBoardAction);
     for (const [label, factor] of [['Zoom out',0.8], ['Zoom in',1.25]]) bar.append(action(label, () => {
       scale = Math.max(0.25, Math.min(1.5, scale * factor)); refresh();
     }));

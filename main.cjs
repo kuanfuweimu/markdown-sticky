@@ -372,11 +372,16 @@ else {
     const ensureBoardForFolder = name => {
       const clean = typeof name === 'string' ? name.trim().slice(0, 60) : '';
       if (!clean) return null;
-      store.createFolder(clean);
+      const existingBoard = findBoardByName(clean);
+      if (existingBoard) {
+        store.createFolder(existingBoard.name);
+        return existingBoard;
+      }
+      const existingFolder = store.listFolders().find(f => f.toLowerCase() === clean.toLowerCase());
+      const canonical = existingFolder || clean;
+      store.createFolder(canonical);
       if (!workspace) return null;
-      const existing = findBoardByName(clean);
-      if (existing) return existing;
-      return workspace.createBoard({ name: clean });
+      return workspace.createBoard({ name: canonical });
     };
     const resolveNoteBoard = (noteId, fallbackFolder = '') => {
       const it = workspace?.data?.items?.[noteId];
@@ -394,22 +399,37 @@ else {
         boardName: matched ? matched.name : '',
       };
     };
+    const isPureWorkspaceNote = n => {
+      const it = workspace?.data?.items?.[n.id];
+      if (!it || it.deleted || !(it.boardId || it.isPage)) return false;
+      const resolved = resolveNoteBoard(n.id, n.folder || '');
+      return !(resolved.folder && resolved.folder.trim());
+    };
+    const pickNextStickyNote = () => {
+      const eligible = store.list().filter(n => !n.archived && !windows.has(n.id) && !isPureWorkspaceNote(n));
+      return eligible.find(n => !isWorkspaceNote(n.id)) || eligible[0] || null;
+    };
     const enrichNote = data => {
       if (!data || !data.id) return data;
       const resolved = resolveNoteBoard(data.id, data.folder || '');
       return { ...data, ...resolved };
     };
     const listUnifiedFolders = () => {
-      const set = new Set();
+      const out = [];
+      const seenLower = new Set();
+      const addUnique = raw => {
+        const trimmed = typeof raw === 'string' ? raw.trim() : '';
+        if (!trimmed) return;
+        const key = trimmed.toLowerCase();
+        if (seenLower.has(key)) return;
+        seenLower.add(key);
+        out.push(trimmed);
+      };
       if (workspace) {
-        for (const b of workspace.activeBoards()) {
-          if (b?.name?.trim()) set.add(b.name.trim());
-        }
+        for (const b of workspace.activeBoards()) addUnique(b?.name);
       }
-      for (const f of store.listFolders()) {
-        if (f && f.trim()) set.add(f.trim());
-      }
-      return [...set];
+      for (const f of store.listFolders()) addUnique(f);
+      return out;
     };
     const syncFolderToBoard = (noteId, folderName) => {
       if (!workspace) return store.update(noteId, { folder: folderName });
@@ -642,7 +662,7 @@ else {
       const w = sender(e); refreshNotes();
       if (store.meta[w.noteId]?.cloudDeleted) {
         windows.delete(w.noteId);
-        const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
+        const candidate = pickNextStickyNote();
         return enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
       }
       return enrichNote(store.read(w.noteId));
@@ -807,8 +827,8 @@ else {
         if (targetId === w.noteId) {
           try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
           windows.delete(targetId);
-          const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
-          next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+          const candidate = pickNextStickyNote();
+          next = enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
         }
       }
       notifyNotesChanged();
@@ -824,8 +844,8 @@ else {
       let next = null;
       if (id === w.noteId) {
         windows.delete(id);
-        const candidate = store.list().find(n => !n.archived && !windows.has(n.id) && !isWorkspaceNote(n.id));
-        next = bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich'));
+        const candidate = pickNextStickyNote();
+        next = enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
       }
       notifyNotesChanged();
       cloud?.scheduleSync();

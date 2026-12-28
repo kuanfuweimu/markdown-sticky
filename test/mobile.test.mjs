@@ -91,7 +91,7 @@ test('PWA manifest has genuine 192/512 icons, offline install rejects login redi
     caches: { open: async () => cache, keys: async () => [], delete: async () => true }, fetch: async (p, options) => { requests.push({ p, options }); return new Response('shell'); } };
   vm.runInNewContext(fs.readFileSync('mobile-dist/sw.js', 'utf8'), context);
   let install; handlers.install({ waitUntil: p => { install = p; } }); await install;
-  assert.equal(entries.size, 8); assert.ok(requests.every(r => r.options.redirect === 'error'));
+  assert.equal(entries.size, 13); assert.ok(entries.has('/assets/fonts/InterVariable.ttf')); assert.ok(requests.every(r => r.options.redirect === 'error'));
   let intercepted = false; handlers.fetch({ request: new Request('https://mobile.test/api/notes'), respondWith: () => { intercepted = true; } }); assert.equal(intercepted, false);
   context.fetch = async () => { throw Error('offline'); };
   let served; handlers.fetch({ request: new Request('https://mobile.test/'), respondWith: p => { served = p; } }); assert.equal(await (await served).text(), 'shell');

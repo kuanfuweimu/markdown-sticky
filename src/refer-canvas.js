@@ -180,7 +180,7 @@ export class ReferCanvas {
   setData(board, allReferBoards = []) {
     if (this.board?.id === board?.id && this.board) {
       const active = this.worldEl.ownerDocument.activeElement;
-      if (active && this.worldEl.contains(active) && active.matches('input,textarea')) {
+      if (active && this.worldEl.contains(active) && active.matches('input:not([type="checkbox"]),textarea')) {
         if (this.pendingBlur !== active) {
           this.pendingBlur = active;
           active.addEventListener('blur', () => {
@@ -838,6 +838,17 @@ export class ReferCanvas {
       el.replaceWith(replacement);
       replacement.querySelectorAll('.referTodoInput')[focusIndex]?.focus({ preventScroll: true });
       this.renderLines();
+    } else {
+      const doneCount = nextItems.filter(it => it.done).length;
+      const badge = el.querySelector('.referTodoBadge');
+      if (badge) {
+        const allDone = nextItems.length > 0 && doneCount === nextItems.length;
+        badge.classList.toggle('done', allDone);
+        badge.textContent = allDone ? '✓' : `${doneCount}/${nextItems.length}`;
+      }
+      el.querySelectorAll('.referTodoRow').forEach((row, idx) => {
+        if (nextItems[idx]) row.classList.toggle('checked', !!nextItems[idx].done);
+      });
     }
     this.onMutated?.();
     return true;

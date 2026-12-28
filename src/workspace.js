@@ -1200,7 +1200,37 @@ function optionLabel(board, propId, value) {
 
 function renderBoard() {
   const board = currentBoard();
-  if (!board) return;
+  if (!board) {
+    activeBoardId = null;
+    const ctx = $('topContext');
+    ctx.replaceChildren();
+    const emptyLabel = document.createElement('span');
+    emptyLabel.className = 'crumb';
+    emptyLabel.textContent = 'No boards yet';
+    ctx.append(emptyLabel);
+    $('groupBySelect').replaceChildren();
+    const host = $('boardColumns');
+    host.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'navEmpty';
+    box.style.padding = '28px';
+    const msg = document.createElement('p');
+    msg.textContent = 'No boards yet. Create a board to organize notes in columns.';
+    const btn = document.createElement('button');
+    btn.className = 'pillBtn';
+    btn.type = 'button';
+    btn.textContent = '＋ New board';
+    btn.onclick = async () => {
+      const name = await openPrompt({ title: 'New Board', label: 'Board name', placeholder: 'e.g. Tasks, Reading List' });
+      if (!name) return;
+      const created = await api.createBoard({ name });
+      await reloadSnapshot();
+      await showBoard(created.id);
+    };
+    box.append(msg, btn);
+    host.append(box);
+    return;
+  }
   activeBoardId = board.id;
 
   const ctx = $('topContext');

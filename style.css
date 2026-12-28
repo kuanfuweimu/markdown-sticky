@@ -41,17 +41,17 @@ button:disabled{opacity:.35;cursor:default}
 #maximize.is-expanded .icon-expand{display:none}
 #maximize.is-expanded .icon-restore{display:block}
 .titlebar button:focus:not(:focus-visible){outline:none}
-.titlebar{height:40px;min-height:40px;background:color-mix(in srgb,var(--bar) 84%,transparent);backdrop-filter:blur(18px) grayscale(1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1px;padding:0 7px;-webkit-app-region:drag;user-select:none}
+.titlebar{height:40px;min-height:40px;overflow:hidden;background:color-mix(in srgb,var(--bar) 84%,transparent);backdrop-filter:blur(18px) grayscale(1);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:1px;padding:0 7px;-webkit-app-region:drag;user-select:none}
 .titlebar button{-webkit-app-region:no-drag}
 /* The note title sits quietly in the title bar; hidden while All notes drawer is open. */
-.titleFolder{-webkit-app-region:no-drag;flex:0 0 auto;max-width:156px;height:24px;margin-left:4px;padding:0 7px;border:0;border-radius:4px;display:inline-flex;align-items:center;gap:5px;background:transparent;font-size:12px;font-weight:500;color:var(--ink);cursor:pointer;pointer-events:auto;transition:opacity var(--t-fast) ease,background var(--t-fast) ease,color var(--t-fast) ease}
+.titleFolder{-webkit-app-region:no-drag;flex:0 1 auto;min-width:28px;max-width:clamp(72px,28vw,156px);height:24px;margin-left:4px;padding:0 7px;border:0;border-radius:4px;display:inline-flex;align-items:center;gap:5px;background:transparent;font-size:12px;font-weight:500;color:var(--ink);cursor:pointer;pointer-events:auto;transition:opacity var(--t-fast) ease,background var(--t-fast) ease,color var(--t-fast) ease}
 .titleFolder svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:.75}
 .titleFolder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .titleFolder.is-empty{color:var(--muted);opacity:.72}
 .titleFolder.is-empty:hover,.titleFolder[aria-expanded="true"]{opacity:1;color:var(--ink);background:var(--hover)}
 .titleFolder:hover{background:var(--hover)}
 .titleFolderSep{flex:0 0 auto;color:var(--muted);font-size:12px;margin:0 1px 0 3px;opacity:.55;user-select:none;transition:opacity var(--t-fast) ease}
-#docTitle{-webkit-app-region:no-drag;flex:0 1 auto;width:auto;min-width:60px;max-width:calc(100% - 280px);field-sizing:content;margin-left:2px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-overflow:ellipsis;cursor:text;pointer-events:auto;user-select:text;transition:opacity var(--t-fast) ease,background var(--t-fast) ease}
+#docTitle{-webkit-app-region:no-drag;flex:0 1 auto;width:auto;min-width:36px;max-width:calc(100% - 260px);field-sizing:content;margin-left:2px;padding:4px 7px;border:0;border-radius:6px;background:transparent;font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;cursor:text;pointer-events:auto;user-select:text;transition:opacity var(--t-fast) ease,background var(--t-fast) ease}
 #docTitle:hover,#docTitle:focus{background:var(--press)}
 #docTitle::placeholder{color:var(--muted);font-weight:400}
 body:has(#scheduleOpen:not([hidden])) #docTitle{max-width:calc(100% - 310px)}

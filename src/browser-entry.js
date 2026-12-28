@@ -40,6 +40,18 @@ function getShareClient() {
   if (token) return { url: location.origin, client: new ShareClient({ url: location.origin, headers: { Authorization: 'Bearer ' + token } }) };
   return null;
 }
+async function contentDigest(text) {
+  const raw = String(text ?? '');
+  try {
+    if (globalThis.crypto?.subtle?.digest) {
+      const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {}
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `fnv:${(h >>> 0).toString(16)}:${raw.length}`;
+}
 function scheduleShareAutoUpdate(id, delay = 2000) {
   if (!id || !readSharedNotes()[id]) return;
   const ctx = getShareClient();
@@ -57,7 +69,7 @@ function scheduleShareAutoUpdate(id, delay = 2000) {
       if (!base || base.server && ctx.url !== base.server || getShareClient()?.url !== ctx.url) return;
       if (base.token !== remote.token || base.publishedAt !== remote.publishedAt) return;
       const sent = await ctx.client.publish(n, { expectedVersion: remote.publishedAt, expectedToken: remote.token, readAsset: rel => assets.get(rel) });
-      markSharedNote(id, { token: sent.token, publishedAt: sent.publishedAt, server: ctx.url, revision: n.revision });
+      markSharedNote(id, { token: sent.token, publishedAt: sent.publishedAt, server: ctx.url, revision: n.revision, contentHash: await contentDigest(n.content) });
       if (store.read(id)?.revision !== n.revision) scheduleShareAutoUpdate(id);
     } catch {
       if (!shareAutoTimers.has(id)) scheduleShareAutoUpdate(id, Math.min(60000, delay * 2));
@@ -66,10 +78,18 @@ function scheduleShareAutoUpdate(id, delay = 2000) {
   shareAutoTimers.set(id, t);
 }
 const folderList = () => [...new Set([...workspace.activeBoards().map(b => b.name), ...store.folders()])];
+const isPureWorkspaceNote = item => {
+  if (!workspace?.isInWorkspace(item.id)) return false;
+  const info = workspace.noteInfo(item);
+  return !(typeof info.folder === 'string' && info.folder.trim());
+};
+const pickNextNote = () => {
+  const eligible = store.list().filter(item => !item.archived && !isPureWorkspaceNote(item));
+  return eligible.find(item => !workspace?.isInWorkspace(item.id)) || eligible[0] || null;
+};
 const current = () => {
   const n = store.read(active); if (n && !n.deleted) return workspace.noteInfo(n);
-  const all = store.list().filter(item => !item.archived);
-  active = (all.find(item => !workspace?.isInWorkspace(item.id)) || store.create()).id;
+  active = (pickNextNote() || store.create()).id;
   return workspace.noteInfo(store.read(active));
 };
 function select(id) { active = id; localStorage.setItem('markdown-sticky:active', id); return current(); }
@@ -171,7 +191,7 @@ async function start() {
     new: async opts => { const n = store.create('', opts?.folder); if (opts?.folder) workspace.setFolder(n.id, opts.folder); schedule(); return select(n.id); },
     switch: async id => { if (store.read(id)?.archived) store.update(id, { archived: false }); schedule(); return select(id); },
     onChanged: fn => store.onChanged(fn),
-    archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select(store.list().find(n => !n.archived && !workspace.isInWorkspace(n.id))?.id || store.create().id) : null; schedule(); return { next }; },
+    archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select((pickNextNote() || store.create()).id) : null; schedule(); return { next }; },
     delete: async (id = active) => { store.remove(id); workspace.onNoteDeleted(id); const next = id === active ? current() : null; schedule(); return { next }; },
     showWorkspace: async (target = null) => { mobileViews?.openTab('board', target); },
     showSchedule: async () => { mobileViews?.openTab('calendar'); },
@@ -232,9 +252,20 @@ async function start() {
       const ctx = getShareClient();
       if (!ctx) return { configured: false, url: localStorage.getItem('markdown-sticky:share-url') || '', share: null, dirty: false };
       const remote = await ctx.client.get(id);
-      if (remote && typeof remote.content === 'string' && remote.content !== store.read(id)?.content)
+      const local = store.read(id);
+      if (remote && typeof remote.content === 'string' && local && remote.content !== local.content) {
+        const base = readSharedNotes()[id];
+        const localHash = await contentDigest(local.content);
+        if (base && base.token === remote.token && base.contentHash && base.contentHash === localHash) {
+          store.save(id, remote.content, local.revision);
+          const updated = store.read(id);
+          markSharedNote(id, { token: remote.token, publishedAt: remote.publishedAt, server: ctx.url, revision: updated?.revision, contentHash: await contentDigest(remote.content) });
+          schedule();
+          return { configured: true, url: ctx.url, share: remote, dirty: false, pulled: true };
+        }
         return { configured: true, url: ctx.url, share: remote, dirty: true, conflict: true, warning: 'Web and local versions differ. Choose a version to keep both.' };
-      markSharedNote(id, remote && { token: remote.token, publishedAt: remote.publishedAt, server: ctx.url, revision: store.read(id)?.revision });
+      }
+      markSharedNote(id, remote && { token: remote.token, publishedAt: remote.publishedAt, server: ctx.url, revision: local?.revision, contentHash: await contentDigest(local?.content ?? '') });
       return { configured: true, url: ctx.url, share: remote, dirty: false };
     },
     sharePublish: async (id = active, options = {}) => {
@@ -249,14 +280,14 @@ async function start() {
         store.create(useWeb ? n.content : remote.content, n.folder);
         if (useWeb) {
           store.save(id, remote.content, n.revision);
-          markSharedNote(id, { token: remote.token, publishedAt: remote.publishedAt, server: ctx.url, revision: store.read(id)?.revision });
+          markSharedNote(id, { token: remote.token, publishedAt: remote.publishedAt, server: ctx.url, revision: store.read(id)?.revision, contentHash: await contentDigest(remote.content) });
           schedule();
           return { configured: true, url: ctx.url, share: remote, dirty: false };
         }
       }
       const share = await ctx.client.publish(n, { ...options, expectedVersion: remote?.publishedAt ?? null,
         expectedToken: remote?.token, readAsset: rel => assets.get(rel) });
-      markSharedNote(id, { token: share.token, publishedAt: share.publishedAt, server: ctx.url, revision: n.revision });
+      markSharedNote(id, { token: share.token, publishedAt: share.publishedAt, server: ctx.url, revision: n.revision, contentHash: await contentDigest(n.content) });
       return { configured: true, url: ctx.url, share, dirty: false };
     },
     shareRevoke: async (id = active) => {

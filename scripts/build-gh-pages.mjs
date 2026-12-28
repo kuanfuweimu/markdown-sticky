@@ -77,8 +77,11 @@ manifest.icons = [
 ];
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
+const fontFiles = fs.existsSync(path.join(out, 'assets/fonts'))
+  ? fs.readdirSync(path.join(out, 'assets/fonts')).sort().map(f => `./assets/fonts/${f}`)
+  : [];
 const sw = `const CACHE = 'mulanotes-ios-v${ver}';
-const SHELL = ['./', './index.html', './style.css?v=${ver}', './mobile.css?v=${ver}', './dist/mobile.js?v=${ver}', './manifest.webmanifest?v=${ver}', './icon-180.png?v=${ver}', './icon-192.png?v=${ver}', './icon-512.png?v=${ver}'];
+const SHELL = ${JSON.stringify(['./', './index.html', `./style.css?v=${ver}`, `./mobile.css?v=${ver}`, `./dist/mobile.js?v=${ver}`, `./manifest.webmanifest?v=${ver}`, `./icon-180.png?v=${ver}`, `./icon-192.png?v=${ver}`, `./icon-512.png?v=${ver}`, ...fontFiles])};
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil((async () => {

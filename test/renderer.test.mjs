@@ -452,4 +452,8 @@ test('titlebar #docTitle stays directly clickable and supports inline rename', (
   assert.ok(rule.includes('pointer-events:auto'), '#docTitle must accept pointer clicks');
   assert.ok(!rule.includes('pointer-events:none'), '#docTitle must never disable pointer events');
   assert.ok(rule.includes('cursor:text'), '#docTitle should show text cursor');
+  const h1Rule = css.match(/\.prose h1\{[^}]+\}/)?.[0] || '';
+  const h2Rule = css.match(/\.prose h2\{[^}]+\}/)?.[0] || '';
+  assert.ok(!/border-(top|bottom)/.test(h1Rule), '.prose h1 must not draw decorative divider lines');
+  assert.ok(!/border-(top|bottom)/.test(h2Rule), '.prose h2 must not draw decorative divider lines');
 });

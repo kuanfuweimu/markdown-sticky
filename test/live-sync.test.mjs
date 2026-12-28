@@ -60,8 +60,10 @@ test('simultaneous local and external edits preserve both versions and window me
   assert.equal(saved.tone, 82);
   assert.equal(saved.pinned, true);
   assert.equal(saved.bounds.width, 450);
-  assert.match(store.list().find(n => n.id === saved.id).title, /Local copy/);
-  assert.equal(store.save(saved.id, '# Continued typing', saved.revision).id, saved.id);
+  assert.equal(store.list().find(n => n.id === saved.id).title, 'Unsaved typing');
+  const continued = store.save(saved.id, '# Continued typing', saved.revision);
+  assert.equal(continued.id, saved.id);
+  assert.equal(continued.conflictOf, undefined);
   assert.equal(store.list().length, 2);
 });
 test('matching revisions save normally and identical external content creates no duplicate', t => {

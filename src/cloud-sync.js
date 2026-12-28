@@ -126,10 +126,10 @@ export class SyncEngine {
         }
       }
       const pending = Object.entries(this.adapter.snapshot()).some(([id, n]) => (n.content || n.deleted || this.adapter.bases()[id]) && !same(n, this.adapter.bases()[id]?.note));
-      const result = { state: pending ? 'pending' : 'synced', message: pending ? 'Local changes waiting to sync' : conflicts ? `Synced · ${conflicts} conflict copies kept` : 'Synced', conflicts, at: Date.now() };
+      const result = { state: pending ? 'pending' : 'synced', message: pending ? 'Local changes waiting to sync' : conflicts ? `Synced / ${conflicts} conflict copies kept` : 'Synced', conflicts, at: Date.now() };
       this.onStatus(result); this.adapter.notify?.(); return result;
     } catch (error) {
-      const result = { state: 'error', message: error.message || 'Offline · changes saved on this device' };
+      const result = { state: 'error', message: error.message || 'Offline / changes saved on this device' };
       this.onStatus(result); throw error;
     }
   }

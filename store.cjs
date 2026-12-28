@@ -227,7 +227,7 @@ class NoteStore {
           throw error;
         }
       }
-      return [{ ...m, title: entry.title + (m.conflictOf ? ' / Local copy' : ''), preview: entry.preview }];
+      return [{ ...m, title: entry.title, preview: entry.preview }];
     }).sort((a, b) => b.updated - a.updated);
   }
   listFolders() {
@@ -304,6 +304,7 @@ class NoteStore {
     }
     const entry = this._cacheEntry(id, file, content);
     this.revisions.set(id, entry.revision); this.present.add(id);
+    if (this.meta[id].conflictOf) delete this.meta[id].conflictOf;
     this.meta[id].updated = Date.now(); this.commit();
     return { ...this.meta[id], content: entry.content, revision: entry.revision };
   }

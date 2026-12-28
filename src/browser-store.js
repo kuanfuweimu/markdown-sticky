@@ -43,7 +43,7 @@ export class BrowserStore {
   list() {
     return Object.values(this.snapshot()).filter(n => !n.deleted).map(n => {
       const lines = n.content.split(/\r?\n/).filter(s => s.trim());
-      return { ...n, title: (lines[0]?.replace(/^#+\s*/, '') || 'Untitled') + (n.conflictOf ? ' · Local copy' : ''), preview: lines.slice(1).join(' · ').slice(0, 160) };
+      return { ...n, title: lines[0]?.replace(/^#+\s*/, '') || 'Untitled', preview: lines.slice(1).join(' / ').slice(0, 160) };
     }).sort((a, b) => b.updated - a.updated);
   }
   create(content = '') { const n = this.apply({ id: this.uuid(), content, tone: 100, updated: Date.now() }); this.notify(); return n; }

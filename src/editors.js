@@ -1,5 +1,5 @@
 import { Extension, Node } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -90,12 +90,85 @@ export function outdentRich(editor) {
   if (spaces) editor.commands.deleteRange({ from: $from.pos - spaces, to: $from.pos });
   return true;
 }
+function ensureListItemParagraphs(node) {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node.content)) {
+    node.content = node.content.map(ensureListItemParagraphs);
+  }
+  if (node.type === 'listItem' || node.type === 'taskItem') {
+    const children = Array.isArray(node.content) ? node.content : [];
+    if (!children.length || children[0]?.type !== 'paragraph') {
+      node.content = [{ type: 'paragraph', content: [] }, ...children];
+    }
+  }
+  return node;
+}
+
+const normalizeListItemsKey = new PluginKey('normalizeListItems');
+function buildListItemFixTransaction(state) {
+  const paragraph = state.schema.nodes.paragraph;
+  if (!paragraph) return null;
+  const inserts = [];
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === 'listItem' || node.type.name === 'taskItem') {
+      if (node.childCount === 0 || node.firstChild.type.name !== 'paragraph') {
+        inserts.push(pos + 1);
+      }
+    }
+    return true;
+  });
+  if (!inserts.length) return null;
+  const tr = state.tr;
+  for (let i = inserts.length - 1; i >= 0; i--) {
+    tr.insert(inserts[i], paragraph.create());
+  }
+  tr.setMeta('addToHistory', false);
+  tr.setMeta('preventUpdate', true);
+  tr.setMeta(normalizeListItemsKey, true);
+  return tr;
+}
+
+// TipTap's Markdown parser can produce schema-invalid empty <li></li> or <li><ol>...</ol></li> nodes
+// without a leading <p>, causing 0px height and misplacing the blinking caret on top of the "2." marker.
+// Ensure every listItem/taskItem always starts with a real paragraph synchronously at parse time and on edits.
+const SafeListItems = Extension.create({
+  name: 'safeListItems',
+  priority: 50,
+  onBeforeCreate() {
+    if (this.editor.options.content && typeof this.editor.options.content === 'object') {
+      ensureListItemParagraphs(this.editor.options.content);
+    }
+    const md = this.editor.markdown;
+    if (md && typeof md.parse === 'function' && !md.__safeListItemsWrapped) {
+      const origParse = md.parse.bind(md);
+      md.parse = (...args) => ensureListItemParagraphs(origParse(...args));
+      md.__safeListItemsWrapped = true;
+    }
+  },
+  onCreate() {
+    const tr = buildListItemFixTransaction(this.editor.state);
+    if (tr) this.editor.view.dispatch(tr);
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: normalizeListItemsKey,
+        appendTransaction(trs, _old, state) {
+          if (trs.some(t => t.getMeta(normalizeListItemsKey))) return null;
+          if (!trs.some(t => t.docChanged)) return null;
+          return buildListItemFixTransaction(state);
+        },
+      }),
+    ];
+  },
+});
+
 const StickyKeys = Extension.create({
   name: 'stickyKeys', priority: 1100,
   addKeyboardShortcuts() { return { Tab: () => indentRich(this.editor), 'Shift-Tab': () => outdentRich(this.editor) }; },
 });
 export function richExtensions() {
-  return [StarterKit.configure({ link: { openOnClick: false }, underline: false }), NoteImage, TaskList, TaskItem.configure({ nested: true }), Markdown, Placeholder.configure({ placeholder: 'Write something…' }), StickyKeys, Outline];
+  return [StarterKit.configure({ link: { openOnClick: false }, underline: false }), NoteImage, TaskList, TaskItem.configure({ nested: true }), Markdown, Placeholder.configure({ placeholder: 'Write something…' }), StickyKeys, SafeListItems, Outline];
 }
 const STANDALONE_IMAGE_LINE = /^\s*(?:>+\s*)?!\[[^\]\n]*\]\((?:<[^>\n]+>|[^)\n]+)\)\s*$/;
 function hasUnsupportedImage(md) {

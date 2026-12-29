@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.23.5 — 2026-12-29
+
+- 修复空列表项（如 `2. `）与空父列表项（如 `1. \n   1. 子项`）被 `@tiptap/markdown` 解析成缺少 `<p>` 子节点的 `<li></li>`，导致该行高度为 0、闪烁光标错位叠在 `2.` 序号上的问题（在 `richExtensions` 新增 `SafeListItems` 自动补齐首段落，并在样式中保留列表项最小行高）。
+
+- Fixed empty list items (e.g. `2. `) and empty parent items parsed by `@tiptap/markdown` into childless `<li></li>` nodes with 0px height, which caused the blinking caret to overlap on top of the `2.` marker (added `SafeListItems` normalization in `richExtensions` plus CSS `min-height`).
+
 ## 1.23.4 — 2026-12-29
 
 - 精确垂直居中列表左侧折叠/展开箭头图标（SVG 几何中心归零至 `(6, 6)`，顶层父项 `.fold-toggle` 定位对齐 `top: .76em`、子级对齐 `top: .82em`），与序号和正文严格齐平。

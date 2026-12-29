@@ -304,3 +304,30 @@ test('empty parent list item reserves a line so 1. and 1.1 never collapse onto t
     assert.match(css, /\.prose li\[data-num\]>ol:first-child,\.prose li\[data-num\]>ul:first-child\{padding-top:/, `${file} offsets direct nested lists below parent number`);
   }
 });
+
+test('SafeListItems guarantees every empty listItem and empty parent listItem starts with a real <p> so the caret sits beside the number', async t => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="e"></div></body></html>');
+  const prev = { window: globalThis.window, document: globalThis.document, Node: globalThis.Node, HTMLElement: globalThis.HTMLElement, Element: globalThis.Element };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element });
+  t.after(() => {
+    dom.window.close();
+    Object.assign(globalThis, prev);
+  });
+  const { Editor } = await import('@tiptap/core');
+  const { richExtensions } = await import('../src/editors.js');
+  const md = '# Identity\n\n1. Core\n   1. A\n2. \n\nBelow';
+  const ed = new Editor({ element: dom.window.document.getElementById('e'), extensions: richExtensions(), content: md, contentType: 'markdown' });
+
+  try {
+    const items = [...dom.window.document.querySelectorAll('li[data-num]')];
+    assert.ok(items.length >= 3);
+    for (const li of items) {
+      assert.equal(li.firstElementChild?.tagName, 'P', `list item ${li.getAttribute('data-num')} must always start with a real <p> element`);
+    }
+    const second = items.find(li => li.getAttribute('data-num') === '2.');
+    assert.ok(second, 'item 2. should exist');
+    assert.equal(second.firstElementChild?.tagName, 'P');
+  } finally {
+    ed.destroy();
+  }
+});

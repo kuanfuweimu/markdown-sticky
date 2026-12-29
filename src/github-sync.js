@@ -519,10 +519,30 @@ export class GitHubSyncEngine {
                 }
               }
             }
-            // Re-read local state after async downloads so concurrent typing is never lost.
+            // Re-read local state freshly from disk after async downloads so concurrent typing is never lost.
             local = readLocal(id, true);
-            if (local && !same(local, remote.note) && (!base || !same(local, base.note))
-              && shouldCreateConflictCopy(local, remote.note, snapshot, id)) {
+            const hasConcurrentLocalEdit = !!(local && !local.deleted && !same(local, remote.note) && (!base || !same(local, base.note)));
+            // If this note is currently open in an editor on this device and has local edits, NEVER clobber
+            // the user's open window with the older remote version: keep local edits in place and preserve
+            // the remote version as a conflict sibling, then push the local note as remote.version + 1.
+            if (hasConcurrentLocalEdit && this.adapter.isEditing?.(id)) {
+              if (!remote.note.deleted && shouldCreateConflictCopy(remote.note, local, snapshot, id)) {
+                const copy = { ...payload(remote.note), id: this.uuid(), conflictOf: id, updated: remote.note.updated || Date.now() };
+                this.adapter.apply(copy);
+                snapshot[copy.id] = copy;
+                ids.add(copy.id);
+                conflicts++;
+              }
+              const sent = validateNote(payload(local), id);
+              if (new TextEncoder().encode(JSON.stringify(sent)).length > MAX_SYNC_BYTES) {
+                throw new Error('Note exceeds cloud limit (900 KB); local copy is safe');
+              }
+              const nextVersion = Math.max(remote.version || 0, base?.version || 0) + 1;
+              pendingUploads.push({ id, sent, nextVersion });
+              pulledAny = true;
+              continue;
+            }
+            if (hasConcurrentLocalEdit && shouldCreateConflictCopy(local, remote.note, snapshot, id)) {
               const copy = { ...payload(local), id: this.uuid(), conflictOf: id, updated: Date.now() };
               this.adapter.apply(copy);
               snapshot[copy.id] = copy;

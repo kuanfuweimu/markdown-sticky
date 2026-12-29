@@ -191,6 +191,7 @@ class NoteEditorPanel {
     this.revision = null;
     this.readOnly = false;
     this.rawContent = '';
+    this.cleanDoc = null;
     this.view = 'outline'; // 'outline' | 'source' | 'mindmap'
     this.dirty = false;
     this.dirtySeq = 0;
@@ -201,6 +202,11 @@ class NoteEditorPanel {
     this.editor = null;
     this.mindmap = null;
     this.applying = false;
+    this.lastCompositionEndAt = 0;
+
+    this.richHost.addEventListener('compositionend', () => {
+      this.lastCompositionEndAt = Date.now();
+    });
 
     this.titleInput.addEventListener('input', () => {
       if (this.applying) return;
@@ -338,6 +344,7 @@ class NoteEditorPanel {
     try {
       this.editor.setEditable(!this.readOnly);
       this.editor.commands.setContent(this.rawContent, { contentType: 'markdown', emitUpdate: false });
+      this.cleanDoc = this.editor.state.doc;
       this.titleInput.value = markdownToTitle(this.rawContent);
     } finally {
       this.applying = false;
@@ -453,6 +460,7 @@ class NoteEditorPanel {
     this.revision = res.revision;
     if (this.dirtySeq === seq) {
       this.rawContent = md;
+      this.cleanDoc = this.editor?.state.doc || null;
       this.dirty = false;
       this.setStatus(res.conflict ? 'External edit kept. Saved a separate note.' : 'Saved locally');
     }
@@ -462,6 +470,10 @@ class NoteEditorPanel {
   flushSync() {
     this.finishLabel();
     clearTimeout(this.saveTimer);
+    if (!this.dirty && this.noteId && !this.readOnly && !this.keepSource && this.view !== 'source' && this.editor && this.cleanDoc && !this.editor.state.doc.eq(this.cleanDoc)) {
+      this.dirty = true;
+      this.dirtySeq++;
+    }
     if (!this.dirty || !this.noteId) return true;
     if (this.saving || !api.saveNoteSync) {
       void this.flush();
@@ -512,6 +524,7 @@ class NoteEditorPanel {
     markEditing();
     this.revision = null;
     this.rawContent = '';
+    this.cleanDoc = null;
     this.dirty = false;
   }
 
@@ -565,6 +578,7 @@ class NoteEditorPanel {
           this.markDirty();
         },
       });
+      this.cleanDoc = this.editor.state.doc;
     } finally {
       this.applying = false;
     }
@@ -578,10 +592,19 @@ class NoteEditorPanel {
 
   async refreshIfClean() {
     if (!this.noteId || this.dirty || this.saving || this.editor?.view.composing || this.mindmap?.editing) return;
+    if (Date.now() - this.lastCompositionEndAt < 320) return;
+    if (!this.readOnly && !this.keepSource && this.view !== 'source' && this.editor && this.cleanDoc && !this.editor.state.doc.eq(this.cleanDoc)) {
+      this.markDirty();
+      return;
+    }
     const id = this.noteId, seq = this.dirtySeq, req = this.request;
     try {
       const latest = await api.readNote(id);
-      if (id !== this.noteId || seq !== this.dirtySeq || this.dirty || this.saving || req !== this.request) return;
+      if (id !== this.noteId || seq !== this.dirtySeq || this.dirty || this.saving || req !== this.request || Date.now() - this.lastCompositionEndAt < 320) return;
+      if (!this.readOnly && !this.keepSource && this.view !== 'source' && this.editor && this.cleanDoc && !this.editor.state.doc.eq(this.cleanDoc)) {
+        this.markDirty();
+        return;
+      }
       if (latest.revision !== this.revision) {
         await this.load(id, { preserveView: true, refresh: true });
       } else {

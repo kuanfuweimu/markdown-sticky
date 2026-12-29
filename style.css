@@ -102,10 +102,10 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose h6{font-size:13px;font-weight:600;color:color-mix(in srgb,var(--ink) 82%,transparent);margin:12px 0 6px}
 /* Outline folding. The toggle sits in the left gutter so text stays aligned with or without it. */
 .prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6,.prose li.outline-parent{position:relative}
-.fold-toggle{position:absolute;left:-21px;top:.5em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);opacity:0;transition:opacity var(--t-fast) ease,background-color var(--t-fast) ease,transform var(--t-base) var(--ease-out);transform:rotate(90deg);user-select:none}
+.fold-toggle{position:absolute;left:-22px;top:.5em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);opacity:.42;transition:opacity var(--t-fast) ease,background-color var(--t-fast) ease,color var(--t-fast) ease,transform var(--t-base) var(--ease-out);transform:rotate(90deg);user-select:none;cursor:pointer}
 .prose h1>.fold-toggle,.prose h2>.fold-toggle,.prose h3>.fold-toggle,.prose h4>.fold-toggle,.prose h5>.fold-toggle,.prose h6>.fold-toggle{top:.68em}
-.prose li.outline-parent>p>.fold-toggle{left:-37px;top:.9em}
-.prose ul[data-type=taskList] li.outline-parent>div>p>.fold-toggle{left:-21px;top:.9em}
+.prose li.outline-parent>p>.fold-toggle{left:-22px;top:.88em}
+.prose ul[data-type=taskList] li.outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
 /* App rule: every list item shows its hierarchical number (1. / 1.1 / 2.1.1) instead of a bullet, numbered or not.
    Each item reserves a gutter as wide as its own number, so deeper levels indent naturally. To-dos keep their
    checkbox between the number and the text. The fold arrow sits just left of the number. */
@@ -118,15 +118,14 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose li.outline-parent[data-depth="1"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="1"]>div>p{font-size:14.5px;font-weight:560;color:color-mix(in srgb,var(--ink) 91%,transparent)}
 .prose li.outline-parent[data-depth="2"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="2"]>div>p{font-weight:520;color:color-mix(in srgb,var(--ink) 88%,transparent)}
 .prose ul[data-type=taskList] li[data-num]{padding-left:var(--num-w,1.6em)}
-.prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-21px - var(--num-w,1.6em))}
-.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:calc(-45px - var(--num-w,1.6em))}
+.prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
 /* Done / total of the to-dos inside a branch, shown at the end of its line. */
 .todo-progress{display:inline-block;margin-left:8px;padding:0 7px;border-radius:9px;background:var(--hover);color:var(--muted);font-size:11.5px;font-weight:500;line-height:18px;vertical-align:1px;font-variant-numeric:tabular-nums;user-select:none}
 .todo-progress.complete{background:var(--press);color:var(--ink)}
 .todo-progress::after{content:attr(data-progress)}.todo-progress.complete::before{content:"✓ "}
 .fold-toggle svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .prose :is(h1,h2,h3,h4,h5,h6,li):hover>.fold-toggle,.prose li:hover>p>.fold-toggle,.prose li:hover>div>p>.fold-toggle,.fold-toggle[aria-expanded=false]{opacity:1}
-.fold-toggle[aria-expanded=false]{transform:none}
+.fold-toggle[aria-expanded=false]{transform:none;color:var(--ink);background:var(--hover)}
 .fold-toggle:hover{background:var(--hover);color:var(--ink)}
 .prose li.outline-parent.folded>ul,.prose li.outline-parent.folded>ol,.prose li.outline-parent.folded>div>ul,.prose li.outline-parent.folded>div>ol,.prose .fold-hidden{display:none}
 /* A folded branch shows a quiet marker so hidden content is never mistaken for deleted content. */

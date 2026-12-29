@@ -1,5 +1,21 @@
 # 更新日志
 
+## 1.23.2 — 2026-12-29
+
+- 修复大纲列表项与待办项左侧折叠/展开箭头被偏移裁切出可视区的问题（`.fold-toggle` 归位至编号左侧 `-22px`），展开状态常驻轻显、折叠状态高亮显示 `>` 展开图标。
+- 修复写完内容后被后台同步或中文输入法自动覆盖/清空的严重数据丢失隐患：
+  - `DesktopAdapter.readOne()` 改为实时读盘，消除异步云同步期间读取过期内存缓存导致新内容未保留冲突副本即被覆盖的问题；
+  - `GitHubSyncEngine` 保护当前正在桌面编辑器打开的便签，双端冲突时把本地新写内容留在当前窗口、将远端旧版另存为独立冲突副本，杜绝后台同步倒灌覆盖当前视窗；
+  - 移除 `compositionend` 同步触发 `synchronize()` 的竞态窗口，在主便签与 Workspace 中统一以 ProseMirror `cleanDoc` 基线校验未落盘输入，避免中文输入法提交瞬间被旧文件重载清空；
+  - `save` IPC 校验目标笔记 ID、干净保存不再回声触发自身窗口重载，Workspace 冲突保存同步保留原有看板/页面归属。
+
+- Fixed clipped left-gutter fold/expand chevrons on numbered lists and tasks (`.fold-toggle` aligned at `-22px` next to the item number) with persistent subtle visibility when expanded and high-contrast chevron indicator when collapsed.
+- Fixed critical post-edit overwrite/wipe races across sync, IME, and editor reload:
+  - `DesktopAdapter.readOne()` now reads fresh bytes from disk instead of stale in-memory cache during async cloud downloads;
+  - `GitHubSyncEngine` preserves active local typing in place when a currently open note conflicts with remote, saving the remote version as a conflict copy;
+  - Deferred post-`compositionend` sync past ProseMirror's flush window and guarded `synchronize()` / `refreshIfClean()` with an immutable ProseMirror `cleanDoc` baseline;
+  - Validated target note ID on `save` IPC, suppressed self-echo reload after clean saves, and preserved Workspace board/page links on conflict copies.
+
 ## 1.23.1 — 2026-12-28
 
 - 修复 All notes 默认 All 视图隐藏文件夹内普通便签的问题，同时保持纯 Workspace Pages 默认隐藏；归档或删除后自动选取优先普通便签与文件夹便签，不再跳过文件夹便签而反复新建空白页。

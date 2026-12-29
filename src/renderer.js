@@ -8,8 +8,9 @@ import QRCode from 'qrcode';
 import { calendarUI } from './calendar.js';
 
 const $ = id => document.getElementById(id);
-let note, rich, content = '', dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
+let note, rich, content = '', cleanDoc = null, dirty = false, saveTimer, list = [], escapeTab = false, readOnly = false;
 let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, unsubscribeWindowState, updateState = null;
+let lastCompositionEndAt = 0, postCompositionSyncTimer = null;
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
 let folders = [], activeFolderFilter = '';
 const api = window.notes;
@@ -94,16 +95,21 @@ function saveTone(delay) {
     finally { if (version === toneVersion) toneTimer = null; }
   }, delay);
 }
-function changed(md) { content = md; dirty = true; editVersion++; status('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 350); }
+function changed(md) { content = md; cleanDoc = rich?.state.doc || null; dirty = true; editVersion++; status('Saving…'); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 350); }
 // `force` is for closing and leaving: an IME composition (sometimes stuck after the window loses focus) must not
 // block the save, so the text as currently shown is saved instead of waiting for the composition to end.
 function flush(force = false) {
   clearTimeout(saveTimer);
   if (deletingId && note && deletingId === note.id) return false;
-  if (!editingSource && rich?.view.composing) {
-    if (!force) { saveTimer = setTimeout(flush, 350); return false; }
-    const md = rich.getMarkdown();
-    if (md !== content) { content = md; dirty = true; }
+  if (!editingSource && !readOnly && rich) {
+    if (rich.view.composing) {
+      if (!force) { saveTimer = setTimeout(flush, 350); return false; }
+      const md = rich.getMarkdown();
+      if (md !== content) { content = md; cleanDoc = rich.state.doc; dirty = true; editVersion++; }
+    } else if (force && cleanDoc && !rich.state.doc.eq(cleanDoc)) {
+      const md = rich.getMarkdown();
+      if (md !== content) { content = md; cleanDoc = rich.state.doc; dirty = true; editVersion++; }
+    }
   }
   if (!dirty) return true;
   const result = api.save(content, note.revision, note.id);
@@ -219,6 +225,7 @@ function renderEditor(focus = true) {
       },
     });
     if (focus && !readOnly && view === 'outline' && api.platform !== 'web') rich.commands.focus('end');
+    cleanDoc = rich.state.doc;
   } finally { applyingFile = false; }
   updateChrome();
   if (view === 'mindmap') drawMindmap();
@@ -280,12 +287,25 @@ async function synchronize() {
     do {
       syncAgain = false;
       if (isOpen($('drawer')) || note.folder) await refreshList();
-      // An open map label edit counts as unsaved typing.
+      // An open map label edit or recent IME composition commit counts as unsaved typing.
       if (dirty || rich?.view.composing || mindmap?.editing || (deletingId && deletingId === note.id)) continue;
+      if (Date.now() - lastCompositionEndAt < 320) {
+        clearTimeout(postCompositionSyncTimer);
+        postCompositionSyncTimer = setTimeout(() => { if (!dirty) synchronize(); }, 340);
+        continue;
+      }
+      if (!editingSource && !readOnly && rich && cleanDoc && !rich.state.doc.eq(cleanDoc)) {
+        changed(rich.getMarkdown());
+        continue;
+      }
       const version = editVersion, id = note.id, toneAtLoad = toneVersion, pendingTone = !!toneTimer;
       const latest = await api.load();
-      // Input can arrive while IPC is pending. A late reload must not discard it.
-      if (dirty || rich?.view.composing || mindmap?.editing || version !== editVersion || id !== note.id) continue;
+      // Input (including IME commits) can arrive while IPC is pending. A late reload must never discard it.
+      if (dirty || rich?.view.composing || mindmap?.editing || version !== editVersion || id !== note.id || Date.now() - lastCompositionEndAt < 320) continue;
+      if (!editingSource && !readOnly && rich && cleanDoc && !rich.state.doc.eq(cleanDoc)) {
+        changed(rich.getMarkdown());
+        continue;
+      }
       const switched = latest.id !== note.id;
       if (!switched && (toneTimer || pendingTone || toneAtLoad !== toneVersion || document.body.classList.contains('scrubbing'))) latest.tone = note.tone;
       const toneChanged = latest.tone != null && String(latest.tone) !== $('tone').value;
@@ -296,12 +316,16 @@ async function synchronize() {
         rich.destroy(); $('rich').replaceChildren();
         content = latest.content; note = latest;
         renderEditor(false);
-        setFolds(rich, folds);
-        if (focused && !readOnly) {
-          const limit = rich.state.doc.content.size;
-          rich.commands.setTextSelection({ from: Math.min(selection.from, limit), to: Math.min(selection.to, limit) });
-          rich.commands.focus(undefined, { scrollIntoView: false });
-        }
+        applyingFile = true;
+        try {
+          setFolds(rich, folds);
+          if (focused && !readOnly) {
+            const limit = rich.state.doc.content.size;
+            rich.commands.setTextSelection({ from: Math.min(selection.from, limit), to: Math.min(selection.to, limit) });
+            rich.commands.focus(undefined, { scrollIntoView: false });
+          }
+          cleanDoc = rich.state.doc;
+        } finally { applyingFile = false; }
         $('editorArea').scrollTop = scroll;
         status('Updated from file');
       } else note = latest;
@@ -1101,12 +1125,19 @@ document.addEventListener('keydown', e => {
   else if (view === 'mindmap' && (key === '=' || key === '+' || key === '-' || key === '0')) { e.preventDefault(); if (mindmap) { if (key === '0') mindmap.setZoom(1); else mindmap.zoomBy(key === '-' ? 1 / 1.2 : 1.2); } }
 }, true);
 window.addEventListener('beforeunload', e => { if (!prepareClose()) { e.preventDefault(); e.returnValue = false; } });
-window.addEventListener('blur', flush);
+window.addEventListener('blur', () => flush(true));
 window.addEventListener('pagehide', prepareClose);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') prepareClose(); });
 window.addEventListener('focus', synchronize);
-document.addEventListener('compositionend', () => { if (!dirty) synchronize(); });
-window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); unsubscribeWindowState?.(); clearTimeout(saveTimer); });
+// Defer post-IME sync past ProseMirror's ~50ms endComposition flush so newly committed text is never wiped by a stale reload.
+document.addEventListener('compositionend', () => {
+  lastCompositionEndAt = Date.now();
+  clearTimeout(postCompositionSyncTimer);
+  postCompositionSyncTimer = setTimeout(() => {
+    if (!dirty && !rich?.view.composing) synchronize();
+  }, 340);
+});
+window.addEventListener('unload', () => { unsubscribe?.(); unsubscribeUpdate?.(); unsubscribeWindowState?.(); clearTimeout(saveTimer); clearTimeout(postCompositionSyncTimer); });
 document.addEventListener('change', e => {
   if (e.target.matches?.('input[type=checkbox]')) play(e.target, e.target.checked
     ? [{ transform: 'scale(.7)' }, { transform: 'scale(1.18)', offset: .6 }, { transform: 'scale(1)' }]

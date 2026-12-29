@@ -13,12 +13,13 @@ function defaultFetch() {
 }
 
 class DesktopAdapter {
-  constructor(store, onChange, { workspace = null, calendar = null, getSecretKey = null } = {}) {
+  constructor(store, onChange, { workspace = null, calendar = null, getSecretKey = null, isEditing = null } = {}) {
     this.store = store;
     this.notify = onChange;
     this.workspace = workspace;
     this.calendar = calendar;
     this.getSecretKey = getSecretKey;
+    this.isEditingFn = isEditing;
     this.file = path.join(store.root, 'runtime', 'cloud-state.json');
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.state = fs.existsSync(this.file)
@@ -38,11 +39,17 @@ class DesktopAdapter {
     for (const id of Object.keys(this.state.bases)) if (!notes[id]) notes[id] = { id, deleted: true };
     return notes;
   }
+  isEditing(id) {
+    try { return !!(this.isEditingFn && this.isEditingFn(id)); }
+    catch { return false; }
+  }
   readOne(id) {
+    // Always read fresh from disk so concurrent local edits made during async cloud downloads are never missed.
+    try { this.store.sync(); } catch {}
     if (!this.store.present.has(id) || this.store.meta[id]?.cloudDeleted) {
       return this.state.bases[id] ? { id, deleted: true } : null;
     }
-    try { return this.store.readCached ? this.store.readCached(id) : this.store.read(id); }
+    try { return this.store.read(id); }
     catch { return this.state.bases[id] ? { id, deleted: true } : null; }
   }
   bases() { return this.state.bases; }
@@ -114,7 +121,11 @@ class DesktopAdapter {
     }
     if (!s.meta[note.id]) s.meta[note.id] = { id: note.id, mode: 'rich', pinned: false };
     const file = s.file(note.id);
-    s.atomic(file, note.content);
+    let existing = null;
+    try { existing = fs.readFileSync(file, 'utf8'); } catch {}
+    if (existing !== note.content) {
+      s.atomic(file, note.content);
+    }
     Object.assign(s.meta[note.id], {
       folder: note.folder ?? s.meta[note.id].folder ?? '',
       tone: note.tone,
@@ -144,8 +155,8 @@ class DesktopAdapter {
 }
 
 class DesktopCloud {
-  constructor({ store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace = null, calendar = null }) {
-    Object.assign(this, { store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace, calendar });
+  constructor({ store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace = null, calendar = null, isEditing = null }) {
+    Object.assign(this, { store, safeStorage, onChange, onStatus, fetchImpl, apiBase, workspace, calendar, isEditing });
     this.state = { state: 'disabled', message: 'Not configured' };
     this.configPath = path.join(store.root, 'runtime', 'cloud-config.json');
     this.debounceTimer = null;
@@ -301,6 +312,7 @@ class DesktopCloud {
       workspace: this.workspace,
       calendar: this.calendar,
       getSecretKey: () => client.token || null,
+      isEditing: this.isEditing,
     });
     const onStatus = s => {
       this.state = s;

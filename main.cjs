@@ -97,9 +97,11 @@ function showSchedule(from) {
   win.once('closed', () => { if (scheduleWindow === win) scheduleWindow = null; });
   win.loadFile('schedule.html', { query: { theme: dark ? 'dark' : 'light' } });
 }
-function notifyNotesChanged() {
-  for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('notes-changed');
-  notifyWorkspaceChanged();
+function notifyNotesChanged(excludeWin = null) {
+  for (const win of windows.values()) {
+    if (!win.isDestroyed() && win !== excludeWin) win.webContents.send('notes-changed');
+  }
+  if (excludeWin !== workspaceWindow) notifyWorkspaceChanged();
 }
 function notifyUpdateState(state) {
   for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('update-state', state);
@@ -351,9 +353,17 @@ else {
       }
     });
     calendar.start();
-    cloud = new DesktopCloud({ store, safeStorage, workspace, calendar, onChange: notifyNotesChanged, onStatus: state => {
-      for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
-    } });
+    cloud = new DesktopCloud({
+      store,
+      safeStorage,
+      workspace,
+      calendar,
+      isEditing: id => windows.has(id) || !!(workspaceWindow && !workspaceWindow.isDestroyed() && workspaceWindow.editingIds?.includes(id)),
+      onChange: () => notifyNotesChanged(),
+      onStatus: state => {
+        for (const win of windows.values()) if (!win.isDestroyed()) win.webContents.send('cloud-state', state);
+      },
+    });
     const wsSender = e => {
       if (!workspaceWindow || workspaceWindow.isDestroyed() || workspaceWindow.webContents !== e.sender) {
         throw new Error('Invalid workspace window');
@@ -490,12 +500,28 @@ else {
     });
     ipcMain.handle('ws-snapshot', e => { wsSender(e); refreshNotes(); return workspace.snapshot({ sync: false }); });
     ipcMain.handle('ws-read-note', (e, id) => { wsSender(e); refreshNotes(); return store.read(id); });
+    const preserveWorkspaceConflictLink = (oldId, newId) => {
+      if (!workspace || !oldId || !newId || oldId === newId) return;
+      const oldItem = workspace.data?.items?.[oldId];
+      if (!oldItem || oldItem.deleted) return;
+      try {
+        if (oldItem.boardId) {
+          const board = workspace.data.boards?.[oldItem.boardId];
+          const colId = board && !board.deleted ? oldItem.props?.[board.groupBy] : undefined;
+          workspace.attachNoteToBoard(newId, oldItem.boardId, colId);
+        }
+        if (oldItem.isPage) {
+          workspace.attachNoteToPages(newId, oldItem.parentId || null);
+        }
+      } catch {}
+    };
     ipcMain.handle('ws-save-note', (e, id, content, revision) => {
-      wsSender(e);
+      const wsWin = wsSender(e);
       try {
         if (deleting.has(id)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(id, content, revision);
-        notifyNotesChanged();
+        if (saved.id !== id) preserveWorkspaceConflictLink(id, saved.id);
+        notifyNotesChanged(saved.id === id ? wsWin : null);
         cloud?.scheduleSync();
         share?.scheduleAutoUpdate(saved.id);
         return { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== id };
@@ -505,10 +531,11 @@ else {
     });
     ipcMain.on('ws-save-note-sync', (e, id, content, revision) => {
       try {
-        wsSender(e);
+        const wsWin = wsSender(e);
         if (deleting.has(id)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(id, content, revision);
-        notifyNotesChanged();
+        if (saved.id !== id) preserveWorkspaceConflictLink(id, saved.id);
+        notifyNotesChanged(saved.id === id ? wsWin : null);
         cloud?.scheduleSync();
         share?.scheduleAutoUpdate(saved.id);
         e.returnValue = { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== id };
@@ -667,14 +694,15 @@ else {
       }
       return enrichNote(store.read(w.noteId));
     });
-    ipcMain.on('save', (e, content, revision) => {
+    ipcMain.on('save', (e, content, revision, expectedId) => {
       try {
         const w = sender(e), previousId = w.noteId;
+        if (expectedId && expectedId !== previousId) throw Error('Note changed in this window. Refresh before saving.');
         if (deleting.has(previousId)) throw Error('Deletion in progress. Keep the editor open.');
         const saved = store.save(previousId, content, revision);
         if (saved.id !== previousId) { windows.delete(previousId); w.noteId = saved.id; windows.set(saved.id, w); }
         e.returnValue = { ok: true, id: saved.id, revision: saved.revision, conflict: saved.id !== previousId };
-        notifyNotesChanged();
+        notifyNotesChanged(saved.id === previousId ? w : null);
         cloud?.scheduleSync();
         share?.scheduleAutoUpdate(saved.id);
       }

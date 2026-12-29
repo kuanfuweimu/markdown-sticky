@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const methods = ['load','meta','list','new','open','switch','minimize','maximize','close','folder','archive','delete','external','folders','createFolder','changeFolder','windowState'];
 const api = Object.fromEntries(methods.map(name => [name, (...args) => ipcRenderer.invoke(name === 'createFolder' ? 'create-folder' : name === 'windowState' ? 'window-state' : name, ...args)]));
-api.save = (content, revision) => ipcRenderer.sendSync('save', content, revision);
+api.save = (content, revision, id) => ipcRenderer.sendSync('save', content, revision, id);
 api.onChanged = callback => {
   const listener = () => callback();
   ipcRenderer.on('notes-changed', listener);

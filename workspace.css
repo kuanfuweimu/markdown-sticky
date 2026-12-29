@@ -299,6 +299,8 @@ html[data-theme="light"] .statusDot.status-done{background:rgba(0,0,0,.34)}
 .prose li p{margin:0}
 .prose li ul,.prose li ol{margin:5px 0}
 .prose li[data-num]{list-style:none;position:relative;padding-left:var(--num-w,1.6em)}
+.prose li[data-num]>p{min-height:1.65em}
+.prose li[data-num]>ol:first-child,.prose li[data-num]>ul:first-child{padding-top:1.65em}
 .prose li[data-num]::before{content:attr(data-num);position:absolute;left:0;top:0;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;user-select:none;pointer-events:none}
 .prose ul[data-type="taskList"]{list-style:none;padding-left:0}
 .prose ul[data-type="taskList"] li{display:flex;align-items:flex-start;gap:9px}

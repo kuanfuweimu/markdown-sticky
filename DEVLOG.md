@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-29 — 1.23.3
+
+复盘用户截图 `Updated from file` 与笔记内容被瞬间回退/压缩的现场时间戳（15:32:09 推 `bc844a9d` 69B -> 15:33:16 推 `850e6976` 110B -> 15:33:19 倒灌回 69B -> 15:34:30 缓存失效后又恢复 110B），定位到决定性根因：Electron `net.fetch` 遵从 GitHub API `Cache-Control: max-age=60`，导致 `GitHubClient.getBranchHead()` 在推送后 60 秒内返回旧 commit SHA，引发 `GitHubSyncEngine` 误判远端变更并将本地笔记降级回旧版。
+- 在 `src/github-sync.js` 中强制 `cache: 'no-store'`、`Cache-Control: no-cache, no-store, max-age=0` 与 `?_ts=` 破缓存参数，并加入 `seenCommits` 祖先提交拦截 + `remote.version < base.version` 单调版本防降级双保险。
+- 在 `cloud-desktop.cjs` 持久化 `seenCommits`（保留最近 80 条）。
+- 在 `style.css` / `workspace.css` 为空父列表项与首子列表补齐行高占位，避免 `1.` 与 `1.1` 挤在同一行。
+
 ## 2026-12-29 — 1.23.2
 
 全面排查 MulaNotes 桌面端列表折叠图标不可见与写完后内容被自动覆盖/删除的问题。定位到 4 处根因：

@@ -104,11 +104,14 @@ export class GitHubClient {
   async request(route, { allowStatuses = [], ...options } = {}) {
     const res = await this.fetch(this.apiBase + route, {
       ...options,
+      cache: 'no-store',
       redirect: 'error',
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: 'Bearer ' + this.token,
         'X-GitHub-Api-Version': '2022-11-28',
+        'Cache-Control': 'no-cache, no-store, max-age=0',
+        Pragma: 'no-cache',
         ...(typeof window === 'undefined' ? { 'User-Agent': 'MulaNotes-CloudSync' } : {}),
         ...options.headers,
       },
@@ -155,7 +158,7 @@ export class GitHubClient {
 
   async getBranchHead() {
     const encoded = this.branch.split('/').map(encodeURIComponent).join('/');
-    const res = await this.request(`/repos/${this.repo}/git/ref/heads/${encoded}`, {
+    const res = await this.request(`/repos/${this.repo}/git/ref/heads/${encoded}?_ts=${Date.now()}`, {
       allowStatuses: [404, 409],
     });
     if (res.status === 404 || res.status === 409) return null;
@@ -451,6 +454,20 @@ export class GitHubSyncEngine {
           return result;
         }
 
+        // Guard against stale HTTP cache / GitHub read-replica lag returning an older ancestor commit we already passed.
+        // Never treat a previously-seen older commit as a newer remote change that rolls back local notes!
+        if (head && lastCommit && head.commitSha !== lastCommit && this.adapter.hasSeenCommit?.(head.commitSha)) {
+          const pending = this.hasLocalPending();
+          const result = {
+            state: pending ? 'pending' : 'synced',
+            message: pending ? 'Waiting for GitHub to catch up…' : 'Auto-synced',
+            conflicts: 0,
+            at: Date.now(),
+          };
+          this.onStatus(result);
+          return result;
+        }
+
         const { baseTreeSha, remoteTree, remoteMeta, records } = await this.loadRemoteState(head);
         let commitParentSha = head?.commitSha || null;
         let commitBaseTreeSha = baseTreeSha;
@@ -501,7 +518,9 @@ export class GitHubSyncEngine {
           }
 
           const localChanged = !!(local && (!base || !same(local, base.note)));
-          const remoteChanged = !!(remote && (
+          // Never regress a note to an older remote version (protects against stale cache or GitHub replica lag).
+          const remoteIsOlderVersion = !!(base && remote && Number.isFinite(base.version) && Number.isFinite(remote.version) && remote.version < base.version);
+          const remoteChanged = !!(remote && !remoteIsOlderVersion && (
             !base
             || remote.version !== base.version
             || (remote.blobSha && remote.blobSha !== base.blobSha)

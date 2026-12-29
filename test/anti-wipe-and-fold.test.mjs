@@ -187,3 +187,120 @@ test('GitHubSyncEngine keeps local edits in place when the active open note conf
   const aContents = storeA.list().map(n => storeA.read(n.id).content).sort();
   assert.deepEqual(aContents, ['1. 刚刚写完的新内容', '1. 远端旧改']);
 });
+
+test('GitHubClient disables HTTP caching and GitHubSyncEngine never rolls back when getBranchHead returns a stale cached commit', async t => {
+  const base = path.resolve('work/test-anti-wipe');
+  fs.mkdirSync(base, { recursive: true });
+  const root = fs.mkdtempSync(path.join(base, 'stale-head-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const blobs = new Map(), trees = new Map(), commits = new Map(), refs = new Map();
+  let staleHeadOverride = null;
+  const headRequests = [];
+  const storeBlob = buf => {
+    const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+    const id = sha1(Buffer.concat([Buffer.from(`blob ${b.length}\0`, 'utf8'), b]));
+    blobs.set(id, b);
+    return id;
+  };
+  const storeTree = map => {
+    const sorted = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const id = sha1(JSON.stringify(sorted));
+    trees.set(id, new Map(sorted));
+    return id;
+  };
+  const storeCommit = ({ treeSha, parents, message }) => {
+    const id = sha1(JSON.stringify({ treeSha, parents, message, seq: commits.size }));
+    commits.set(id, { treeSha, parents, message });
+    return id;
+  };
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  const fetchImpl = async (url, options = {}) => {
+    const parsed = new URL(url);
+    const sub = parsed.pathname.replace('/repos/owner/repo', '');
+    const method = (options.method || 'GET').toUpperCase();
+    if (sub === '/git/ref/heads/main' && method === 'GET') {
+      headRequests.push({ url, cache: options.cache, cacheControl: options.headers?.['Cache-Control'] || '' });
+      const h = staleHeadOverride || refs.get('main');
+      return h ? json({ object: { sha: h } }) : json({ message: 'empty' }, 409);
+    }
+    if (sub === '/contents/sync-meta.json' && method === 'PUT') {
+      const body = JSON.parse(options.body);
+      const tSha = storeTree(new Map([['sync-meta.json', storeBlob(Buffer.from(body.content, 'base64'))]]));
+      const cSha = storeCommit({ treeSha: tSha, parents: [], message: body.message });
+      refs.set('main', cSha);
+      return json({ commit: { sha: cSha, tree: { sha: tSha } } }, 201);
+    }
+    let m;
+    if ((m = sub.match(/^\/git\/commits\/([a-f0-9]+)$/)) && method === 'GET') return json({ sha: m[1], tree: { sha: commits.get(m[1]).treeSha } });
+    if ((m = sub.match(/^\/git\/trees\/([a-f0-9]+)$/)) && method === 'GET') {
+      return json({ sha: m[1], tree: [...trees.get(m[1]).entries()].map(([p, s]) => ({ path: p, mode: '100644', type: 'blob', sha: s, size: blobs.get(s)?.length || 0 })) });
+    }
+    if ((m = sub.match(/^\/git\/blobs\/([a-f0-9]+)$/)) && method === 'GET') return json({ sha: m[1], encoding: 'base64', content: blobs.get(m[1]).toString('base64') });
+    if (sub === '/git/trees' && method === 'POST') {
+      const body = JSON.parse(options.body);
+      const map = new Map(trees.get(body.base_tree) || []);
+      for (const e of body.tree || []) {
+        if (e.sha === null) map.delete(e.path);
+        else if (typeof e.content === 'string') map.set(e.path, storeBlob(Buffer.from(e.content, 'utf8')));
+        else map.set(e.path, e.sha);
+      }
+      return json({ sha: storeTree(map) }, 201);
+    }
+    if (sub === '/git/commits' && method === 'POST') {
+      const body = JSON.parse(options.body);
+      return json({ sha: storeCommit({ treeSha: body.tree, parents: body.parents || [], message: body.message }), tree: { sha: body.tree } }, 201);
+    }
+    if (sub === '/git/refs/heads/main' && method === 'PATCH') {
+      const body = JSON.parse(options.body);
+      refs.set('main', body.sha);
+      return json({ object: { sha: body.sha } });
+    }
+    return json({ message: 'not found' }, 404);
+  };
+
+  const store = new NoteStore(root);
+  const note = store.create('rich', '1. \n   1. keyword: 专业、多元\n2. 活动字标');
+  const client = new GitHubClient({ repo: 'owner/repo', branch: 'main', token: 'tok', fetchImpl });
+  const adapter = new DesktopAdapter(store, () => {});
+  const engine = new GitHubSyncEngine({ adapter, client, uuid: randomUUID });
+
+  // Push v1 (short 2-line draft)
+  await engine.sync();
+  const commitV1 = refs.get('main');
+  assert.ok(headRequests.length >= 1);
+  assert.equal(headRequests[0].cache, 'no-store');
+  assert.match(headRequests[0].cacheControl, /no-store/);
+  assert.match(headRequests[0].url, /\?_ts=\d+$/);
+
+  // User types much more content and syncs v2
+  const fullContent = '1. 主视觉方向\n   1. keyword: 专业、多元\n   2. 视觉节奏与3D结构\n   3. 空间氛围\n2. 活动字标\n\n补充想法';
+  store.save(note.id, fullContent, store.read(note.id).revision);
+  await engine.sync();
+  const commitV2 = refs.get('main');
+  assert.notEqual(commitV2, commitV1);
+
+  // Simulate Electron net.fetch / GitHub replica returning stale commitV1 (max-age=60 cache bug!)
+  staleHeadOverride = commitV1;
+  let notified = false;
+  adapter.notify = () => { notified = true; };
+  await engine.sync();
+
+  // MUST NOT roll back the local note to commitV1 or notify "Updated from file"!
+  assert.equal(store.read(note.id).content, fullContent);
+  assert.equal(notified, false);
+
+  // Even if seenCommits were cleared, per-note version guard (remote.version < base.version) still blocks rollback!
+  adapter.state.seenCommits = [];
+  await engine.sync();
+  assert.equal(store.read(note.id).content, fullContent);
+  assert.equal(notified, false);
+});
+
+test('empty parent list item reserves a line so 1. and 1.1 never collapse onto the same row', () => {
+  for (const file of ['style.css', 'workspace.css']) {
+    const css = fs.readFileSync(file, 'utf8');
+    assert.match(css, /\.prose li\[data-num\]>p\{min-height:/, `${file} reserves line height on empty parent item paragraph`);
+    assert.match(css, /\.prose li\[data-num\]>ol:first-child,\.prose li\[data-num\]>ul:first-child\{padding-top:/, `${file} offsets direct nested lists below parent number`);
+  }
+});

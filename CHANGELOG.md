@@ -1,5 +1,17 @@
 # 更新日志
 
+## 1.23.3 — 2026-12-29
+
+- 彻底修复 Electron `net.fetch` 缓存 GitHub `/git/ref/heads/main`（60 秒 `max-age`）导致刚写完的新内容在几秒后被旧提交倒灌回退（`Updated from file`）的根因 Bug：
+  - `GitHubClient.request()` 强制设置 `cache: 'no-store'` 与 `Cache-Control: no-cache, no-store, max-age=0`，`getBranchHead()` 附带 `?_ts=` 防缓存时间戳；
+  - `DesktopAdapter` 持久化近期 `seenCommits`，`GitHubSyncEngine` 拦截已越过的旧祖先提交与 `remote.version < base.version` 降级回写，杜绝任何代理缓存或副本延迟触发的内容回退。
+- 修复列表父项为空时 `1.` 与子项 `1.1` 挤压在同一行的排版错位问题（为 `li[data-num] > p` 与直接嵌套子列表补齐行高占位）。
+
+- Fixed the root cause of newly written notes suddenly reverting with `Updated from file` seconds after syncing (Electron `net.fetch` honoring GitHub's 60s `max-age` cache on `GET /git/ref/heads/main`):
+  - `GitHubClient.request()` now enforces `cache: 'no-store'` + `Cache-Control: no-cache, no-store, max-age=0`, and `getBranchHead()` appends a `?_ts=` cache buster;
+  - `DesktopAdapter` persists recent `seenCommits` and `GitHubSyncEngine` rejects stale ancestor commits and `remote.version < base.version` downgrades.
+- Fixed empty parent list items collapsing `1.` and nested `1.1` onto the same line in both sticky and workspace CSS.
+
 ## 1.23.2 — 2026-12-29
 
 - 修复大纲列表项与待办项左侧折叠/展开箭头被偏移裁切出可视区的问题（`.fold-toggle` 归位至编号左侧 `-22px`），展开状态常驻轻显、折叠状态高亮显示 `>` 展开图标。

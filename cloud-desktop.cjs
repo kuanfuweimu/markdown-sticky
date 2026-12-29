@@ -24,9 +24,10 @@ class DesktopAdapter {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     this.state = fs.existsSync(this.file)
       ? JSON.parse(fs.readFileSync(this.file, 'utf8'))
-      : { bases: {}, uploaded: {}, lastCommit: null, extraBases: {} };
+      : { bases: {}, uploaded: {}, lastCommit: null, seenCommits: [], extraBases: {} };
     if (!this.state.bases || typeof this.state.bases !== 'object') this.state.bases = {};
     if (!this.state.uploaded || typeof this.state.uploaded !== 'object') this.state.uploaded = {};
+    if (!Array.isArray(this.state.seenCommits)) this.state.seenCommits = this.state.lastCommit ? [this.state.lastCommit] : [];
     if (!this.state.extraBases || typeof this.state.extraBases !== 'object') this.state.extraBases = {};
   }
   persist() { this.store.atomic(this.file, JSON.stringify(this.state)); }
@@ -102,14 +103,24 @@ class DesktopAdapter {
     return false;
   }
   lastCommit() { return this.state.lastCommit || null; }
+  hasSeenCommit(sha) {
+    return !!(sha && Array.isArray(this.state.seenCommits) && this.state.seenCommits.includes(sha));
+  }
   setLastCommit(sha) {
-    if (this.state.lastCommit === sha) return;
-    const previous = this.state.lastCommit;
-    this.state.lastCommit = sha || null;
-    try { this.persist(); } catch (e) { this.state.lastCommit = previous; throw e; }
+    const clean = sha || null;
+    const prevCommit = this.state.lastCommit;
+    const prevSeen = Array.isArray(this.state.seenCommits) ? [...this.state.seenCommits] : [];
+    if (clean && !this.state.seenCommits.includes(clean)) {
+      this.state.seenCommits.push(clean);
+      if (this.state.seenCommits.length > 80) this.state.seenCommits = this.state.seenCommits.slice(-80);
+    }
+    if (this.state.lastCommit === clean && prevSeen.length === this.state.seenCommits.length) return;
+    this.state.lastCommit = clean;
+    try { this.persist(); }
+    catch (e) { this.state.lastCommit = prevCommit; this.state.seenCommits = prevSeen; throw e; }
   }
   reset() {
-    this.state = { bases: {}, uploaded: {}, lastCommit: null, extraBases: {} };
+    this.state = { bases: {}, uploaded: {}, lastCommit: null, seenCommits: [], extraBases: {} };
     this.persist();
   }
   apply(note) {

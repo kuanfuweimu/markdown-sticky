@@ -36,7 +36,7 @@ const toggleWidget = (folded, owner) => view => {
   const b = view.dom.ownerDocument.createElement('button');
   b.type = 'button'; b.className = 'fold-toggle'; b.contentEditable = 'false'; b.tabIndex = -1;
   b.setAttribute('aria-label', folded ? 'Expand' : 'Collapse'); b.setAttribute('aria-expanded', String(!folded));
-  b.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg>';
+  b.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.25 2.5 7.75 6 4.25 9.5"/></svg>';
   b.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
   b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); view.dispatch(view.state.tr.setMeta(outlineKey, { toggle: owner })); });
   return b;

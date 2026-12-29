@@ -315,10 +315,11 @@ html[data-theme="light"] .statusDot.status-done{background:rgba(0,0,0,.34)}
 .prose .todo-progress.complete::before{content:"✓ "}
 .prose .fold-toggle{position:absolute;left:-22px;top:.55em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:var(--muted);opacity:.42;transition:opacity .14s ease,background-color .14s ease,color .14s ease,transform .2s var(--ease-out);transform:rotate(90deg);user-select:none;cursor:pointer}
 .prose h1>.fold-toggle,.prose h2>.fold-toggle,.prose h3>.fold-toggle,.prose h4>.fold-toggle,.prose h5>.fold-toggle,.prose h6>.fold-toggle{top:.68em}
-.prose li.outline-parent>p>.fold-toggle{left:-22px;top:.88em}
-.prose ul[data-type="taskList"] li.outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
-.prose li[data-num].outline-parent>p>.fold-toggle{left:-22px;top:.88em}
-.prose ul[data-type="taskList"] li[data-num].outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
+.prose li.outline-parent>p>.fold-toggle{left:-22px;top:.82em}
+.prose ul[data-type="taskList"] li.outline-parent>div>p>.fold-toggle{left:-22px;top:.82em}
+.prose li[data-num].outline-parent>p>.fold-toggle{left:-22px;top:.82em}
+.prose ul[data-type="taskList"] li[data-num].outline-parent>div>p>.fold-toggle{left:-22px;top:.82em}
+.prose li[data-num].outline-parent[data-depth="0"]>p>.fold-toggle,.prose ul[data-type="taskList"] li[data-num].outline-parent[data-depth="0"]>div>p>.fold-toggle{top:.76em}
 .prose .fold-toggle svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .prose :is(h1,h2,h3,h4,h5,h6,li):hover>.fold-toggle,.prose li:hover>p>.fold-toggle,.prose li:hover>div>p>.fold-toggle,.prose .fold-toggle[aria-expanded="false"]{opacity:1}
 .prose .fold-toggle[aria-expanded="false"]{transform:none;color:var(--ink);background:var(--hover)}

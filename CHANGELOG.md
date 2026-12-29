@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.23.4 — 2026-12-29
+
+- 精确垂直居中列表左侧折叠/展开箭头图标（SVG 几何中心归零至 `(6, 6)`，顶层父项 `.fold-toggle` 定位对齐 `top: .76em`、子级对齐 `top: .82em`），与序号和正文严格齐平。
+
+- Vertically centered the left-gutter fold/expand chevron icon (true `(6, 6)` SVG path geometry with `top: .76em` on depth-0 parent rows and `top: .82em` on nested rows) so it aligns cleanly with item numbers and text.
+
 ## 1.23.3 — 2026-12-29
 
 - 彻底修复 Electron `net.fetch` 缓存 GitHub `/git/ref/heads/main`（60 秒 `max-age`）导致刚写完的新内容在几秒后被旧提交倒灌回退（`Updated from file`）的根因 Bug：

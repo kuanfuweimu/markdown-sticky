@@ -104,8 +104,8 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose h1,.prose h2,.prose h3,.prose h4,.prose h5,.prose h6,.prose li.outline-parent{position:relative}
 .fold-toggle{position:absolute;left:-22px;top:.5em;width:18px;height:18px;padding:0;margin-top:-9px;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);opacity:.42;transition:opacity var(--t-fast) ease,background-color var(--t-fast) ease,color var(--t-fast) ease,transform var(--t-base) var(--ease-out);transform:rotate(90deg);user-select:none;cursor:pointer}
 .prose h1>.fold-toggle,.prose h2>.fold-toggle,.prose h3>.fold-toggle,.prose h4>.fold-toggle,.prose h5>.fold-toggle,.prose h6>.fold-toggle{top:.68em}
-.prose li.outline-parent>p>.fold-toggle{left:-22px;top:.88em}
-.prose ul[data-type=taskList] li.outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
+.prose li.outline-parent>p>.fold-toggle{left:-22px;top:.82em}
+.prose ul[data-type=taskList] li.outline-parent>div>p>.fold-toggle{left:-22px;top:.82em}
 /* App rule: every list item shows its hierarchical number (1. / 1.1 / 2.1.1) instead of a bullet, numbered or not.
    Each item reserves a gutter as wide as its own number, so deeper levels indent naturally. To-dos keep their
    checkbox between the number and the text. The fold arrow sits just left of the number. */
@@ -120,7 +120,8 @@ body:has(#drawer:not([hidden])) .toolbar,body:has(#drawer:not([hidden])) .folder
 .prose li.outline-parent[data-depth="1"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="1"]>div>p{font-size:14.5px;font-weight:560;color:color-mix(in srgb,var(--ink) 91%,transparent)}
 .prose li.outline-parent[data-depth="2"]>p,.prose ul[data-type=taskList] li.outline-parent[data-depth="2"]>div>p{font-weight:520;color:color-mix(in srgb,var(--ink) 88%,transparent)}
 .prose ul[data-type=taskList] li[data-num]{padding-left:var(--num-w,1.6em)}
-.prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:-22px;top:.88em}
+.prose li[data-num].outline-parent>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent>div>p>.fold-toggle{left:-22px;top:.82em}
+.prose li[data-num].outline-parent[data-depth="0"]>p>.fold-toggle,.prose ul[data-type=taskList] li[data-num].outline-parent[data-depth="0"]>div>p>.fold-toggle{top:.76em}
 /* Done / total of the to-dos inside a branch, shown at the end of its line. */
 .todo-progress{display:inline-block;margin-left:8px;padding:0 7px;border-radius:9px;background:var(--hover);color:var(--muted);font-size:11.5px;font-weight:500;line-height:18px;vertical-align:1px;font-variant-numeric:tabular-nums;user-select:none}
 .todo-progress.complete{background:var(--press);color:var(--ink)}

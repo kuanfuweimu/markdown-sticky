@@ -1,3 +1,4 @@
+const { libraryRows } = require('./library.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { WorkspaceActions, defaultBoard, defaultReferBoard, defaultProperties, slugId, PROP_TYPES } = require('./workspace-actions.cjs');
@@ -197,7 +198,7 @@ class WorkspaceStore extends WorkspaceActions {
       .filter(it => it.isPage)
       .sort((a, b) => (a.order || 0) - (b.order || 0) || (b.updated || 0) - (a.updated || 0));
 
-    const unassignedNotes = noteList
+    const unassignedNotes = libraryRows(noteList, this.data)
       .filter(n => !n.archived && !n.folder?.trim() && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 

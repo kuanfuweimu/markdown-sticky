@@ -452,3 +452,34 @@ test('Sticky and Notes isolate search and new pages carry an up-to-date path', a
   $('kindSticky').click();
   assert.ok(has(quick.id) && !has(child.id) && !has(page.id));
 });
+
+test('same-heading conflict versions stay searchable under one original and readable without rewriting it', async t => {
+  const { w } = await setup(t), $ = id => w.document.getElementById(id);
+  const root = await w.notes.load();
+  const original = '# Shared title\n\nComplete copy';
+  w.notes.save(original, root.revision, root.id);
+  const makeCopy = (id, body, conflictOf) => {
+    const row = { id, conflictOf, content: '# Shared title\n\n' + body, updated: Date.now(), revision: randomUUID(), tone: 100 };
+    w.localStorage.setItem('markdown-sticky:note:' + id, JSON.stringify(row));
+  };
+  const a = randomUUID(), b = randomUUID(), other = randomUUID();
+  makeCopy(a,'partial A',root.id);
+  makeCopy(b,'partial B',root.id);
+  makeCopy(other,'unrelated',null);
+  $('library').click(); await delay(90);
+  const card = id => $('noteList').querySelector('[data-id="'+id+'"]');
+  assert.ok(card(root.id) && card(other));
+  assert.ok(!card(a) && !card(b));
+  $('search').value='partial B'; $('search').dispatchEvent(new w.Event('input'));
+  assert.ok(card(root.id) && !card(other));
+  const count = $('noteList').querySelector('.versionCount');
+  assert.equal(count.textContent,'Versions (2)');
+  count.click();
+  assert.ok($('versionsDialog').open);
+  assert.equal($('versionText').readOnly,true);
+  assert.equal($('versionText').value,'# Shared title\n\npartial B');
+  $('versionChoice').value = '0'; $('versionChoice').dispatchEvent(new w.Event('change'));
+  assert.equal($('versionText').value, original);
+  $('closeVersions').click();
+  assert.equal((await w.notes.load()).content,original);
+});

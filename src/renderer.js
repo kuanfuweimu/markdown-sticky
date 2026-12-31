@@ -13,7 +13,9 @@ let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, u
 let lastCompositionEndAt = 0, postCompositionSyncTimer = null;
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
 let folders = [], activeFolderFilter = '', libraryKind = 'sticky';
-function currentRow() { return list.find(n => n.id === note?.id); }
+function currentRow() {
+  return list.find(n => n.id === note?.id) || list.find(n => n.versions?.some(v => v.id === note?.id));
+}
 function setLibraryKind(kind) {
   libraryKind = kind;
   activeFolderFilter = '';
@@ -154,8 +156,16 @@ function flush(force = false) {
       cached.title = $('docTitle').value.trim() || 'Untitled';
       cached.searchText = content;
     }
-    if (result.conflict) refreshCalendar();
-    status(result.conflict ? 'External edit kept; your changes saved as a separate note' : 'Saved locally');
+    if (result.conflict) {
+      refreshCalendar();
+      const copyId = note.id;
+      status('External edit kept; your changes saved as a separate note');
+      refreshList().then(() => {
+        if (!dirty && note?.id === copyId && currentRow()?.versions?.some(v => v.id === copyId)) {
+          status('Both edits kept. Open Versions on the original note.');
+        }
+      }).catch(report);
+    } else status('Saved locally');
     return true;
   }
   status('Save failed: ' + result.error, true); return false;
@@ -407,7 +417,9 @@ function renderTitleFolder() {
   const row = currentRow();
   const loc = $('noteLocation');
   loc.hidden = !row?.parentPath;
-  loc.textContent = row?.parentPath || '';
+  const reviewing = row && row.id !== note?.id;
+  if (reviewing) loc.hidden = false;
+  loc.textContent = reviewing ? 'Saved version · ' + (row.notePath || row.title) : row?.parentPath || '';
   loc.title = row?.notePath || '';
   const newLabel = row?.kind === 'notes' ? 'New note' : 'New sticky';
   $('new').title = newLabel + ' / Ctrl+N';
@@ -556,7 +568,7 @@ function renderFolderBar() {
     return;
   }
   const pages = list.filter(n => !n.archived && (n.folder || '') === folderName);
-  if (note && !note.archived && !pages.some(p => p.id === note.id)) {
+  if (note && !note.archived && !pages.some(p => p.id === note.id || p.versions?.some(v => v.id === note.id))) {
     pages.push({ id: note.id, title: $('docTitle')?.value?.trim() || 'Untitled', created: note.created || Date.now(), folder: folderName });
   }
   pages.sort((a, b) => (a.created || 0) - (b.created || 0) || a.id.localeCompare(b.id));
@@ -793,7 +805,30 @@ async function openInNewWindow(id) {
   dismiss($('drawer'));
 }
 function searchMatches(n) {
-  return [n.title, n.searchText ?? n.content ?? n.preview, n.folder, n.notePath].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase());
+  const term = $('search').value.trim().toLowerCase();
+  return !term || [n.title, n.searchText ?? n.content ?? n.preview, n.folder, n.notePath].join(' ').toLowerCase().includes(term)
+    || n.versions?.some(v => v.text.toLowerCase().includes(term));
+}
+function showVersions(owner) {
+  const dialog = $('versionsDialog');
+  const choice = $('versionChoice');
+  $('versionOwner').textContent = owner.notePath || owner.title;
+  const rows = [...owner.versions].sort((a, b) => b.updated - a.updated);
+  rows.unshift({ id: owner.id, updated: owner.updated, text: owner.searchText ?? owner.content });
+  choice.replaceChildren();
+  rows.forEach((v,i) => {
+    const when = new Date(v.updated).toLocaleString();
+    choice.append(new Option((i ? 'Saved' : 'Original') + ' · ' + when + ' · ' + v.text.length + ' chars', String(i)));
+  });
+  const term = $('search').value.trim().toLowerCase();
+  const match = term ? rows.findIndex((v,i) => i && v.text.toLowerCase().includes(term)) : -1;
+  choice.selectedIndex = match > 0 ? match : 1;
+  choice.onchange = () => { $('versionText').value = rows[choice.selectedIndex].text; };
+  choice.onchange();
+  $('closeVersions').onclick = () => dialog.close();
+  $('selectVersion').onclick = () => { $('versionText').focus(); $('versionText').select(); };
+  $('openOriginal').onclick = () => { dialog.close(); openFromList(owner.id).catch(report); };
+  dialog.showModal();
 }
 function drawList(animate = false) {
   const term = $('search').value.trim().toLowerCase();
@@ -834,7 +869,18 @@ function drawList(animate = false) {
       button.onauxclick = e => { if (e.button === 1) { e.preventDefault(); openInNewWindow(n.id).catch(report); } };
     }
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
-    $('noteList').append(button);
+    if (n.versions?.length) {
+      const group = document.createElement('div');
+      group.className = 'versionGroup';
+      const versions = document.createElement('button');
+      versions.className = 'versionCount';
+      versions.type = 'button';
+      versions.textContent = 'Versions (' + n.versions.length + ')';
+      versions.setAttribute('aria-label', n.title + ' · ' + versions.textContent);
+      versions.onclick = () => showVersions(n);
+      group.append(button, versions);
+      $('noteList').append(group);
+    } else $('noteList').append(button);
   }
   if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = term ? 'No matches. Clear the search or change the filter.' : activeFolderFilter ? 'No notes in this folder.' : libraryKind === 'sticky' ? 'No sticky notes. Use + Sticky for a quick thought or a to-do.' : 'No notes here yet.'; $('noteList').append(empty); }
 }
@@ -1201,6 +1247,7 @@ document.addEventListener('contextmenu', e => {
   if (!e.target.closest?.('.noteCard')) closeCardMenu();
 });
 document.addEventListener('keydown', e => {
+  if ($('versionsDialog')?.open) return;
   if (document.querySelector('dialog.decision[open]')) return;
   if ($('calendarDialog').open || $('shareDialog')?.open || $('cloudDialog')?.open || $('workspaceDialog')?.open) return;
   if (e.key === 'Escape') {

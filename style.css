@@ -400,3 +400,16 @@ dialog.decision button.primary{background:var(--ink,CanvasText);color:var(--pape
 
 #noteList.list-view .noteCard:has(span[title]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr)}
 @media(max-width:480px){#noteList.list-view .noteCard:has(span[title]){grid-template-columns:minmax(0,1fr);gap:3px}}
+
+.versionGroup{min-width:0;display:flex;flex-direction:column}
+#noteList:not(.list-view) .versionGroup{aspect-ratio:5/6}
+#noteList:not(.list-view) .versionGroup .noteCard{min-height:0;aspect-ratio:auto;flex:1}
+.versionCount,#versionsDialog button{color:var(--ink);font-size:12px;padding:6px 10px}
+.versionCount{background:rgb(var(--tint)/.08);text-align:left}
+.versionCount:hover,#versionsDialog button:hover{background:rgb(var(--tint)/.15)}
+#versionsDialog{width:min(520px,90vw);overflow:auto}
+#versionsDialog label,#versionOwner{font-size:13px;overflow-wrap:anywhere}
+#versionChoice,#versionText{display:block;margin:8px 0;width:100%;box-sizing:border-box;font:inherit;color:var(--ink);border:1px solid rgb(var(--tint)/.2);background:var(--surface);padding:8px}
+#versionChoice{font-size:12px}
+#versionText{resize:vertical;height:min(36vh,320px);line-height:1.5;user-select:text}
+.versionActions{display:flex;justify-content:space-between}

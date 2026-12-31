@@ -6,6 +6,8 @@ Local Markdown sticky notes for Windows with instant formatting: type `# `, `1. 
 
 ## Use
 
+**Versions** on a library card opens the original and saved conflict copies for read-only comparison. Search includes their text. Independently filed notes keep their own cards.
+
 Open **MulaNotes** from the Start menu, or double-click `win-unpacked/MulaNotes.exe`. Local editing needs no Node.js or internet connection. The app keeps a Start menu entry pointing at wherever this folder lives.
 
 | Action | Shortcut |

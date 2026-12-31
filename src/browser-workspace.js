@@ -1,3 +1,4 @@
+import libraryTools from '../library.cjs';
 import operations from '../workspace-actions.cjs';
 const STORAGE_KEY = 'markdown-sticky:workspace';
 const PROP_TYPES = new Set(['select', 'multi_select', 'date', 'text', 'checkbox']);
@@ -214,7 +215,7 @@ export class BrowserWorkspace extends operations.WorkspaceActions {
       .filter(it => it.isPage)
       .sort((a, b) => (a.order || 0) - (b.order || 0) || (b.updated || 0) - (a.updated || 0));
 
-    const unassignedNotes = noteList
+    const unassignedNotes = libraryTools.libraryRows(noteList, this.data)
       .filter(n => !n.archived && !n.folder?.trim() && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 

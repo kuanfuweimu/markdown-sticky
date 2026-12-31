@@ -291,3 +291,23 @@ test('N10: Source mode syncs live title, titlebar handles narrow widths, #movePa
     assert.ok(pagesSw.includes(font), `gh-pages-dist/sw.js caches ${font}`);
   }
 });
+
+test('conflict grouping requires a live original and the same heading, never hides a separately filed page', () => {
+  const { libraryRows, nextSticky } = require('../library.cjs');
+  const row = (id, conflictOf, title='Draft') => ({ id, conflictOf, title, searchText:'# '+title+'\n\n'+id });
+  const orig=row('a'), one=row('b','a'), two=row('c','b'), other=row('d'), renamed=row('e','a','Other');
+  const data={items:{a:{boardId:'work'}},boards:{work:{name:'Work'}}};
+  const rows=libraryRows([two,one,orig,other,renamed],data);
+  assert.deepEqual(rows.map(n=>n.id),['a','d','e']);
+  assert.deepEqual(rows[0].versions.map(n=>n.id),['c','b']);
+  assert.equal(nextSticky(rows).id,'d');
+  assert.equal(rows[0].notePath,'Notes / Work / Draft');
+  assert.equal(libraryRows([one],data).length,1);
+  assert.equal(libraryRows([{...orig,archived:true},one],data).length,2);
+  assert.equal(libraryRows([{...orig,conflictOf:'b'},one],data).length,2);
+  assert.equal(libraryRows([{...orig,searchText:'No heading'},one],data).length,2);
+  assert.equal(libraryRows([orig,{...one,folder:'Separate'}],data).length,2);
+  data.items.b={isPage:true};
+  assert.equal(libraryRows([orig,one],data).length,2);
+  assert.ok(!orig.versions);
+});

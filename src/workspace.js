@@ -627,7 +627,10 @@ class NoteEditorPanel {
         chain.unshift(cur);
         cur = cur.parentId ? snap.items[cur.parentId] : null;
       }
-      if (item?.boardId) {
+      const rootLabel = document.createElement('span');
+      rootLabel.textContent = 'Notes /';
+      this.breadcrumbHost.append(rootLabel);
+      if (item?.boardId && !item.isPage) {
         const board = snap.boards.find(b => b.id === item.boardId);
         if (board) {
           const btn = document.createElement('button');
@@ -1607,7 +1610,7 @@ function openStickyPicker() {
   if (!snap.unassignedNotes.length) {
     const empty = document.createElement('div');
     empty.className = 'navEmpty';
-    empty.textContent = 'All active sticky notes are already in your Workspace.';
+    empty.textContent = 'No sticky notes to move.';
     list.append(empty);
   } else {
     for (const n of snap.unassignedNotes) {

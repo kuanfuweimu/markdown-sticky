@@ -614,3 +614,5 @@
 .mReferCard span{max-height:160px;overflow:auto}
 .mReferCard img{width:100%;max-height:200px;object-fit:contain}
 .mReferLine{position:absolute;transform-origin:left top;border-top:2px solid currentColor;opacity:.6;pointer-events:none;text-align:center}
+
+.mobile-app:not([data-mobile-tab=notes])[data-mobile-tab] #noteLocation{display:none}

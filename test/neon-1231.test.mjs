@@ -14,85 +14,41 @@ function mkTmp(label) {
 }
 
 // =========================================================================
-// N2 (Priority #1): All notes visibility & auto-select (preserving pure workspace)
-// =========================================================================
-test('N2: All notes shows loose and folder notes, keeps pure Workspace Pages hidden unless open/searched/archived, and auto-select never hijacks pure pages', () => {
-  const rendererSrc = fs.readFileSync(path.join(ROOT, 'src/renderer.js'), 'utf8');
-  const mainSrc = fs.readFileSync(path.join(ROOT, 'main.cjs'), 'utf8');
-  const browserEntrySrc = fs.readFileSync(path.join(ROOT, 'src/browser-entry.js'), 'utf8');
-
-  assert.ok(rendererSrc.includes('function isPureWorkspaceOnly(n)'), 'renderer defines isPureWorkspaceOnly');
-  assert.ok(mainSrc.includes('const isPureWorkspaceNote = n =>'), 'main defines isPureWorkspaceNote');
-  assert.ok(mainSrc.includes('const pickNextStickyNote = () =>'), 'main defines pickNextStickyNote');
-  assert.ok(browserEntrySrc.includes('const isPureWorkspaceNote = item =>'), 'browser-entry defines isPureWorkspaceNote');
-  assert.ok(browserEntrySrc.includes('const pickNextNote = () =>'), 'browser-entry defines pickNextNote');
-
-  // Execute exact filter logic against synthetic library (loose + folder/board + pure page + archived)
-  const isPureWorkspaceOnly = n => !!n.inWorkspace && !(typeof n.folder === 'string' && n.folder.trim());
-  const library = [
-    { id: 'loose1', title: 'Loose Note', folder: '', inWorkspace: false, archived: false },
-    { id: 'f1', title: 'Folder Note A', folder: 'Work', boardId: 'b-work', inWorkspace: true, archived: false },
-    { id: 'f2', title: 'Folder Note B', folder: 'Life', boardId: 'b-life', inWorkspace: true, archived: false },
-    { id: 'p1', title: 'Standalone Page', folder: '', isPage: true, inWorkspace: true, archived: false },
-    { id: 'a1', title: 'Archived Folder', folder: 'Work', boardId: 'b-work', inWorkspace: true, archived: true },
-    { id: 'a2', title: 'Archived Page', folder: '', isPage: true, inWorkspace: true, archived: true },
-  ];
-
-  const filterList = ({ activeFolderFilter = '', term = '', showArchived = false, activeId = 'loose1' } = {}) =>
-    library.filter(n => {
-      if (!!n.archived !== showArchived) return false;
-      if (activeFolderFilter) {
-        if ((n.folder || '') !== activeFolderFilter) return false;
-      } else if (!term && isPureWorkspaceOnly(n) && !n.archived && n.id !== activeId) {
-        return false;
-      }
-      return [n.title, n.folder].join(' ').toLowerCase().includes(term.toLowerCase());
-    }).map(n => n.id);
-
-  // Default All: shows loose + all folder notes, hides pure Workspace Page
-  assert.deepEqual(filterList(), ['loose1', 'f1', 'f2']);
-  // Default All when pure page is currently open: keeps open page visible
-  assert.deepEqual(filterList({ activeId: 'p1' }), ['loose1', 'f1', 'f2', 'p1']);
-  // Explicit folder filter: only notes in Work
-  assert.deepEqual(filterList({ activeFolderFilter: 'Work' }), ['f1']);
-  // Search matches pure Workspace Page too
-  assert.deepEqual(filterList({ term: 'Standalone' }), ['p1']);
-  // Archived view shows both archived folder note and archived pure page
-  assert.deepEqual(filterList({ showArchived: true }), ['a1', 'a2']);
-
-  // Verify real NoteStore + WorkspaceStore auto-select priority without altering note ownership
-  const { NoteStore } = require(path.join(ROOT, 'store.cjs'));
-  const { WorkspaceStore } = require(path.join(ROOT, 'workspace-store.cjs'));
+test('N2: a page and a board note never become the next sticky, even when archived or searched', () => {
+  const { libraryRows, nextSticky } = require('../library.cjs');
+  const { NoteStore } = require('../store.cjs');
+  const { WorkspaceStore } = require('../workspace-store.cjs');
   const dir = mkTmp('n2');
   try {
     const store = new NoteStore(dir);
     const ws = new WorkspaceStore(store);
-    const workBoard = ws.createBoard({ name: 'Work' });
-    const nFolder = store.create('rich', '# FolderNote\nbody', { folder: 'Work' });
-    ws.attachNoteToBoard(nFolder.id, workBoard.id);
-    const pg = ws.createPage({ title: 'PurePage' });
-    const nActive = store.create('rich', '# Active\nbye');
-
-    // Archive active loose note -> pickNextStickyNote falls back to folder note, NEVER pure page or blank Untitled
-    store.update(nActive.id, { archived: true });
-    const isWorkspace = id => { const it = ws.data.items[id]; return !!(it && !it.deleted && (it.boardId || it.isPage)); };
-    const isPureWs = n => {
-      const it = ws.data.items[n.id];
-      if (!it || it.deleted || !(it.boardId || it.isPage)) return false;
-      const b = it.boardId ? ws.data.boards[it.boardId] : null;
-      const folder = (b && !b.deleted ? b.name : n.folder || '').trim();
-      return !folder;
-    };
-    const eligible = store.list().filter(n => !n.archived && !isPureWs(n));
-    const next = eligible.find(n => !isWorkspace(n.id)) || eligible[0] || null;
-    assert.equal(next?.id, nFolder.id, 'falls back to folder note instead of creating blank note');
-    assert.notEqual(next?.id, pg.note.id, 'does not hijack pure Workspace Page');
-    // Ownership untouched
-    assert.equal(ws.data.items[nFolder.id].boardId, workBoard.id);
-    assert.equal(ws.data.items[pg.note.id].isPage, true);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    const board = ws.createBoard({name:'Work'});
+    const folder = store.create('rich','# Brief');
+    ws.attachNoteToBoard(folder.id, board.id);
+    const root = ws.createPage({title:'Writing'}).note;
+    const page = ws.createPage({parentId:root.id,title:'Draft'}).note;
+    const quick = store.create('rich','# Call');
+    const rows = () => libraryRows(store.list(), ws.data);
+    const pathOf = id => rows().find(n => n.id === id).notePath;
+    assert.equal(pathOf(folder.id), 'Notes / Work / Brief');
+    assert.equal(pathOf(page.id), 'Notes / Writing / Draft');
+    assert.equal(pathOf(quick.id), '');
+    assert.equal(nextSticky(rows()).id, quick.id);
+    assert.equal(nextSticky(rows(), new Set([quick.id])), null);
+    ws.attachNoteToPages(quick.id, page.id);
+    assert.equal(pathOf(quick.id), 'Notes / Writing / Draft / Call');
+    assert.equal(nextSticky(rows()), null);
+    store.update(page.id, {archived:true});
+    assert.equal(nextSticky(rows()), null);
+    assert.equal(ws.snapshot().unassignedNotes.length, 0);
+    store.update(page.id,{archived:false});
+    ws.attachNoteToPages(page.id,null);
+    assert.equal(pathOf(quick.id), 'Notes / Draft / Call');
+    ws.attachNoteToBoard(quick.id,board.id);
+    assert.equal(pathOf(quick.id), 'Notes / Draft / Call');
+    assert.equal(rows().filter(n => n.id === quick.id).length, 1);
+    assert.equal(libraryRows([{id:'old',title:'Legacy',folder:'Archive'}],{})[0].notePath,'Notes / Archive / Legacy');
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
 // =========================================================================

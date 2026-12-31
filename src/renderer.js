@@ -12,7 +12,40 @@ let note, rich, content = '', cleanDoc = null, dirty = false, saveTimer, list = 
 let editVersion = 0, syncing = false, syncAgain = false, applyingFile = false, unsubscribe, unsubscribeUpdate, unsubscribeWindowState, updateState = null;
 let lastCompositionEndAt = 0, postCompositionSyncTimer = null;
 let view = 'outline', mapFrame = 0, deletingId = null, cardMenuTarget = null;
-let folders = [], activeFolderFilter = '';
+let folders = [], activeFolderFilter = '', libraryKind = 'sticky';
+function currentRow() { return list.find(n => n.id === note?.id); }
+function setLibraryKind(kind) {
+  libraryKind = kind;
+  activeFolderFilter = '';
+  closeCardMenu();
+  $('choosePath').hidden = $('newFolderForm').hidden = true;
+  $('search').value = '';
+  $('showArchived').checked = false;
+  const filed = kind === 'notes';
+  $('kindSticky').setAttribute('aria-pressed', String(!filed));
+  $('kindNotes').setAttribute('aria-pressed', String(filed));
+  $('libraryNew').textContent = filed ? '+ Note' : '+ Sticky';
+  $('search').placeholder = filed ? 'Search notes and paths…' : 'Search sticky notes…';
+  $('search').setAttribute('aria-label', $('search').placeholder);
+  renderFolderFilters();
+  drawList();
+}
+function pageOptions(select, exclude = null) {
+  const byId = new Map(list.map(n => [n.id, n]));
+  const eligible = n => {
+    if (!n.isPage || n.archived) return false;
+    const seen = new Set();
+    while (n) {
+      if (n.id === exclude || seen.has(n.id)) return false;
+      seen.add(n.id);
+      n = byId.get(n.parentId);
+    }
+    return true;
+  };
+  for (const n of list.filter(eligible).sort((a,b) => a.notePath.localeCompare(b.notePath))) {
+    select.append(new Option(n.notePath, 'page:' + n.id));
+  }
+}
 const api = window.notes;
 let editingSource = false;
 function switchSource(enabled) {
@@ -286,7 +319,7 @@ async function synchronize() {
   try {
     do {
       syncAgain = false;
-      if (isOpen($('drawer')) || note.folder) await refreshList();
+      if (api.list) refreshList().catch(report);
       // An open map label edit or recent IME composition commit counts as unsaved typing.
       if (dirty || rich?.view.composing || mindmap?.editing || (deletingId && deletingId === note.id)) continue;
       if (Date.now() - lastCompositionEndAt < 320) {
@@ -371,6 +404,14 @@ async function refreshFolders() {
   renderFolderFilters();
 }
 function renderTitleFolder() {
+  const row = currentRow();
+  const loc = $('noteLocation');
+  loc.hidden = !row?.parentPath;
+  loc.textContent = row?.parentPath || '';
+  loc.title = row?.notePath || '';
+  const newLabel = row?.kind === 'notes' ? 'New note' : 'New sticky';
+  $('new').title = newLabel + ' / Ctrl+N';
+  $('new').setAttribute('aria-label', newLabel);
   const btn = $('titleFolder');
   const label = $('titleFolderName');
   const sep = $('titleFolderSep');
@@ -382,7 +423,7 @@ function renderTitleFolder() {
     btn.title = `${folderName} — click to switch folder or open Board`;
     if (sep) sep.hidden = false;
   } else {
-    label.textContent = 'Folder';
+    label.textContent = row?.isPage ? 'Notes' : 'Sticky';
     btn.classList.add('is-empty');
     btn.title = 'Assign to a Folder / Board (synced with Workspace)';
     if (sep) sep.hidden = true;
@@ -407,11 +448,19 @@ async function openTitleFolderMenu() {
 
   const head = document.createElement('div');
   head.className = 'tfmHead';
-  head.textContent = 'Folders / Boards';
+  head.textContent = currentRow()?.kind === 'notes' ? 'Notes' : 'Move to Notes';
   menu.append(head);
 
   const listWrap = document.createElement('div');
   listWrap.className = 'tfmList';
+  if (api.workspaceAttach) {
+    const move = document.createElement('button');
+    move.type = 'button';
+    move.className = 'tfmItem';
+    move.textContent = 'Choose page or board…';
+    move.onclick = () => { closeTitleFolderMenu(); $('workspaceAttach').click(); };
+    listWrap.append(move);
+  }
   for (const f of folders) {
     const item = document.createElement('button');
     item.type = 'button';
@@ -461,7 +510,7 @@ async function openTitleFolderMenu() {
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.className = 'tfmItem';
-    removeBtn.textContent = 'Remove from folder';
+    removeBtn.textContent = currentRow()?.isPage ? 'Remove from board' : 'Move to Sticky';
     removeBtn.onclick = () => {
       closeTitleFolderMenu();
       assignNoteFolder(note.id, '').catch(report);
@@ -562,6 +611,8 @@ function renderFolderFilters() {
   const bar = $('folderFilterBar');
   if (!bar) return;
   bar.replaceChildren();
+  bar.hidden = libraryKind !== 'notes';
+  if (bar.hidden) return;
   const makeChip = (label, active, onClick, extraClass = '') => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -570,7 +621,7 @@ function renderFolderFilters() {
     btn.onclick = onClick;
     return btn;
   };
-  bar.append(makeChip('All', activeFolderFilter === '', () => {
+  bar.append(makeChip('All notes', activeFolderFilter === '', () => {
     activeFolderFilter = '';
     renderFolderFilters();
     drawList();
@@ -624,8 +675,12 @@ async function assignNoteFolder(targetId, folderName) {
   renderFolderBar();
   status(note?.folder || folderName ? `Synced to ${updated?.folder || folderName}` : 'Removed from folder');
 }
+let listRequest = 0;
 async function refreshList(animate = false) {
-  list = await api.list();
+  const request = ++listRequest;
+  const rows = await api.list();
+  if (request !== listRequest) return;
+  list = rows.map(n => n.kind ? n : { ...n, kind: n.inWorkspace || n.folder ? 'notes' : 'sticky' });
   await refreshFolders();
   renderTitleFolder();
   renderFolderBar();
@@ -697,7 +752,7 @@ async function deleteNote(id) {
   try {
     const result = await api.delete(id);
     if (result?.next) showNote(result.next);
-    if (isOpen($('drawer'))) await refreshList();
+    await refreshList();
     status(result?.trashed ? 'Moved to Recycle Bin' : 'Note deleted');
   } catch (err) {
     await deletionError(api, id, err);
@@ -718,7 +773,7 @@ async function archiveFromCard(target) {
   if (nextArchived && note && target.id === note.id && !prepareClose()) { shake($('status')); return; }
   const result = await api.archive(target.id, nextArchived);
   if (result?.next) showNote(result.next);
-  if (isOpen($('drawer'))) await refreshList();
+  await refreshList();
   status(nextArchived ? 'Note archived' : 'Note restored');
 }
 async function openFromList(id) {
@@ -738,20 +793,13 @@ async function openInNewWindow(id) {
   dismiss($('drawer'));
 }
 function searchMatches(n) {
-  return [n.title, n.searchText ?? n.content ?? n.preview, n.folder].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase());
-}
-function isPureWorkspaceOnly(n) {
-  return !!n.inWorkspace && !(typeof n.folder === 'string' && n.folder.trim());
+  return [n.title, n.searchText ?? n.content ?? n.preview, n.folder, n.notePath].join(' ').toLowerCase().includes($('search').value.trim().toLowerCase());
 }
 function drawList(animate = false) {
   const term = $('search').value.trim().toLowerCase();
   const items = list.filter(n => {
-    if (!!n.archived !== $('showArchived').checked) return false;
-    if (activeFolderFilter) {
-      if ((n.folder || '') !== activeFolderFilter) return false;
-    } else if (!term && isPureWorkspaceOnly(n) && !n.archived && !(note && n.id === note.id)) {
-      return false;
-    }
+    if (n.kind !== libraryKind || !!n.archived !== $('showArchived').checked) return false;
+    if (activeFolderFilter && n.folder !== activeFolderFilter) return false;
     return searchMatches(n);
   });
   if (cardMenuTarget && !items.some(n => n.id === cardMenuTarget.id)) closeCardMenu();
@@ -769,11 +817,16 @@ function drawList(animate = false) {
     const detail = document.createElement('span');
     const metaParts = [
       new Date(n.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      n.folder || '',
+      n.parentPath || '',
       note && n.id === note.id ? 'Open here' : '',
       n.archived ? 'Click to restore' : '',
     ].filter(Boolean);
-    detail.textContent = metaParts.join(' / ');
+    detail.textContent = n.parentPath ? [n.parentPath, metaParts[0], ...metaParts.slice(2)].join(' · ') : metaParts.join(' / ');
+    if (n.notePath) {
+      button.title = n.notePath;
+      button.setAttribute('aria-label', n.notePath);
+      detail.title = n.notePath;
+    }
     button.append(title, preview, detail);
     button.onclick = e => (canOpenWindow && (e.ctrlKey || e.metaKey) ? openInNewWindow(n.id) : openFromList(n.id)).catch(report);
     if (canOpenWindow) {
@@ -783,7 +836,7 @@ function drawList(animate = false) {
     button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openCardMenu(n, button, e.clientX, e.clientY); };
     $('noteList').append(button);
   }
-  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = term ? 'No matches. Clear the search or change the filter.' : activeFolderFilter ? 'No notes in this folder.' : 'No notes here yet.'; $('noteList').append(empty); }
+  if (!items.length) { const empty = document.createElement('p'); empty.className = 'emptyList'; empty.textContent = term ? 'No matches. Clear the search or change the filter.' : activeFolderFilter ? 'No notes in this folder.' : libraryKind === 'sticky' ? 'No sticky notes. Use + Sticky for a quick thought or a to-do.' : 'No notes here yet.'; $('noteList').append(empty); }
 }
 function report(error) { status(error.message || String(error), true); }
 function applyUpdateState(state) {
@@ -822,7 +875,51 @@ async function handleUpdatePrimaryAction() {
 }
 function bind(id, fn) { $(id).onclick = () => { try { Promise.resolve(fn()).catch(report); } catch (error) { report(error); } }; }
 async function newNote() { if (flush()) { const data = await api.new(); if (data?.id) showNote(data); } }
-bind('new', newNote);
+bind('new', async () => {
+  if (!isOpen($('drawer'))) {
+    if (currentRow()?.kind !== 'notes') return newNote();
+    if (!flush()) return;
+    await openLibrary();
+  }
+  $('libraryNew').click();
+});
+bind('kindSticky', () => setLibraryKind('sticky'));
+bind('kindNotes', () => setLibraryKind('notes'));
+bind('libraryNew', async () => {
+  if (libraryKind === 'sticky') {
+    dismiss($('drawer'));
+    return newNote();
+  }
+  const dest = $('noteDestination');
+  dest.replaceChildren(new Option('Notes', 'page'));
+  pageOptions(dest);
+  for (const folder of folders) dest.append(new Option('Notes / ' + folder, 'folder:' + folder));
+  if (activeFolderFilter) dest.value = 'folder:' + activeFolderFilter;
+  else if (currentRow()?.isPage && !currentRow().archived) dest.value = 'page:' + note.id;
+  else if (currentRow()?.folder) dest.value = 'folder:' + currentRow().folder;
+  if (dest.selectedIndex < 0) dest.selectedIndex = 0;
+  $('choosePath').hidden = false;
+  dest.focus();
+});
+bind('cancelPath', () => { $('choosePath').hidden = true; });
+$('choosePath').onsubmit = async e => {
+  e.preventDefault();
+  if (!prepareClose()) return;
+  const dest = $('noteDestination').value;
+  const submit = e.currentTarget.querySelector('button[type=submit]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const target = dest.startsWith('folder:') ? { folder: dest.slice(7) } : { parentId: dest.slice(5) || null };
+    const data = await api.new({ kind: 'notes', sameWindow: true, ...target });
+    if (data?.id) {
+      dismiss($('drawer'));
+      showNote(data);
+      await refreshList();
+    }
+  } catch (err) { report(err); }
+  finally { submit.disabled = false; }
+};
 bind('pin', async () => {
   note.pinned = !note.pinned; await api.meta({ pinned: note.pinned });
   $('pin').classList.toggle('active', note.pinned); $('pin').setAttribute('aria-pressed', String(note.pinned));
@@ -853,7 +950,14 @@ export function prepareClose() { if (mindmap?.editing) mindmap.finishEdit(true, 
 bind('close', () => { if (prepareClose()) return api.close(); shake($('status')); });
 bind('more', () => { closeCardMenu(); closeTitleFolderMenu(); isOpen($('menu')) ? dismiss($('menu')) : reveal($('menu')); });
 if ($('titleFolder')) bind('titleFolder', openTitleFolderMenu);
-bind('library', async () => { if (!flush()) return; dismiss($('menu')); closeTitleFolderMenu(); closeCardMenu(); await refreshList(true); reveal($('drawer')); $('search').focus(); });
+async function openLibrary() {
+  dismiss($('menu')); closeTitleFolderMenu(); closeCardMenu();
+  await refreshList(true);
+  setLibraryKind(currentRow()?.kind || 'sticky');
+  reveal($('drawer'));
+  $('search').focus();
+}
+bind('library', async () => { if (flush()) await openLibrary(); });
 bind('drawerClose', () => { closeCardMenu(); dismiss($('drawer')); });
 bind('folder', () => api.folder());
 bind('archive', async () => { if (prepareClose()) { const result = await api.archive(); if (result?.next) showNote(result.next); } });
@@ -1117,7 +1221,7 @@ document.addEventListener('keydown', e => {
   if (key === 'b' && e.altKey && api.showWorkspace && !$('workspaceOpen')?.hidden) {
     e.preventDefault(); e.stopPropagation(); $('workspaceOpen').click(); return;
   }
-  if (key === 'n') { e.preventDefault(); newNote().catch(report); }
+  if (key === 'n') { e.preventDefault(); $('new').click(); }
   else if (key === 's') { e.preventDefault(); flush(); }
   else if (key === 'b') { e.preventDefault(); e.stopPropagation(); format('bold'); }
   else if (key === 'm' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); setView(view === 'mindmap' ? 'outline' : 'mindmap'); }
@@ -1149,6 +1253,7 @@ window.addEventListener('mulanotes:open-note', e => {
   if (note && data.id === note.id) return;
   if (!prepareClose()) return;
   showNote(data);
+  refreshList().catch(report);
 });
 api.load().then(async data => {
   showNote(data, true);
@@ -1513,8 +1618,11 @@ if (wsMenuBtn && wsDialog && api.workspaceBoards && api.workspaceAttach) {
     const sel = $('workspaceDestSelect');
     sel.replaceChildren();
     const pageOpt = document.createElement('option');
-    pageOpt.value = 'page'; pageOpt.textContent = 'Pages (root)';
+    pageOpt.value = 'page'; pageOpt.textContent = 'Notes';
     sel.append(pageOpt);
+    await refreshList();
+    pageOptions(sel, note.id);
+    if (data.currentItem?.parentId) sel.value = 'page:' + data.currentItem.parentId;
     for (const b of data.boards || []) {
       for (const col of b.columns || []) {
         const opt = document.createElement('option');
@@ -1525,8 +1633,8 @@ if (wsMenuBtn && wsDialog && api.workspaceBoards && api.workspaceAttach) {
       }
     }
     $('workspaceDialogDesc').textContent = data.currentItem
-      ? 'This note is already linked in your Workspace. Change its Board/column or open it directly.'
-      : 'Attach this sticky note to a Board or Pages without duplicating the file.';
+      ? 'Choose a page path or board for this note.'
+      : 'Move this sticky into Notes. Choose its page or board.';
     wsDialog.showModal();
   };
   bind('workspaceAttach', openWsDialog);
@@ -1536,13 +1644,14 @@ if (wsMenuBtn && wsDialog && api.workspaceBoards && api.workspaceAttach) {
   bind('workspaceAttachConfirm', async () => {
     if (!note || !prepareClose()) return;
     const val = $('workspaceDestSelect').value;
-    if (val === 'page') {
-      await api.workspaceAttach({ mode: 'page', open: true });
+    if (val === 'page' || val.startsWith('page:')) {
+      await api.workspaceAttach({ mode: 'page', parentId: val.slice(5) || null, open: true });
     } else if (val.startsWith('board:')) {
       const [, boardId, columnId] = val.split(':');
       await api.workspaceAttach({ mode: 'board', boardId, columnId, open: true });
     }
     closeDialog(wsDialog);
+    await refreshList();
   });
   bind('workspaceOpenDirect', async () => {
     closeDialog(wsDialog);

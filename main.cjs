@@ -238,9 +238,14 @@ function openNote(id, fromWin = null) {
     if (share?.isShared(win.noteId)) share.scheduleAutoUpdate(win.noteId, 800);
   });
 }
+const { libraryRows, nextSticky, nextInSection } = require('./library.cjs');
+function library() {
+  return libraryRows(store.list({ sync: false }), workspace?.data);
+}
 function launch() {
-  const notes = store.list().filter(n => !n.archived);
-  if (notes.length) openNote(notes[0].id);
+  store.sync();
+  const notes = library().filter(n => !n.archived);
+  if (notes.length) openNote((nextSticky(notes) || notes[0]).id);
   else openNote(store.create('rich', welcome()).id);
 }
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -290,7 +295,7 @@ else {
     });
     workspace = new WorkspaceStore(store, {
       onChange: () => {
-        notifyWorkspaceChanged();
+        notifyNotesChanged();
         cloud?.scheduleSync();
       },
     });
@@ -370,10 +375,6 @@ else {
       }
       return workspaceWindow;
     };
-    const isWorkspaceNote = id => {
-      const it = workspace?.data.items[id];
-      return it && !it.deleted && (it.boardId || it.isPage);
-    };
     const findBoardByName = name => {
       const clean = typeof name === 'string' ? name.trim().toLowerCase() : '';
       if (!clean || !workspace) return null;
@@ -409,16 +410,7 @@ else {
         boardName: matched ? matched.name : '',
       };
     };
-    const isPureWorkspaceNote = n => {
-      const it = workspace?.data?.items?.[n.id];
-      if (!it || it.deleted || !(it.boardId || it.isPage)) return false;
-      const resolved = resolveNoteBoard(n.id, n.folder || '');
-      return !(resolved.folder && resolved.folder.trim());
-    };
-    const pickNextStickyNote = () => {
-      const eligible = store.list().filter(n => !n.archived && !windows.has(n.id) && !isPureWorkspaceNote(n));
-      return eligible.find(n => !isWorkspaceNote(n.id)) || eligible[0] || null;
-    };
+    const pickNextStickyNote = () => nextSticky(library(), windows);
     const enrichNote = data => {
       if (!data || !data.id) return data;
       const resolved = resolveNoteBoard(data.id, data.folder || '');
@@ -727,22 +719,14 @@ else {
     ipcMain.handle('list', e => {
       sender(e);
       refreshNotes();
-      const wsItems = workspace?.data?.items || {};
-      return store.list().map(n => {
-        const it = wsItems[n.id];
-        const resolved = resolveNoteBoard(n.id, n.folder || '');
-        return {
-          ...n,
-          ...resolved,
-          inWorkspace: !!(it && !it.deleted && (it.isPage || it.boardId)),
-        };
-      });
+      return library().map(n => ({ ...n, ...resolveNoteBoard(n.id, n.folder) }));
     });
     ipcMain.handle('new', (e, opts) => {
       const w = sender(e);
       const folder = typeof opts?.folder === 'string' ? opts.folder.trim() : '';
       const created = store.create('rich', '', folder ? { folder } : {});
       if (folder) syncFolderToBoard(created.id, folder);
+      else if (opts?.kind === 'notes') workspace.attachNoteToPages(created.id, opts.parentId || null);
       if (opts?.sameWindow) {
         try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
         windows.delete(w.noteId);
@@ -757,7 +741,7 @@ else {
       }
       openNote(created.id, w);
       notifyNotesChanged();
-      if (folder) cloud?.scheduleSync();
+      cloud?.scheduleSync();
     });
     ipcMain.handle('open', (e, id) => {
       const w = sender(e); refreshNotes();
@@ -855,7 +839,8 @@ else {
         if (targetId === w.noteId) {
           try { store.update(w.noteId, { bounds: w.getBounds() }); } catch {}
           windows.delete(targetId);
-          const candidate = pickNextStickyNote();
+          const rows = library();
+          const candidate = nextInSection(rows, rows.find(n => n.id === targetId)?.kind || 'sticky', windows);
           next = enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
         }
       }
@@ -867,12 +852,13 @@ else {
       const w = sender(e);
       const id = targetId === undefined ? w.noteId : targetId;
       refreshNotes();
+      const kind = library().find(n => n.id === id)?.kind || 'sticky';
       await recycleNote(id, w);
       const trashed = true;
       let next = null;
       if (id === w.noteId) {
         windows.delete(id);
-        const candidate = pickNextStickyNote();
+        const candidate = nextInSection(library(), kind, windows);
         next = enrichNote(bindWindowToNote(w, candidate ? store.read(candidate.id) : store.create('rich')));
       }
       notifyNotesChanged();

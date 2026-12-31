@@ -1,3 +1,4 @@
+import libraryTools from '../library.cjs';
 import { BrowserStore, BrowserAssets } from './browser-store.js';
 import { BrowserWorkspace } from './browser-workspace.js';
 import { BrowserCalendar } from './browser-calendar.js';
@@ -78,15 +79,8 @@ function scheduleShareAutoUpdate(id, delay = 2000) {
   shareAutoTimers.set(id, t);
 }
 const folderList = () => [...new Set([...workspace.activeBoards().map(b => b.name), ...store.folders()])];
-const isPureWorkspaceNote = item => {
-  if (!workspace?.isInWorkspace(item.id)) return false;
-  const info = workspace.noteInfo(item);
-  return !(typeof info.folder === 'string' && info.folder.trim());
-};
-const pickNextNote = () => {
-  const eligible = store.list().filter(item => !item.archived && !isPureWorkspaceNote(item));
-  return eligible.find(item => !workspace?.isInWorkspace(item.id)) || eligible[0] || null;
-};
+const library = () => libraryTools.libraryRows(store.list().map(n => workspace.noteInfo(n)), workspace.data);
+const pickNextNote = () => libraryTools.nextSticky(library());
 const current = () => {
   const n = store.read(active); if (n && !n.deleted) return workspace.noteInfo(n);
   active = (pickNextNote() || store.create()).id;
@@ -182,17 +176,27 @@ async function start() {
   window.notes = {
     platform: 'web', resolveImage: name => assets.urls.get(name) || '',
     load: async () => current(),
-    list: async () => store.list().map(n => ({ ...workspace.noteInfo(n), inWorkspace: workspace.isInWorkspace(n.id) })),
+    list: async () => library(),
     save: (content, revision, id = active) => { try { if (id !== active) throw Error('Note changed. Keep this draft open.'); const r = store.save(id, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
     folders: async () => folderList(),
     createFolder: async name => { workspace.ensureFolder(name); return folderList(); },
     changeFolder: async (name, next) => { workspace.changeFolder(name, next); schedule(); return folderList(); },
     meta: async (patch, id = active) => { const n = 'folder' in patch ? workspace.setFolder(id, patch.folder) : store.update(id, patch); schedule(); if (patch && 'tone' in patch) scheduleShareAutoUpdate(id); return n; },
-    new: async opts => { const n = store.create('', opts?.folder); if (opts?.folder) workspace.setFolder(n.id, opts.folder); schedule(); return select(n.id); },
+    new: async opts => { const n = store.create('', opts?.folder); if (opts?.folder) workspace.setFolder(n.id, opts.folder); else if (opts?.kind === 'notes') workspace.attachNoteToPages(n.id, opts.parentId || null); schedule(); return select(n.id); },
     switch: async id => { if (store.read(id)?.archived) store.update(id, { archived: false }); schedule(); return select(id); },
-    onChanged: fn => store.onChanged(fn),
-    archive: async (id = active, archived = true) => { store.update(id, { archived }); const next = id === active && archived ? select((pickNextNote() || store.create()).id) : null; schedule(); return { next }; },
-    delete: async (id = active) => { store.remove(id); workspace.onNoteDeleted(id); const next = id === active ? current() : null; schedule(); return { next }; },
+    onChanged: fn => { const a = store.onChanged(fn), b = workspace.onChanged(fn); return () => { a?.(); b?.(); }; },
+    archive: async (id = active, archived = true) => {
+      const kind = library().find(n => n.id === id)?.kind || 'sticky';
+      store.update(id, { archived });
+      const next = id === active && archived ? select((libraryTools.nextInSection(library(), kind) || store.create()).id) : null;
+      schedule(); return { next };
+    },
+    delete: async (id = active) => {
+      const kind = library().find(n => n.id === id)?.kind || 'sticky';
+      store.remove(id); workspace.onNoteDeleted(id);
+      const next = id === active ? select((libraryTools.nextInSection(library(), kind) || store.create()).id) : null;
+      schedule(); return { next };
+    },
     showWorkspace: async (target = null) => { mobileViews?.openTab('board', target); },
     showSchedule: async () => { mobileViews?.openTab('calendar'); },
     workspaceBoards: async () => {

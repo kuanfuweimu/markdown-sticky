@@ -385,3 +385,18 @@ dialog.decision button.primary{background:var(--ink,CanvasText);color:var(--pape
 #menu{max-height:calc(100vh - 56px);overflow-y:auto}
 #updatePreferences label{display:flex;align-items:center;padding:8px 12px;gap:8px;cursor:pointer}
 #updatePreferences input{accent-color:var(--ink)}
+
+.libraryKinds{display:flex;gap:12px;align-items:center}
+.libraryKinds button,#libraryNew,#choosePath button{font:inherit;color:var(--muted);padding:5px 0}
+.libraryKinds button{font-weight:550;font-size:16px;border-bottom:2px solid transparent}
+.libraryKinds button[aria-pressed=true]{border-color:currentColor;color:var(--ink)}
+#libraryNew{margin-left:auto;margin-right:12px;color:var(--ink);font-size:13px}
+#choosePath:not([hidden]){display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap;margin:0 0 12px}
+#choosePath select{min-width:80px;flex:1;width:0;max-width:100%;padding:4px;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--muted)}
+#choosePath button[type=submit]{color:var(--ink);font-weight:600}
+#noteLocation{flex:none;margin:4px 16px;font-size:12px;line-height:1.5;color:var(--muted);white-space:nowrap;overflow-x:auto;scrollbar-width:thin;user-select:text}
+#folderFilterBar{max-height:20vh;overflow-y:auto}
+#drawer .noteCard span[title]{font-size:11px;opacity:.78}
+
+#noteList.list-view .noteCard:has(span[title]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr)}
+@media(max-width:480px){#noteList.list-view .noteCard:has(span[title]){grid-template-columns:minmax(0,1fr);gap:3px}}

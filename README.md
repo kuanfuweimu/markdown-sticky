@@ -32,7 +32,7 @@ Every list item shows a hierarchical number, 1. → 1.1 → 1.1.1, whether it is
 
 ## Title
 
-Click the title at the top left of the window to name the note. It is stored as the note's first `# ` heading, so it also names the note in All notes and becomes the centre of the mind map. Clearing it removes that heading.
+Click the title at the top left of the window to name the note. It is stored as the note's first `# ` heading, so it also names the note in Library and becomes the centre of the mind map. Clearing it removes that heading.
 
 ## Outline and mind map
 
@@ -74,15 +74,15 @@ Notes live in `win-unpacked/data/notes/`, one UTF-8 `.md` file each, written ato
 
 Connect a **private GitHub repository** under **⋯ → Cloud sync** to keep every note and image synced automatically. Once connected, MulaNotes syncs on launch, after edits, on tone/archive/delete changes, on window focus, every 30 seconds in the background, and before quitting—no manual backup, export, or sync button is required. Notes are stored as readable `notes/<UUID>.md` files and `notes/assets/` images with full Git commit history; conflicting concurrent edits are preserved as separate copies. Public repositories are rejected and access tokens are encrypted locally via Windows DPAPI.
 
-New and changed note files are discovered while the app runs, within about a second. All notes refreshes automatically, including when its list is already open. A clean open note updates from disk without saving the old text back over it. If an external edit conflicts with your unsaved typing, both are kept: the external file stays intact and your typing is saved to a separate note marked **Local copy**. An externally removed note disappears from the list; typing into its still-open window saves a separate copy.
+New and changed note files are discovered while the app runs, within about a second. Library refreshes automatically, including when its list is already open. A clean open note updates from disk without saving the old text back over it. If an external edit conflicts with your unsaved typing, both are kept: the external file stays intact and your typing is saved to a separate note marked **Local copy**. An externally removed note disappears from the list; typing into its still-open window saves a separate copy.
 
 For code or AI tools writing directly to this folder, use UTF-8 and the app's `<UUID>.md` filename convention; write to a temporary file and rename it into place. No manual index edit or app restart is needed.
 
-All notes shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in All notes to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from All notes. Archiving never deletes the file; turn on "Show archived notes" in All notes and click a note to restore it.
+Library shows a short preview of each note; search matches titles and previews. Clicking a note opens it in the same window (if it is already open in another window, that window comes forward). Right-click any note card in Library to open it in a new window (or Ctrl+click / middle-click a card), archive/restore, or delete it; you can also delete the current note from the ⋯ menu. Deleted `.md` files are moved to the Windows Recycle Bin. Use ＋ or Ctrl+N for a new window. Closing a window keeps its content; reopen it from Library. Archiving never deletes the file; turn on "Show archived notes" in Library and click a note to restore it.
 
 ### Search and organization
 
-Search titles, full text and folder names in **All notes**. **+ Note** creates a sticky note in the selected folder. Use **Pages** for workspace pages. Edit a board title to rename it and filter cards by column or option label. **Saved locally** confirms local storage. Check **Cloud sync** for upload status.
+Use **Sticky** for reminders and short-lived tasks. **Notes** contains filed pages and board cards. Each section has its own search and archive. In Notes, **+ Note** lets you choose the root, a parent page or a board. Use the location menu to file a sticky and keep its original text and attachments. Edit a board title to rename it and filter cards by column or option label. **Saved locally** confirms local storage. Check **Cloud sync** for upload status.
 
 Drag the bottom-right handle in **Refer** to resize a card. Note, link and swatch cards support separate width and height adjustments. Images keep their aspect ratio. Ctrl + wheel zooms the canvas.
 
@@ -93,7 +93,7 @@ The packaged app checks GitHub Releases automatically in the background (startin
 
 When an update is ready, a compact banner offers **Restart to update**. Clicking it saves every open note before closing, replaces only the application files while leaving `data/` untouched (rolling back automatically if a file is locked), and relaunches the new version. Use **Check for updates** to check immediately. **Auto-update** controls background checks.
 
-Use **Toggle Markdown source** to edit raw Markdown on desktop or mobile. In **All notes**, select a folder to rename it or remove the folder and its board while retaining notes and pages. In **Pages**, use **Move** to choose a parent or return to the root.
+Use **Toggle Markdown source** to edit raw Markdown on desktop or mobile. In **Library**, select a folder to rename it or remove the folder and its board while retaining notes and pages. In **Pages**, use **Move** to choose a parent or return to the root.
 
 ## Scope
 
@@ -143,7 +143,7 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 ### 标题
 
-点窗口左上角的标题即可给便签命名。标题保存为便签的第一个 `# ` 标题，因此也是 All notes 里的名字和思维导图的中心。清空即删除该标题。
+点窗口左上角的标题即可给便签命名。标题保存为便签的第一个 `# ` 标题，因此也是 Library 里的名字和思维导图的中心。清空即删除该标题。
 
 ### 大纲与思维导图
 
@@ -185,15 +185,15 @@ Node.js 24+: `npm ci` → `npm run build` → `npm test`. `npm run icon` regener
 
 在 **⋯ → Cloud sync** 连接**私有 GitHub 仓库**后，所有便签与图片会在启动、编辑、改色调/归档/删除、切回窗口、后台轮询（每 30 秒）及退出前全程自动同步，无需任何手动备份、导出或手动点击同步。云端以可读的 `notes/<UUID>.md` 与 `notes/assets/` 形式保存并自带完整 Git 版本历史；并发修改自动保留冲突副本，拒绝公开仓库，访问令牌使用 Windows DPAPI 本地加密。
 
-应用运行期间约一秒内发现新增及修改的文件；All notes 即使已打开也会刷新。没有本地编辑的便签从磁盘更新，不会把旧文字写回。外部修改与未保存输入冲突时保留两份：外部文件保持不变，本地输入保存为 **Local copy** 新便签。外部删除的文件从列表消失；在它仍打开的窗口输入，会保存独立副本。
+应用运行期间约一秒内发现新增及修改的文件；Library 即使已打开也会刷新。没有本地编辑的便签从磁盘更新，不会把旧文字写回。外部修改与未保存输入冲突时保留两份：外部文件保持不变，本地输入保存为 **Local copy** 新便签。外部删除的文件从列表消失；在它仍打开的窗口输入，会保存独立副本。
 
 代码或 AI 工具直接写入该目录时，使用 UTF-8 和 `<UUID>.md` 文件名，先写临时文件，再重命名到目标位置。不必手改索引或重启。
 
-All notes 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 All notes 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。
+Library 显示每张便签的内容预览，搜索同时匹配标题和预览。点击便签会在当前窗口打开（如果已在其他窗口打开，则切到那个窗口）；右键任意便签卡片可选择在新窗口打开（或直接 Ctrl+点击 / 中键点击卡片）、归档/恢复或删除，也可以在 ⋯ 菜单中删除当前便签。删除的 `.md` 文件会移入 Windows 回收站。需要新空白窗口用 ＋ 或 Ctrl+N。关窗不会删除内容，可在 Library 重开。归档不删除文件；开启 Show archived notes 后点击便签即可恢复。
 
 ### 搜索与整理
 
-在 **All notes** 中搜索标题、完整正文或文件夹名称。**+ Note** 在所选文件夹中新建便签。工作区的 **Pages** 用于组织页面。编辑看板标题可以改名，按列名或属性选项显示名可筛选卡片。**Saved locally** 只确认本地保存，云同步进度见 **Cloud sync**。
+**Sticky** 收临时便签和待办，**Notes** 收页面和看板笔记。搜索和归档按当前分区显示。通过 **+ Note** 选择根目录、父页面或看板。在便签的位置菜单中选择归属即可转入 Notes，原文和附件不变。编辑看板标题可以改名，按列名或属性选项显示名可筛选卡片。**Saved locally** 只确认本地保存，云同步进度见 **Cloud sync**。
 
 在 **Refer** 中拖动右下角把手改变卡片尺寸。便签、链接和色卡可分别调整宽高，图片随宽度等比变化。Ctrl + 滚轮只改变画布视图。
 
@@ -203,7 +203,7 @@ All notes 显示每张便签的内容预览，搜索同时匹配标题和预览�
 
 更新就绪后会显示一行简洁提示，点击 **Restart to update** 会先保存全部已打开便签再退出，只替换程序文件而不触碰 `data/` 目录（遇到文件占用等失败会自动回滚到旧版），随后自动重启进入新版本。使用 **Check for updates** 立即检查，**Auto-update** 控制后台检查。
 
-桌面和手机都可通过 **Toggle Markdown source** 编辑原文。在 **All notes** 中选中文件夹即可改名，移除文件夹及关联看板时会保留笔记和页面。在 **Pages** 中使用 **Move** 选择父页或返回顶层。
+桌面和手机都可通过 **Toggle Markdown source** 编辑原文。在 **Library** 中选中文件夹即可改名，移除文件夹及关联看板时会保留笔记和页面。在 **Pages** 中使用 **Move** 选择父页或返回顶层。
 
 ### 范围
 

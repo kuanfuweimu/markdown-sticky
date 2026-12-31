@@ -215,7 +215,7 @@ export class BrowserWorkspace extends operations.WorkspaceActions {
       .sort((a, b) => (a.order || 0) - (b.order || 0) || (b.updated || 0) - (a.updated || 0));
 
     const unassignedNotes = noteList
-      .filter(n => !n.archived && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
+      .filter(n => !n.archived && !n.folder?.trim() && !activeItems[n.id]?.boardId && !activeItems[n.id]?.isPage)
       .map(n => ({ id: n.id, title: n.title, preview: n.preview, updated: n.updated }));
 
     const referBoards = this.activeReferBoards().map(b => ({ ...b, cards: b.cards || {}, lines: b.lines || {} }));

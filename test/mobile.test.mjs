@@ -419,3 +419,36 @@ test('mobile PWA locks viewport edge-to-edge for iPhone safe areas and recovers 
   assert.equal(w.document.documentElement.classList.contains('kb-open'), false);
   assert.equal(w.document.documentElement.style.getPropertyValue('--kb-height'), '');
 });
+
+test('Sticky and Notes isolate search and new pages carry an up-to-date path', async t => {
+  const { w } = await setup(t), $ = id => w.document.getElementById(id);
+  const quick = await w.notes.load();
+  $('library').click(); await delay(70);
+  const has = id => !!$('noteList').querySelector('[data-id="'+id+'"]');
+  assert.ok(has(quick.id));
+  $('kindNotes').click();
+  assert.ok(!has(quick.id));
+  $('libraryNew').click();
+  assert.equal($('choosePath').hidden, false);
+  $('choosePath').requestSubmit();
+  await delay(100);
+  const page = await w.notes.load();
+  assert.notEqual(page.id,quick.id);
+  assert.equal($('noteLocation').textContent,'Notes');
+  $('docTitle').value='Essay'; $('docTitle').dispatchEvent(new w.Event('input'));
+  $('library').click(); await delay(100);
+  assert.ok(has(page.id) && !has(quick.id));
+  $('kindSticky').click();
+  $('search').value='Essay'; $('search').dispatchEvent(new w.Event('input'));
+  assert.ok(!has(page.id));
+  $('kindNotes').click();
+  $('libraryNew').click();
+  $('noteDestination').value='page:'+page.id;
+  $('choosePath').requestSubmit(); await delay(90);
+  assert.equal($('noteLocation').textContent, 'Notes / Essay');
+  const child = await w.notes.load();
+  assert.equal((await w.notes.list()).find(n => n.id === child.id).parentId, page.id);
+  $('library').click(); await delay(70);
+  $('kindSticky').click();
+  assert.ok(has(quick.id) && !has(child.id) && !has(page.id));
+});

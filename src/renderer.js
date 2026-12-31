@@ -1,3 +1,4 @@
+import { installSearch } from './global-search.js';
 import { decide, inform, deletionError } from './decision.js';
 import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
@@ -1705,3 +1706,22 @@ if (wsMenuBtn && wsDialog && api.workspaceBoards && api.workspaceAttach) {
     await api.showWorkspace({ noteId: note?.id });
   });
 }
+
+installSearch({
+  getData: api.searchData,
+  prepare: () => prepareClose(),
+  navigate: async target => {
+    closeTitleFolderMenu();
+    closeCardMenu();
+    dismiss($('drawer'));
+    dismiss($('menu'));
+    if (api.platform !== 'web' && target.loose) {
+      if (note?.id !== target.noteId && prepareClose()) {
+        const data = await api.switch(target.noteId, { fromSearch:true });
+        if (data) showNote(data);
+      }
+      return;
+    }
+    await api.searchOpen(target);
+  },
+});

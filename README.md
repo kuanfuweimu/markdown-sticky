@@ -15,6 +15,7 @@ Open **MulaNotes** from the Start menu, or double-click `win-unpacked/MulaNotes.
 | Indent / outdent list item | Tab / Shift+Tab |
 | Continue list or numbering | Enter |
 | End a list | Enter on an empty item |
+| Global search across Sticky, Notes, Boards and Refer. Click a full path or use ↑ ↓ and Enter. | Ctrl+K |
 | New note | Ctrl+N |
 | Save | Ctrl+S (saving is automatic) |
 | Bold | Ctrl+B (no toolbar button) |

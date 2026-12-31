@@ -56,10 +56,19 @@ function libraryRows(notes, data = {}) {
   }
   return rows.filter(row => !grouped.has(row.id));
 }
+// Search paths need the whole heading, including parents longer than the list preview.
+function searchRows(notes, data) {
+  return libraryRows(notes.map(n => {
+    const first = (n.searchText ?? n.content ?? '').trimStart().split(/\r?\n/, 1)[0];
+    const title = first.replace(/^#+\s*/, '').trim() || n.title;
+    return { ...n, title: title?.replace(/&(?:lt|gt|amp|quot|#39);/g, s =>
+      ({'&lt;':'<','&gt;':'>','&amp;':'&','&quot;':'"','&#39;':"'"}[s])) };
+  }), data);
+}
 function nextInSection(rows, kind, excluded = new Set()) {
   return rows.find(n => n.kind === kind && !n.archived && !excluded.has(n.id)) || null;
 }
 function nextSticky(rows, excluded) {
   return nextInSection(rows, 'sticky', excluded);
 }
-module.exports = { libraryRows, nextSticky, nextInSection };
+module.exports = { libraryRows, searchRows, nextSticky, nextInSection };

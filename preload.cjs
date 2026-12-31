@@ -52,5 +52,7 @@ api.onUpdate = callback => {
   ipcRenderer.on('update-state', listener);
   return () => ipcRenderer.removeListener('update-state', listener);
 };
+api.searchData = () => ipcRenderer.invoke('search-data');
+api.searchOpen = target => ipcRenderer.invoke('search-open', target);
 api.focusOtherEditor = id => ipcRenderer.invoke('focus-other-editor', id);
 contextBridge.exposeInMainWorld('notes', api);

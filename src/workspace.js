@@ -1,3 +1,4 @@
+import { installSearch } from './global-search.js';
 import { decide, inform, deletionError } from './decision.js';
 import { Editor } from '@tiptap/core';
 import { richExtensions, requiresSource, indentRich, outdentRich } from './editors.js';
@@ -1914,12 +1915,34 @@ window.addEventListener('beforeunload', e => {
 async function handleOpenTarget(target) {
   if (!target) return;
   await reloadSnapshot();
+  if (target.fromSearch) {
+    if (!await closePeek()) return;
+    boardFilter = $('boardSearch').value = '';
+    if (target.page) {
+      const visited = new Set();
+      for (let id = target.noteId; id && !visited.has(id); id = snap.items[id]?.parentId) {
+        collapsedPages.delete(id);
+        visited.add(id);
+      }
+    }
+  }
   if (target.referId) {
+    if (!snap.referBoards.some(b => b.id === target.referId)) return;
     await showRefer(target.referId);
+    if (target.cardId) requestAnimationFrame(() => {
+      if (activeReferId === target.referId) referCanvas.focusSearchCard(target.cardId);
+    });
   } else if (target.noteId && snap.items[target.noteId]) {
     const it = snap.items[target.noteId];
-    if (it.isPage && !it.boardId) await showPage(target.noteId);
-    else if (it.boardId) { await showBoard(it.boardId); await openPeek(target.noteId); }
+    if (it.isPage && (target.page || !it.boardId)) {
+      await showPage(target.noteId);
+      if (target.fromSearch) [...document.querySelectorAll('[data-page-id]')].find(el => el.dataset.pageId === target.noteId)?.scrollIntoView?.({block:'nearest'});
+    } else if (it.boardId) {
+      await showBoard(it.boardId);
+      if (activeMode !== 'board' || activeBoardId !== it.boardId) return;
+      if (target.fromSearch) [...$('boardColumns').querySelectorAll('[data-note-id]')].find(el => el.dataset.noteId === target.noteId)?.scrollIntoView?.({block:'center',inline:'center'});
+      await openPeek(target.noteId);
+    }
     else await showPage(target.noteId);
   } else if (target.boardId) {
     await showBoard(target.boardId);
@@ -1944,8 +1967,24 @@ reloadSnapshot().then(() => {
   const targetRefer = params.get('referId');
   const targetNote = params.get('noteId');
   const targetBoard = params.get('boardId');
-  if (targetRefer) showRefer(targetRefer);
+  if (params.get('fromSearch')) handleOpenTarget({fromSearch:true, page:params.has('page'), referId:targetRefer,
+    cardId:params.get('cardId'), boardId:targetBoard, noteId:targetNote });
+  else if (targetRefer) showRefer(targetRefer);
   else if (targetNote) handleOpenTarget({ noteId: targetNote });
   else if (targetBoard) showBoard(targetBoard);
   else showBoard(activeBoardId);
+});
+
+installSearch({
+  getData: api.searchData,
+  prepare: async () => {
+    if (activeMode === 'refer' && !referCanvas.canLeave()) return false;
+    for (const panel of [fullPanel,peekPanel]) {
+      if (!panel.noteId) continue;
+      panel.finishLabel();
+      if (!await panel.flush() || panel.dirty) return false;
+    }
+    return true;
+  },
+  navigate: target => target.loose ? api.searchOpen(target) : handleOpenTarget({...target,fromSearch:true}),
 });

@@ -305,6 +305,19 @@ export class ReferCanvas {
     this.zoomAt(1, rect.width / 2, rect.height / 2);
   }
 
+  focusSearchCard(id) {
+    const el = this.cardEls.get(id);
+    if (!el || !this.board?.cards?.[id]) return;
+    this.selection = new Set([id]);
+    this.selectedLineId = null;
+    this.renderSelectionClasses();
+    const box = this.viewportEl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    this.view.x += box.left + box.width / 2 - r.left - r.width / 2;
+    this.view.y += box.top + box.height / 2 - r.top - r.height / 2;
+    this.applyTransform();
+  }
+
   fitToContent(allowZoomIn = true) {
     if (!this.board) return;
     const freeCards = Object.values(this.board.cards).filter(c => c && !c.columnId);

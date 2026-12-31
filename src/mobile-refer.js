@@ -142,7 +142,8 @@ export function createMobileRefer(workspace, stage, refresh) {
     }
   }
 
-  return boards => {
+  return (boards, targetId) => {
+    if (targetId) id = targetId;
     const board = boards.find(b => b.id === id) || boards[0];
     const old = stage.lastElementChild;
     const scroll = board && id === board.id ? [old?.scrollLeft || 0, old?.scrollTop || 0] : [0,0];
@@ -215,6 +216,7 @@ export function createMobileRefer(workspace, stage, refresh) {
     function renderCard(c, parent) {
       const card = action('', () => manage(board, c));
       card.className = 'mReferCard';
+      card.dataset.findRefer = c.id;
       if (/^#[0-9a-f]{6}$/i.test(c.tint || c.hex)) card.style.boxShadow = 'inset 4px 0 ' + (c.tint || c.hex);
       if (c.src || c.imageSrc) {
         const src = window.notes.resolveImage(c.src || c.imageSrc);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import { libraryRows } from '../library.cjs';
 import { NoteStore } from '../store.cjs';
 import { WorkspaceStore } from '../workspace-store.cjs';
 import { Calendar, encryptClientBox, decryptClientBox } from '../calendar.cjs';
@@ -223,6 +224,7 @@ test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbe
     snapshot: async () => ws.snapshot(),
     readNote: async id => store.read(id),
     saveNote: async (id, content, rev) => { const s = store.save(id, content, rev); return { ok: true, id: s.id, revision: s.revision }; },
+    searchData: async () => ({ ...ws.snapshot(), notes:libraryRows(store.list(), ws.data) }),
     popoutSticky: async id => { poppedOut = id; return { ok: true }; },
     createBoard: async p => ws.createBoard(p),
     updateBoard: async (id, p) => ws.updateBoard(id, p),
@@ -301,6 +303,35 @@ test('Workspace UI renders Kanban board, opens Side Peek with hierarchical numbe
   const pageRows = [...d.querySelectorAll('#pageNav .navRow')];
   assert.equal(d.querySelectorAll('.navLeafDot').length, 0);
   assert.ok(pageRows.length >= 0);
+
+  // A single article can be opened through either full path, even with a stale board filter.
+  ws.attachNoteToPages(note.id, tableNote.id);
+  const find = async () => {
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{ key:'k', ctrlKey:true, bubbles:true }));
+    await delay(30);
+    const field = d.querySelector('#quickFind input');
+    assert.equal(d.getElementById('quickFind').open,true);
+    field.value = 'Launch Plan';
+    field.dispatchEvent(new w.Event('input'));
+    assert.equal(d.querySelector('#quickFind .qCount').textContent,'1 result');
+    const paths = [...d.querySelectorAll('#quickFind .qPath')];
+    assert.equal(paths.length,2);
+    assert.equal(paths[0].textContent,'Notes / Table Article / Launch Plan');
+    assert.match(paths[1].textContent,/^Boards \/ .+ \/ .+ \/ Launch Plan$/);
+    return paths;
+  };
+  (await find())[0].click();
+  await delay(70);
+  assert.equal(d.getElementById('pageView').hidden,false);
+  assert.equal(d.getElementById('pageTitleInput').value,'Launch Plan');
+  d.getElementById('boardSearch').value = 'hide everything';
+  d.getElementById('boardSearch').dispatchEvent(new w.Event('input'));
+  (await find())[1].click();
+  await delay(70);
+  assert.equal(d.getElementById('boardSearch').value,'');
+  assert.equal(d.getElementById('boardView').hidden,false);
+  assert.equal(d.getElementById('peekDrawer').hidden,false);
+  assert.equal(d.getElementById('peekTitleInput').value,'Launch Plan');
 });
 
 test('Workspace Source editor unlocks Markdown table notes, prevents concurrent typing loss, and tracks conflict note IDs', async t => {

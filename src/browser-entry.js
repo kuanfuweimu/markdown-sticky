@@ -177,6 +177,20 @@ async function start() {
     platform: 'web', resolveImage: name => assets.urls.get(name) || '',
     load: async () => current(),
     list: async () => library(),
+    searchData: async () => {
+      const { boards, referBoards } = workspace.snapshot();
+      const notes = libraryTools.searchRows(store.list().map(n => workspace.noteInfo(n)), workspace.data);
+      return { notes, boards, referBoards, items:workspace.data.items };
+    },
+    searchOpen: async target => {
+      if (!prepareClose()) return;
+      if (target.loose || target.page) {
+        const row = store.read(target.noteId);
+        if (!row || row.archived || row.deleted) throw Error('Item unavailable. Search again.');
+        mobileViews.openTab('notes', { fromSearch:true });
+        window.dispatchEvent(new CustomEvent('mulanotes:open-note', { detail: select(row.id) }));
+      } else mobileViews.openTab('board', { ...target, fromSearch:true });
+    },
     save: (content, revision, id = active) => { try { if (id !== active) throw Error('Note changed. Keep this draft open.'); const r = store.save(id, content, revision); active = r.id; schedule(); scheduleShareAutoUpdate(active); return r; } catch (e) { return { ok: false, error: e.name === 'QuotaExceededError' ? 'Device storage full. Free browser storage to keep saving.' : e.message }; } },
     folders: async () => folderList(),
     createFolder: async name => { workspace.ensureFolder(name); return folderList(); },

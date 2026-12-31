@@ -59,5 +59,7 @@ const api = {
   },
 };
 
+api.searchData = () => ipcRenderer.invoke('search-data');
+api.searchOpen = target => ipcRenderer.invoke('search-open', target);
 api.focusOtherEditor = id => ipcRenderer.invoke('focus-other-editor', id);
 contextBridge.exposeInMainWorld('workspace', api);

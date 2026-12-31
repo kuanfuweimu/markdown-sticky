@@ -1,3 +1,4 @@
+import { installSearch } from './global-search.js';
 import { decide } from './decision.js';
 import { dayKey, atDay, offset, monday, clock, minute, rangeOf, segments } from './schedule-layout.js';
 
@@ -340,3 +341,5 @@ const poll=setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetSelection();});
 window.addEventListener('unload',()=>{off?.(); clearInterval(poll); clearTimeout(timer);});
 load(true);
+
+installSearch({ getData:api.searchData, navigate:api.searchOpen });

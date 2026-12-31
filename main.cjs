@@ -62,6 +62,10 @@ function showWorkspace(from, target = null) {
   const query = { theme: dark ? 'dark' : 'light' };
   if (target?.noteId) query.noteId = target.noteId;
   if (target?.boardId) query.boardId = target.boardId;
+  if (target?.referId) query.referId = target.referId;
+  if (target?.cardId) query.cardId = target.cardId;
+  if (target?.page) query.page = '1';
+  if (target?.fromSearch) query.fromSearch = '1';
   win.loadFile('workspace.html', { query });
 }
 function notifyWorkspaceChanged() {
@@ -238,7 +242,7 @@ function openNote(id, fromWin = null) {
     if (share?.isShared(win.noteId)) share.scheduleAutoUpdate(win.noteId, 800);
   });
 }
-const { libraryRows, nextSticky, nextInSection } = require('./library.cjs');
+const { libraryRows, searchRows, nextSticky, nextInSection } = require('./library.cjs');
 function library() {
   return libraryRows(store.list({ sync: false }), workspace?.data);
 }
@@ -457,6 +461,31 @@ else {
       target.show();
       target.focus();
       return true;
+    });
+    function searchSender(e) {
+      if (workspaceWindow?.webContents === e.sender) return wsSender(e);
+      if (scheduleWindow?.webContents === e.sender) return scheduleWindow;
+      return sender(e);
+    }
+    ipcMain.handle('search-data', e => {
+      searchSender(e);
+      refreshNotes();
+      const {boards,referBoards} = workspace.snapshot({sync:false});
+      const notes = searchRows(store.list({ sync:false }), workspace.data);
+      return { notes, boards, referBoards, items:workspace.data.items };
+    });
+    ipcMain.handle('search-open', (e, target) => {
+      const from = searchSender(e);
+      refreshNotes();
+      if (target?.noteId) {
+        const id = target.noteId;
+        if (!store.present.has(id) || store.meta[id]?.cloudDeleted || store.meta[id]?.archived) {
+          throw Error('This item is no longer available. Search again.');
+        }
+        if (target.loose) { openNote(id, from); return; }
+      }
+      showWorkspace(from, { noteId:target.noteId, boardId:target.boardId, referId:target.referId,
+        cardId:target.cardId, page:!!target.page, fromSearch:true });
     });
     ipcMain.handle('workspace-open', (e, target) => showWorkspace(sender(e), target || null));
     ipcMain.handle('workspace-boards', e => {
@@ -750,8 +779,11 @@ else {
     });
     // Opening from All notes shows the note in this same window. If it is already open elsewhere, that window is
     // brought forward instead so one note never has two editors.
-    ipcMain.handle('switch', (e, id) => {
+    ipcMain.handle('switch', (e, id, options) => {
       const w = sender(e); refreshNotes();
+      if (options?.fromSearch && (!store.present.has(id) || store.meta[id]?.cloudDeleted || store.meta[id]?.archived)) {
+        throw Error('This item is no longer available. Search again.');
+      }
       if (id === w.noteId) return enrichNote(store.read(id));
       const other = windows.get(id);
       if (other && other !== w) { if (other.isMinimized()) other.restore(); other.show(); other.focus(); return null; }
